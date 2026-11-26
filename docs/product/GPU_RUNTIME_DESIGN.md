@@ -1,6 +1,8 @@
 # GPU Runtime の設計（E0〜E2 の結果を受けた案）
 
-2026-11-26。状態: **設計案**。根拠は Unity 2022.3.22f1 での測定と NumPy の数理検証で、VRChat クライアントでは未確認。
+2026-11-26。状態: **設計案**（VRChat 向け）。根拠は Unity 2022.3.22f1 での測定と NumPy の数理検証で、VRChat クライアントでは未確認。
+一般 Unity 向けには同じ S1 + S5 を製品に実装した（C# が毎フレーム Q と頭部行列を渡す方式、K-050）。外観の LUT とあわせて
+[APPEARANCE_RUNTIME_DESIGN.md](APPEARANCE_RUNTIME_DESIGN.md) と [検証](../experiments/APPEARANCE_GPU_VALIDATION.md) を参照。
 決定は [DECISIONS.md](DECISIONS.md) の K-038〜K-044。実験の記録は
 [KEYFORM_GPU_MIN.md](../experiments/KEYFORM_GPU_MIN.md) と [SKINNING_METHOD_COMPARISON.md](../experiments/SKINNING_METHOD_COMPARISON.md)。
 
