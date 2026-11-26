@@ -34,6 +34,8 @@ PYTHON_CHECKS = [
     ("schema v0.2 keyform", [sys.executable, "scripts/validate_keyform_schema.py"], None, ()),
     ("client evidence tools", [sys.executable, "-m", "unittest", "discover",
                                "-s", "experiments/VRCClientValidation", "-p", "test_*.py"], None, ()),
+    ("P2 client card decoder tests", [sys.executable, "-B", "-m", "unittest", "discover",
+                                      "-s", "experiments/VRCClientValidationP2", "-p", "test_*.py"], None, ()),
     # 一時Gitリポジトリで、履歴にだけ残る禁止file・秘密情報・作者メールを検出できることを確かめる（-B: 公開版に__pycache__を作らない）。
     ("public export audit tests", [sys.executable, "-B", "-m", "unittest", "discover",
                                    "-s", "scripts/tests", "-p", "test_*.py"], None, ()),
