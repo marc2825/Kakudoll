@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="4" result="Passed" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.0965468">
+  <test-suite type="TestSuite" id="1000" name="Kakudoll Development" fullname="Kakudoll Development" runstate="Runnable" testcasecount="457" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.096547" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1539" name="VLat.Tests.Edit.dll" fullname="%USERPROFILE%/AppData/Local/Temp/Kakudoll-Issues-20261122a/VLatProject/Library/ScriptAssemblies/VLat.Tests.Edit.dll" runstate="Runnable" testcasecount="457" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.092239" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="55644" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+      </properties>
+      <test-suite type="TestSuite" id="1540" name="VLat" fullname="VLat" runstate="Runnable" testcasecount="457" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.091426" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties>
+          <property name="platform" value="EditMode" />
+        </properties>
+        <test-suite type="TestSuite" id="1541" name="Tests" fullname="VLat.Tests" runstate="Runnable" testcasecount="457" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.089409" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties>
+            <property name="platform" value="EditMode" />
+          </properties>
+          <test-suite type="TestSuite" id="1542" name="Edit" fullname="VLat.Tests.Edit" runstate="Runnable" testcasecount="457" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.088781" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties>
+              <property name="platform" value="EditMode" />
+            </properties>
+            <test-suite type="TestFixture" id="1331" name="KakudollGpuValidationTests" fullname="VLat.Tests.Edit.KakudollGpuValidationTests" classname="VLat.Tests.Edit.KakudollGpuValidationTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:14Z" duration="8.078035" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties>
+                <property name="Category" value="Experiment" />
+                <property name="platform" value="EditMode" />
+              </properties>
+              <test-case id="1333" name="AppearanceLut_MatchesCpuReference" fullname="VLat.Tests.Edit.KakudollGpuValidationTests.AppearanceLut_MatchesCpuReference" methodname="AppearanceLut_MatchesCpuReference" classname="VLat.Tests.Edit.KakudollGpuValidationTests" runstate="Runnable" seed="124524487" result="Passed" start-time="2026-11-26 12:13:06Z" end-time="2026-11-26 12:13:12Z" duration="6.250698" asserts="0">
+                <properties>
+                  <property name="platform" value="EditMode" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[KakudollGpu] A1 256: 5.377E-004, 1024: 4.647E-004; A2 256: 0.400°, 1024: 0.100°
+]]></output>
+              </test-case>
+              <test-case id="1334" name="CpuRuntime_PerCameraAppearanceAndSingleCameraLimit" fullname="VLat.Tests.Edit.KakudollGpuValidationTests.CpuRuntime_PerCameraAppearanceAndSingleCameraLimit" methodname="CpuRuntime_PerCameraAppearanceAndSingleCameraLimit" classname="VLat.Tests.Edit.KakudollGpuValidationTests" runstate="Runnable" seed="1252422191" result="Passed" start-time="2026-11-26 12:13:12Z" end-time="2026-11-26 12:13:12Z" duration="0.024721" asserts="0">
+                <properties>
+                  <property name="platform" value="EditMode" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1332" name="Geometry_MatchesDoubleReference" fullname="VLat.Tests.Edit.KakudollGpuValidationTests.Geometry_MatchesDoubleReference" methodname="Geometry_MatchesDoubleReference" classname="VLat.Tests.Edit.KakudollGpuValidationTests" runstate="Runnable" seed="2133549604" result="Passed" start-time="2026-11-26 12:13:12Z" end-time="2026-11-26 12:13:12Z" duration="0.480539" asserts="0">
+                <properties>
+                  <property name="platform" value="EditMode" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[KakudollGpu] G1 max 0.00363 mm, neutral 6.31E-013 m, non-rigid moved 0
+]]></output>
+              </test-case>
+              <test-case id="1335" name="Performance_IsRecorded" fullname="VLat.Tests.Edit.KakudollGpuValidationTests.Performance_IsRecorded" methodname="Performance_IsRecorded" classname="VLat.Tests.Edit.KakudollGpuValidationTests" runstate="Runnable" seed="1503305933" result="Passed" start-time="2026-11-26 12:13:12Z" end-time="2026-11-26 12:13:14Z" duration="1.312262" asserts="0">
+                <properties>
+                  <property name="platform" value="EditMode" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: %USERPROFILE%/AppData/LocalLow/Kakudoll/Kakudoll Development\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

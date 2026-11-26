@@ -164,6 +164,8 @@ namespace VLat.Core.Evaluation
         {
             var channel = _channels[channelIndex];
             var any = false;
+            // destinationが長くても、成分数を超えて書かない（baseValueは成分数ぶんだけ読む）。
+            var n = Math.Min(destination.Length, channel.Components);
             if (channel.Kind == AppearanceTrackKinds.Visibility)
             {
                 var visible = true;
@@ -188,24 +190,24 @@ namespace VLat.Core.Evaluation
                 destination[0] = factor;
                 return any;
             }
-            for (var c = 0; c < destination.Length; c++) destination[c] = baseValue[c];
+            for (var c = 0; c < n; c++) destination[c] = baseValue[c];
             foreach (var t in channel.Overrides)
             {
                 if (!_active[t]) continue;
                 any = true;
-                for (var c = 0; c < destination.Length; c++) destination[c] = _residual[t] * baseValue[c] + _trackValue[t][c];
+                for (var c = 0; c < n; c++) destination[c] = _residual[t] * baseValue[c] + _trackValue[t][c];
             }
             foreach (var t in channel.Multiplies)
             {
                 if (!_active[t]) continue;
                 any = true;
-                for (var c = 0; c < destination.Length; c++) destination[c] *= _residual[t] + _trackValue[t][c];
+                for (var c = 0; c < n; c++) destination[c] *= _residual[t] + _trackValue[t][c];
             }
             foreach (var t in channel.Adds)
             {
                 if (!_active[t]) continue;
                 any = true;
-                for (var c = 0; c < destination.Length; c++) destination[c] += _trackValue[t][c];
+                for (var c = 0; c < n; c++) destination[c] += _trackValue[t][c];
             }
             return any;
         }

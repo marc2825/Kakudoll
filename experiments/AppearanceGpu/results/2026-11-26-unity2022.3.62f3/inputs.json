@@ -1,0 +1,11 @@
+{
+  "unity": "2022.3.62f3 (96770f904ca7) revision 9860879",
+  "graphics_api": "Direct3D 11 (-force-d3d11)",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti (ID=0x2489)",
+  "mode": "Editor batch mode, EditMode tests (Category Experiment)",
+  "test_filter": "VLat.Tests.Edit.KakudollGpuValidationTests",
+  "source_commit": "37f422a (working tree: GPU shader/runtime/compiler/tests, committed immediately after this run)",
+  "preregistration": "docs/experiments/APPEARANCE_GPU_VALIDATION.md (commit 37f422a)",
+  "evidence_source": "UnityEditor",
+  "vrchat_client": "NOT RUN"
+}
