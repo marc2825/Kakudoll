@@ -161,3 +161,21 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   ビルドのたびに作る。
 - K-044: CPU skinning では「接線だけを持つ BlendShape」が接線に反映されない（Unity 2022.3.22f1 の Editor と Player で実測）。
   接線を情報の運び手に使う方式（S3 など）を製品に入れる場合は、skinning の経路ごとに確認する。
+- K-045: 外観は「トラック」（visibility・opacity・color・float・vector）として形式 v0.3.0 に足す。補間は Keyform と同じ yaw-smoothstep、
+  支持区間の外は中立。形状だけの文書は 0.2.0、v0.1 は変更しない。版は中身から決め、v0.1 と v0.3 を 1 つの文書に混ぜない
+  （[TRACK_SEMANTICS.md](TRACK_SEMANTICS.md)）。
+- K-046: 同じ対象の合成は「override 1 本 → multiply の積 → add の和」、visibility は AND（0.5 以上で表示）、opacity は積。
+  override の 2 本目と、同じプロパティの別種類は保存時にエラーにする（黙って優先度で決めない）。
+- K-047: 「モジュールの表示」「トラックの有効」「比較で外す」「削除」を別の操作にする。表示と比較は保存せず Undo にも入れない。
+  有効は保存して Undo できる。削除は確認し Undo できる（[EDITOR_MODULES.md](EDITOR_MODULES.md)）。
+- K-048: Recovery manifest を v4 にする。旧実装が外観トラックを黙って落とさず、未知の版として隔離するため。v1〜v3 は読める。
+- K-049: CPU の外観適用（`VlatAppearanceBinder`）は不透明 Material を透明へ自動変換しない。透明度は Material ごとに
+  「そのまま / 近似 / 見た目が変わらない」を報告する。slot の非表示は描画しない Material への差し替え（影・輪郭線・深度も消える）。
+  v0.1 の `MaterialOverrideBinder` はそのまま残す。
+- K-050: 一般 Unity の GPU Runtime は、頭部行列と Q を C#（`KakudollGpuRenderer`）が毎フレーム渡す。rootBone を頭部に合わせなくてよい
+  （rootBone = Hips で 0.0036 mm）。VRChat 向けは C# がないため K-038〜K-039 の静的校正のまま、別に実装する。
+- K-051: GPU の外観は Appearance LUT（Yaw 256 標本、RGBAHalf、元の値に合成済みの最終値、色は Linear の色空間なら Linear）を既定にする。
+  値は bilinear（誤差 6e-4 以下）、可視性は最近傍（切り替え角度の誤差は標本間隔の半分）。LUT はビルド時の元の値で焼くため、
+  実行中に他の仕組みが同じプロパティを変えると反映しない。
+- K-052: v0.1 から v0.3 へは自動変換しない。`VlatMigrationReport` が項目ごとの再現度（同じ / 近い / 違う / 表せない）を示すだけにする。
+  smootherstep と smoothstep の重みの差は最大 0.054、Pitch・ヒステリシス・textureIndex・renderQueue は表せないか結果が違う。

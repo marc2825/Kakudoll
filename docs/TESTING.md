@@ -42,6 +42,9 @@ WSL から Windows の Unity を使う場合は、リポジトリとは別の場
 python3 scripts/run_editor_1e.py --stage <複製先> --label <結果の名前> --mode EditMode
 ```
 
+外観・形状の GPU 検証とデモ（`[Category("Experiment")]`、EditMode に含まれる）は、環境変数 `KAKUDOLL_EXPERIMENT_OUT` を
+付けると CSV・画像を書き出します。記録の取り方と判定は [APPEARANCE_GPU_VALIDATION.md](experiments/APPEARANCE_GPU_VALIDATION.md)。
+
 保存中の強制終了の試験は、回数を指定して単独でも実行できます（100 回で 20 秒ほど）。
 
 ```bash
@@ -52,6 +55,10 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 | テスト | 実行した場所 | 結果 | 日付・コミット・環境 |
 |---|---|---|---|
+| Unity 不要のテスト | 手元 | 合格 22 件（v0.3 Schema、外観 GPU 検証 2 回分の再判定を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-11-26、`feature/view-dependent-runtime-and-tracks`、WSL2、.NET SDK 10、Python 3.12 |
+| Core .NET（NUnit） | 手元 | 164 件すべて合格（外観トラック 15 件、移行の見通し 2 件を含む） | 同上 |
+| Unity EditMode | 手元 | 461 件すべて合格（外観トラック・モジュール画面・CPU 適用器・GPU 検証・デモを含む）。この回はカバレッジを測っていない | 2026-11-26、`f8482f2`、Windows、Unity 2022.3.62f3、D3D11 |
+| Unity PlayMode | 手元 | 4 件すべて合格（v0.1 Runtime の回帰）。新しい `KakudollViewDependentPlayer` の実フレームの試験はない（NOT RUN） | 同上 |
 | Unity 不要のテスト | 手元 | 合格（配布していないファイルが必要な 5 件は NOT RUN） | 2026-11-22、`20a9449`、WSL2 Ubuntu 24.04、.NET SDK 10.0.115、Python 3.12 |
 | Unity 不要のテスト | GitHub Actions | 合格 | push と Pull Request のたびに実行 |
 | Unity EditMode | 手元 | 413 件すべて合格。`VLat.Core` の行カバレッジ 90.82% | 2026-11-22、`20a9449`、Windows 11 Pro、Unity 2022.3.62f3、D3D11 |

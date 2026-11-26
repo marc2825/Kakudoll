@@ -10,8 +10,11 @@ Keyform v0.2 をゲーム実行中に再生し、VRChat で使えるようにす
 | Yaw ごとの Keyform の編集・プレビュー・保存（v0.2） | できている（Windows / Unity 2022.3.62f3 の自動テスト） |
 | Keyform の CPU での参照計算（`KeyformReferenceEvaluator`） | できている。編集と検証用で、毎フレーム動かすものではない |
 | v0.1 形式のゲーム実行中の再生（`VlatApplier`） | できている。カメラは 1 台だけ |
-| Keyform v0.2 のゲーム実行中の再生 | 未実装（`VlatApplier` は Keyform のファイルを受け付けない） |
-| GPU での変形 | 製品は未実装。Unity 内の最小実験（合成メッシュ、Editor と Windows Player）では、参照計算との差 0.077 mm 以下で動いた（[記録](../experiments/KEYFORM_GPU_MIN.md)） |
+| Keyform v0.2 / v0.3 のゲーム実行中の再生（一般 Unity、CPU） | できている（`KakudollViewDependentPlayer`、形状は BlendShape、外観は `VlatAppearanceBinder`）。Editor の試験で確認、Player ビルドでは未確認 |
+| 外観トラック（可視性・透明度・色・数値・ベクトル、v0.3） | できている（編集・保存・Undo・Recovery・3 ビューの Preview・CPU Runtime）。テクスチャ・法線・描画順序は未実装 |
+| GPU での変形と外観（一般 Unity） | できている（Compiler・参照 Shader・`KakudollGpuRenderer`）。Editor で形状 0.0036 mm、外観 LUT 6e-4（[記録](../experiments/APPEARANCE_GPU_VALIDATION.md)）。Player ビルドでは未確認 |
+| GPU での変形（VRChat 向け、C# なし） | 未実装。最小実験は 0.077 mm（[記録](../experiments/KEYFORM_GPU_MIN.md)） |
+| lilToon・NDMF への組み込み | 未実装（lilToon の最小実験も NOT RUN） |
 | 頭の向き・Stereo・Mirror の扱い | Unity エディタ内の模擬では動いた。VRChat では未確認 |
 | VRChat クライアント・HMD での動作 | 未確認（[実機確認の準備](../experiments/VRC_P0_S2_CLIENT_VALIDATION.md)はしてある） |
 | Skinning 後の法線・接線の扱い | Unity 内で測った（位置と同じ変換で、正規化されずに届く）。VRChat では未確認（[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） |
