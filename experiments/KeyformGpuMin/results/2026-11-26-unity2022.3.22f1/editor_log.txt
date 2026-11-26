@@ -1,0 +1,164 @@
+UTC 2026-11-26T10:19:31.2087822Z
+Unity 2022.3.22f1; Windows 11  (10.0.26200) 64bit; NVIDIA GeForce RTX 3060 Ti / Direct3D11 / Direct3D 11.0 [level 11.1]; driver NVIDIA; compute True; max texture 16384; gpu recorder True; editor True
+stage all, quick False, color space Gamma
+editor bilinear RGBAFloat u: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+editor bilinear RGBAFloat v: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+editor bilinear RGBAHalf u: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+editor bilinear RGBAHalf v: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+editor_gpuSkinning=on canonical Rest: model-H1 0, normal(same) rel 1.14E-07, invT 1.2E-06, normalized 8.48E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical HeadPitchYawRoll: model-H1 0, normal(same) rel 7.25E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical NeckHead: model-H1 0, normal(same) rel 7.4E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical BodyYaw63: model-H1 0, normal(same) rel 9.55E-07, invT 1.21E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical ExprFull100: model-H1 0, normal(same) rel 1.14E-07, invT 1.2E-06, normalized 8.48E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical ExprFull50: model-H1 0, normal(same) rel 1.21E-07, invT 1.2E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998953, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical ExprNormalOnly100: model-H1 0, normal(same) rel 1.14E-07, invT 1.2E-06, normalized 8.48E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical ExprTangentOnly100: model-H1 0, normal(same) rel 1.14E-07, invT 1.2E-06, normalized 8.48E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical Scale05: model-H1 0, normal(same) rel 5.71E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical Scale2: model-H1 0, normal(same) rel 1.14E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical Scale1e4: model-H1 0, normal(same) rel 1.9E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on canonical HeadScale0: model-H1 0, normal(same) rel 3.88E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned Rest: model-H1 0, normal(same) rel 1.11E-07, invT 1.72E-06, normalized 1.08E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned HeadPitchYawRoll: model-H1 0, normal(same) rel 7.22E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned NeckHead: model-H1 0, normal(same) rel 6.15E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned BodyYaw63: model-H1 0, normal(same) rel 9.56E-07, invT 1.74E-06, normalized 1.42E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned ExprFull100: model-H1 0, normal(same) rel 1.11E-07, invT 1.72E-06, normalized 1.08E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned ExprFull50: model-H1 0, normal(same) rel 1.2E-07, invT 1.72E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned ExprNormalOnly100: model-H1 0, normal(same) rel 1.11E-07, invT 1.72E-06, normalized 1.08E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned ExprTangentOnly100: model-H1 0, normal(same) rel 1.11E-07, invT 1.72E-06, normalized 1.08E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned Scale05: model-H1 0, normal(same) rel 5.57E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned Scale2: model-H1 0, normal(same) rel 1.11E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned Scale1e4: model-H1 0, normal(same) rel 2.62E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on misaligned HeadScale0: model-H1 0, normal(same) rel 4.06E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 Rest: model-H1 0, normal(same) rel 2.01E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 7.6E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 NeckHead: model-H1 0, normal(same) rel 6.17E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.49E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 ExprFull100: model-H1 0, normal(same) rel 2.01E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 ExprFull50: model-H1 0, normal(same) rel 2.01E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 2.01E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 2.01E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 Scale05: model-H1 0, normal(same) rel 2.01E-07, invT 50, normalized 49, len ratio single [0.999999,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 Scale2: model-H1 0, normal(same) rel 2.01E-07, invT 200, normalized 199, len ratio single [0.999999,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 Scale1e4: model-H1 0, normal(same) rel 1.93E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on fbx_scale100 HeadScale0: model-H1 0, normal(same) rel 1.44E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 Rest: model-H1 0, normal(same) rel 1.64E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 7.54E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 NeckHead: model-H1 0, normal(same) rel 6.85E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.88E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 ExprFull100: model-H1 0, normal(same) rel 1.64E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 ExprFull50: model-H1 0, normal(same) rel 1.64E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 1.64E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 1.64E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 Scale05: model-H1 0, normal(same) rel 1.64E-07, invT 50, normalized 49, len ratio single [1,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 Scale2: model-H1 0, normal(same) rel 1.64E-07, invT 200, normalized 199, len ratio single [1,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 Scale1e4: model-H1 0, normal(same) rel 2.78E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on mesh_scale100 HeadScale0: model-H1 0, normal(same) rel 1.72E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=on strand Rest: model-H1 0, normal(same) rel 1.17E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand HeadPitchYawRoll: model-H1 0, normal(same) rel 5.86E-07, invT 1.19E-06, normalized 9.65E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand NeckHead: model-H1 0, normal(same) rel 6.81E-07, invT 1.26E-06, normalized 1.07E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand BodyYaw63: model-H1 0, normal(same) rel 1.02E-06, invT 8.02E-07, normalized 1E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand ExprFull100: model-H1 0, normal(same) rel 1.17E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand ExprFull50: model-H1 0, normal(same) rel 1.17E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand ExprNormalOnly100: model-H1 0, normal(same) rel 1.17E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand ExprTangentOnly100: model-H1 0, normal(same) rel 1.17E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand Scale05: model-H1 0, normal(same) rel 5.87E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand Scale2: model-H1 0, normal(same) rel 1.17E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand Scale1e4: model-H1 0, normal(same) rel 2.55E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand HeadScale0: model-H1 0, normal(same) rel 0, invT 0, normalized 0, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on strand HairPhi: model-H1 0, normal(same) rel 1.09E-07, invT 0.067, normalized 0.034, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=on misaligned_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=misaligned_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=on misaligned_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=on misaligned_10k: 9.3 s
+editor_gpuSkinning=on canonical_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=canonical_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=on canonical_10k: source mesh+material fingerprint UNCHANGED 634d267e1729a075
+editor_gpuSkinning=on canonical_10k: 3.5 s
+editor_gpuSkinning=on fbx_scale100_10k: n=9940 affected=7140 keys=5 c_bind=100 bin=571200B json=fbx_scale100_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=on fbx_scale100_10k: source mesh+material fingerprint UNCHANGED 1a6e1ff425aa7065
+editor_gpuSkinning=on fbx_scale100_10k: 3.9 s
+editor_gpuSkinning=on wrap_pm180_10k: n=9940 affected=7140 keys=3 c_bind=1 bin=342720B json=wrap_pm180_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=on wrap_pm180_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=on wrap_pm180_10k: 1.0 s
+editor_gpuSkinning=on alternating_20mm_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=alternating_20mm_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=on alternating_20mm_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=on alternating_20mm_10k: 1.8 s
+editor_gpuSkinning=on misaligned_70k_9keys: n=69938 affected=50490 keys=9 c_bind=1 bin=7270560B json=misaligned_70k_9keys.vlat.json model0 col lengths 1
+editor_gpuSkinning=on misaligned_70k_9keys: source mesh+material fingerprint UNCHANGED 4812c75ab295f2eb
+editor_gpuSkinning=on misaligned_70k_9keys: 5.3 s
+C3: strand n=864, c_bind=1, dump written
+editor_gpuSkinning=off canonical Rest: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical HeadPitchYawRoll: model-H1 0, normal(same) rel 7.38E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical NeckHead: model-H1 0, normal(same) rel 7.49E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical BodyYaw63: model-H1 0, normal(same) rel 9.74E-07, invT 1.21E-06, normalized 1.15E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical ExprFull100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical ExprFull50: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998953, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical ExprNormalOnly100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical ExprTangentOnly100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical Scale05: model-H1 0, normal(same) rel 7.19E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical Scale2: model-H1 0, normal(same) rel 1.44E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical Scale1e4: model-H1 0, normal(same) rel 2.08E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off canonical HeadScale0: model-H1 0, normal(same) rel 4.11E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned Rest: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned HeadPitchYawRoll: model-H1 0, normal(same) rel 7.25E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned NeckHead: model-H1 0, normal(same) rel 7.41E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned BodyYaw63: model-H1 0, normal(same) rel 1.02E-06, invT 1.85E-06, normalized 1.54E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned ExprFull100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned ExprFull50: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned ExprNormalOnly100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned ExprTangentOnly100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned Scale05: model-H1 0, normal(same) rel 8.16E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned Scale2: model-H1 0, normal(same) rel 1.63E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned Scale1e4: model-H1 0, normal(same) rel 2.98E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off misaligned HeadScale0: model-H1 0, normal(same) rel 4.68E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 Rest: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 7.75E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 NeckHead: model-H1 0, normal(same) rel 6.17E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.56E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 ExprFull100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 ExprFull50: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 Scale05: model-H1 0, normal(same) rel 2.42E-07, invT 50, normalized 49, len ratio single [0.999999,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 Scale2: model-H1 0, normal(same) rel 2.42E-07, invT 200, normalized 199, len ratio single [0.999999,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 Scale1e4: model-H1 0, normal(same) rel 1.93E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off fbx_scale100 HeadScale0: model-H1 0, normal(same) rel 1.77E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 Rest: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 8.14E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 NeckHead: model-H1 0, normal(same) rel 7.04E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.88E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 ExprFull100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 ExprFull50: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 Scale05: model-H1 0, normal(same) rel 2.07E-07, invT 50, normalized 49, len ratio single [1,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 Scale2: model-H1 0, normal(same) rel 2.07E-07, invT 200, normalized 199, len ratio single [1,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 Scale1e4: model-H1 0, normal(same) rel 2.71E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off mesh_scale100 HeadScale0: model-H1 0, normal(same) rel 1.74E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+editor_gpuSkinning=off strand Rest: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand HeadPitchYawRoll: model-H1 0, normal(same) rel 6.35E-07, invT 1.19E-06, normalized 9.64E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand NeckHead: model-H1 0, normal(same) rel 6.82E-07, invT 1.31E-06, normalized 1.07E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand BodyYaw63: model-H1 0, normal(same) rel 1.05E-06, invT 8.25E-07, normalized 1.01E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand ExprFull100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand ExprFull50: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand ExprNormalOnly100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand ExprTangentOnly100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand Scale05: model-H1 0, normal(same) rel 6.5E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand Scale2: model-H1 0, normal(same) rel 1.3E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand Scale1e4: model-H1 0, normal(same) rel 2.89E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand HeadScale0: model-H1 0, normal(same) rel 0, invT 0, normalized 0, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off strand HairPhi: model-H1 0, normal(same) rel 1.57E-07, invT 0.067, normalized 0.034, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+editor_gpuSkinning=off misaligned_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=misaligned_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=off misaligned_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=off misaligned_10k: 9.0 s
+editor_gpuSkinning=off canonical_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=canonical_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=off canonical_10k: source mesh+material fingerprint UNCHANGED 634d267e1729a075
+editor_gpuSkinning=off canonical_10k: 3.5 s
+editor_gpuSkinning=off fbx_scale100_10k: n=9940 affected=7140 keys=5 c_bind=100 bin=571200B json=fbx_scale100_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=off fbx_scale100_10k: source mesh+material fingerprint UNCHANGED 1a6e1ff425aa7065
+editor_gpuSkinning=off fbx_scale100_10k: 4.1 s
+editor_gpuSkinning=off wrap_pm180_10k: n=9940 affected=7140 keys=3 c_bind=1 bin=342720B json=wrap_pm180_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=off wrap_pm180_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=off wrap_pm180_10k: 1.0 s
+editor_gpuSkinning=off alternating_20mm_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=alternating_20mm_10k.vlat.json model0 col lengths 1
+editor_gpuSkinning=off alternating_20mm_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
+editor_gpuSkinning=off alternating_20mm_10k: 1.8 s
+C3: strand n=864, c_bind=1, dump written

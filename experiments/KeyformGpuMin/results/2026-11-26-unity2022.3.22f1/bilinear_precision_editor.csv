@@ -1,0 +1,5 @@
+context,format,axis,samples,distinct_weights,smallest_step,max_abs_weight_error,mean_abs_weight_error
+editor,RGBAFloat,u,4096,257,0.00390625,0.001953125,0.0009765625
+editor,RGBAFloat,v,4096,257,0.00390625,0.001953125,0.0009765625
+editor,RGBAHalf,u,4096,257,0.00390625,0.001953125,0.0009765625
+editor,RGBAHalf,v,4096,257,0.00390625,0.001953125,0.0009765625
