@@ -8,8 +8,8 @@ namespace VLat.Editor.Authoring
         internal static void AddKeyformGroup(VlatAuthoringDocument document, VlatAuthoringKeyformGroup group)
         {
             Record(document, "Add Kakudoll Keyform Group");
-            document.Metadata.Version = VlatValidator.KeyformVersion;
             document.KeyformGroups.Add(group);
+            NormalizeFormatVersion(document);
             Finish(document);
         }
 
@@ -17,7 +17,7 @@ namespace VLat.Editor.Authoring
         {
             Record(document, "Remove Kakudoll Keyform Group");
             document.KeyformGroups.RemoveAt(index);
-            if (document.KeyformGroups.Count == 0) document.Metadata.Version = VlatValidator.SupportedVersion;
+            NormalizeFormatVersion(document);
             Finish(document);
         }
 

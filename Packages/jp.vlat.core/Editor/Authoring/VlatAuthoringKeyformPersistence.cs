@@ -11,10 +11,11 @@ namespace VLat.Editor.Authoring
         private static void ValidateKeyformStructure(VlatAuthoringDocument source, List<VlatDiagnostic> diagnostics)
         {
             if (source.KeyformGroups.Count == 0) return;
+            var expectedVersion = source.AppearanceTracks.Count != 0 ? VlatValidator.TracksVersion : VlatValidator.KeyformVersion;
             if (source.KeyformGroups.Count != 1 || source.Layers.Count != 0 || source.Bands.Count != 0 ||
-                source.Textures.Count != 0 || source.Metadata.Version != VlatValidator.KeyformVersion)
+                source.Textures.Count != 0 || source.Metadata.Version != expectedVersion)
                 diagnostics.Add(VlatAuthoringResultUtility.Error("$.keyformGroups",
-                    "v0.2は単独1グループのみです。Layer/AngleBand/Textureとの混在は未対応です。"));
+                    "Keyformは単独1グループのみです（外観トラックとは併用可、v0.3.0）。Layer/AngleBand/Textureとの混在は未対応です。"));
             long bytes = 0;
             for (var g = 0; g < source.KeyformGroups.Count; g++)
             {

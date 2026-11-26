@@ -87,7 +87,8 @@ namespace VLat.Editor.Authoring
         {
             // 検証は常に新しくpackし、同じRevisionの編集境界(Preview/Drag開始/commit事前確認)で再利用する。
             packResult = PackForEditing(source, refresh: true);
-            if (mode == VlatAuthoringValidationMode.Save || (source != null && source.KeyformGroups.Count != 0))
+            if (mode == VlatAuthoringValidationMode.Save ||
+                (source != null && (source.KeyformGroups.Count != 0 || source.AppearanceTracks.Count != 0)))
             {
                 return packResult.Diagnostics;
             }
@@ -266,6 +267,7 @@ namespace VLat.Editor.Authoring
             }
 
             ValidateKeyformStructure(source, diagnostics);
+            ValidateAppearanceStructure(source, diagnostics);
 
             for (var bindingIndex = 0; bindingIndex < source.Metadata.MeshBindings.Count; bindingIndex++)
             {
@@ -561,7 +563,7 @@ namespace VLat.Editor.Authoring
             }
 
             return new VlatDocument(metadata, buffers, plan.BufferViews, textures, bands, layers,
-                BuildKeyformGroups(source, plan));
+                BuildKeyformGroups(source, plan), BuildAppearanceTracks(source));
         }
 
         private static VlatModifier BuildModifier(

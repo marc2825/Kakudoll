@@ -110,6 +110,11 @@ namespace VLat.Editor.Authoring
         {
             reason = string.Empty;
             if (tool == VlatEditorTool.View) return true;
+            if (IsAppearanceContext)
+            {
+                reason = "頂点の道具は「形状」で使えます。";
+                return false;
+            }
             if (IsLegacyDocument(_controller.Document))
             {
                 reason = "旧形式のファイルでは使えません。";
@@ -152,6 +157,10 @@ namespace VLat.Editor.Authoring
             SetToolState(_toolView, tool == VlatEditorTool.View, VlatEditorTool.View, "回して見ます（1）。");
             SetToolState(_toolSelect, tool == VlatEditorTool.Select, VlatEditorTool.Select, "形を変えたい頂点を選びます（2）。");
             SetToolState(_toolMove, tool == VlatEditorTool.Move, VlatEditorTool.Move, "選んだ頂点をドラッグして、キーの形を変えます（3）。");
+            // 外観の属性を編集しているあいだは、頂点の道具を出さない（形状に戻ると元どおり）。
+            var vertexTools = IsAppearanceContext ? DisplayStyle.None : DisplayStyle.Flex;
+            _toolSelect.style.display = vertexTools;
+            _toolMove.style.display = vertexTools;
         }
 
         private void SetToolState(Toggle toggle, bool active, VlatEditorTool tool, string description)
@@ -233,6 +242,7 @@ namespace VLat.Editor.Authoring
         /// <summary>となりのキーを選び、編集ビューをその角度にします。キーを選んでいなければ、今の角度から見たとなりのキー。</summary>
         internal void StepKey(int direction)
         {
+            if (StepAppearanceKey(direction)) return;
             var g = DisplayGroupIndex();
             if (g < 0) return;
             var keys = _controller.Document.KeyformGroups[g].Keys;

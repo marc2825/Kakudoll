@@ -62,6 +62,9 @@ namespace VLat.Editor.Authoring
         private VlatEditorExpressionPreview _expressionPreview;
         private VlatApplier _applier;
         private VlatKeyformPreview _keyformPreview;
+        // 外観トラック（v0.3）のPreview。Runtimeと同じ適用器を、Preview Scene内の複製アバターにだけ使う。
+        private VlatAppearanceBinder _appearancePreview;
+        private bool[] _appearanceBypass;
         private Transform _head;
         private int _selectedKeyformGroup = 0;
         private readonly double[] _evaluatedYaws = new double[ViewCount];
@@ -909,6 +912,20 @@ namespace VLat.Editor.Authoring
                     State = VlatPreviewState.VLatUnavailable;
                     _diagnostics.Add("Keyform Preview Binding不正: " + exception.Message);
                 }
+                if (State == VlatPreviewState.AvatarWithVLat) BuildAppearancePreview(pack);
+                return;
+            }
+
+            if (pack.Document.AppearanceTracks.Count != 0)
+            {
+                if (_head == null)
+                {
+                    State = VlatPreviewState.VLatUnavailable;
+                    _diagnostics.Add("Humanoid Headが見つからないため、外観トラックをプレビューできません。");
+                    return;
+                }
+                State = VlatPreviewState.AvatarWithVLat;
+                BuildAppearancePreview(pack);
                 return;
             }
 
@@ -1043,8 +1060,69 @@ namespace VLat.Editor.Authoring
             }
         }
 
+        private void BuildAppearancePreview(VlatAuthoringPackResult pack)
+        {
+            if (pack.Document.AppearanceTracks.Count == 0 || BindingReport == null) return;
+            var renderers = new Renderer[BindingReport.Count];
+            for (var i = 0; i < renderers.Length; i++) renderers[i] = BindingReport[i].IsSuccess ? BindingReport[i].Renderer : null;
+            _appearancePreview = new VlatAppearanceBinder();
+            try
+            {
+                using (VlatEditorProfiling.Measure(VlatEditorPhase.PreviewKeyformBuild))
+                    _appearancePreview.Initialize(pack.Document.AppearanceTracks, renderers);
+            }
+            catch (ArgumentException exception)
+            {
+                _appearancePreview = null;
+                State = VlatPreviewState.VLatUnavailable;
+                _diagnostics.Add("外観トラックのPreviewを作れません: " + exception.Message);
+                return;
+            }
+            _appearancePreview.SetMask(_appearanceBypass);
+            foreach (var diagnostic in _appearancePreview.Diagnostics)
+            {
+                _vlatDiagnostics.Add(diagnostic);
+                _diagnostics.Add("外観トラック " + diagnostic.Path + ": " + diagnostic.Message);
+            }
+            _diagnostics.Add("Editor CPU 外観Preview / Runtimeと同じ適用器（MaterialPropertyBlock・Material差し替え・Renderer.enabled）。");
+        }
+
+        /// <summary>外観トラックの再現度（適用先ごと）。Previewがなければ空。</summary>
+        internal IReadOnlyList<AppearanceChannelSupport> AppearanceSupport =>
+            _appearancePreview != null ? _appearancePreview.Support : (IReadOnlyList<AppearanceChannelSupport>)Array.Empty<AppearanceChannelSupport>();
+
+        /// <summary>外観Previewの評価器（Window表示用）。なければnull。</summary>
+        internal VLat.Core.Evaluation.AppearanceEvaluator AppearanceEvaluator => _appearancePreview?.Evaluator;
+
+        /// <summary>
+        /// 比較用に一部のトラックを一時的に外します（include[i]=falseで外す）。保存データ・Undo・dirtyは変えません。nullで解除。
+        /// </summary>
+        internal void SetAppearanceBypass(IReadOnlyList<bool> include)
+        {
+            if (SameMask(_appearanceBypass, include)) return;
+            _appearanceBypass = include == null ? null : new List<bool>(include).ToArray();
+            _appearancePreview?.SetMask(_appearanceBypass);
+            _renderDirty = true;
+        }
+
+        private static bool SameMask(bool[] current, IReadOnlyList<bool> next)
+        {
+            if (current == null || next == null) return current == null && next == null;
+            if (current.Length != next.Count) return false;
+            for (var i = 0; i < current.Length; i++) if (current[i] != next[i]) return false;
+            return true;
+        }
+
         private void ApplyVlatAngle(int index)
         {
+            if (_appearancePreview != null && _keyformPreview == null)
+            {
+                if (_head == null) throw new InvalidOperationException("Humanoid Headが失われました。");
+                var local = _head.InverseTransformPoint(_cameras[index].transform.position);
+                if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles))
+                    throw new InvalidOperationException("カメラのHead-local方向を評価できません。");
+                _evaluatedYaws[index] = angles.Yaw;
+            }
             if (_keyformPreview != null)
             {
                 if (_head == null) throw new InvalidOperationException("Humanoid Headが失われました。");
@@ -1057,6 +1135,11 @@ namespace VLat.Editor.Authoring
                 else _keyformPreview.Apply(angles.Yaw, _applicationEnabled || KeyformDragEnabled);
                 for (var key = 0; key < _keyformPreview.KeyCount; key++)
                     _keyformWeights[index, key] = _keyformPreview.GetWeight(key);
+            }
+            if (_appearancePreview != null)
+            {
+                if (_applicationEnabled) _appearancePreview.Apply(_evaluatedYaws[index]);
+                else _appearancePreview.ResetToBase();
             }
             if (_applier == null || !_applier.IsInitialized) return;
             _applier.DebugYaw = _views[index].Yaw;
@@ -1107,6 +1190,8 @@ namespace VLat.Editor.Authoring
             CancelKeyformDrag();
             _keyformPreview?.Dispose();
             _keyformPreview = null;
+            _appearancePreview?.Dispose();
+            _appearancePreview = null;
             Array.Clear(_keyformWeights, 0, _keyformWeights.Length);
             Array.Clear(_evaluatedYaws, 0, _evaluatedYaws.Length);
             if (_applier != null)
@@ -1201,6 +1286,9 @@ namespace VLat.Editor.Authoring
                         return "Avatar loaded / Kakudoll applied / Before (application disabled)";
                     }
 
+                    if (_keyformPreview == null && _appearancePreview != null)
+                        return "外観トラック / yaw-smoothstep / Main " + _evaluatedYaws[0].ToString("F1") + "° / Sub A " +
+                            _evaluatedYaws[1].ToString("F1") + "° / Sub B " + _evaluatedYaws[2].ToString("F1") + "°";
                     if (_keyformPreview != null)
                         return "Keyform 補間 / yaw-smoothstep / " + GetKeyformBlendSummary(0) +
                             " / " + GetKeyformBlendSummary(1) + " / " + GetKeyformBlendSummary(2);

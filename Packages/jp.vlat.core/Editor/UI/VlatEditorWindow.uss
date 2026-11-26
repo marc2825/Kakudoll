@@ -916,3 +916,15 @@
 .vlat-light .vlat-status {
     color: rgb(60, 60, 60);
 }
+
+/* 編集する属性（モジュール） */
+.vlat-module-bar {
+    flex-shrink: 0;
+    padding: 6px 12px 4px 12px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--unity-colors-default-border, rgb(36, 36, 36));
+}
+
+.vlat-module-chip {
+    margin: 0 4px 4px 0;
+}

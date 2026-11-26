@@ -47,6 +47,8 @@ namespace VLat.Editor.Authoring
                     }
                     destination.KeyformGroups.Add(group);
                 }
+                foreach (var track in source.AppearanceTracks)
+                    destination.AppearanceTracks.Add(VlatAuthoringAppearanceTrack.FromImmutable(track));
                 return new VlatAuthoringLoadResult(destination, diagnostics);
             }
             catch (Exception exception)

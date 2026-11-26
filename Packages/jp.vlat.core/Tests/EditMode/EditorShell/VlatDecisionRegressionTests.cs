@@ -131,7 +131,10 @@ namespace VLat.Tests.Edit
             return (document, expected);
         }
 
-        /// <summary>新規Recoveryはmanifest v3で書かれ、旧v2の要素ごとsnapshotも復元でき、再保存でv3になります。</summary>
+        /// <summary>
+        /// 新規Recoveryは現行のmanifest（v4: 外観トラックを含む。v3のpack済み差分表現はそのまま）で書かれ、
+        /// 旧v2の要素ごとsnapshotも復元でき、再保存で現行版になります。
+        /// </summary>
         [Test]
         public void Recovery_WritesV3AndRestoresLegacyV2ElementSnapshot()
         {
@@ -144,7 +147,7 @@ namespace VLat.Tests.Edit
                 store.Write(document, document.Revision, new VlatEditorSelection(), "sha256:saved");
                 var manifestPath = Path.Combine(directory, "editor-session.json");
                 var manifest = JObject.Parse(File.ReadAllText(manifestPath));
-                Assert.That((int)manifest["version"], Is.EqualTo(3));
+                Assert.That((int)manifest["version"], Is.EqualTo(4));
 
                 // 旧実装（v2）が書いた要素ごとの表現へ変換する。値は10進表記で厳密に表せるものだけを使う。
                 var snapshotPath = Path.Combine(directory, (string)manifest["snapshotFile"]);
@@ -172,7 +175,7 @@ namespace VLat.Tests.Edit
                 AssertSameBits(expected, restored.KeyformGroups[0].Keys[0].Deltas);
                 store.Write(restored, restored.Revision, new VlatEditorSelection(), state.SavedContent);
                 var rewritten = JObject.Parse(File.ReadAllText(manifestPath));
-                Assert.That((int)rewritten["version"], Is.EqualTo(3));
+                Assert.That((int)rewritten["version"], Is.EqualTo(4));
                 var rewrittenSnapshot = File.ReadAllText(Path.Combine(directory, (string)rewritten["snapshotFile"]));
                 Assert.That(rewrittenSnapshot, Does.Contain("\"_packedDeltas\":\"").And.Not.Contain("_vertexIndex"));
             }
