@@ -1,0 +1,12 @@
+{
+  "unity": "2022.3.62f3 (96770f904ca7) revision 9860879",
+  "graphics_api": "Direct3D 11 (-force-d3d11)",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti (ID=0x2489)",
+  "mode": "Editor batch mode, EditMode tests (Category Experiment)",
+  "test_filter": "VLat.Tests.Edit.KakudollDemoTests|VLat.Tests.Edit.KakudollGpuValidationTests",
+  "source_commit": "6b5185b + working tree (LUT colour space, outline width hook, demo, harness re-skin), committed right after this run",
+  "reason": "re-run after the demo comparison found two GPU compiler/shader bugs (LUT colours not converted to linear; outline width multiplied twice). The first run (2026-11-26-unity2022.3.62f3) is kept unchanged.",
+  "preregistration": "docs/experiments/APPEARANCE_GPU_VALIDATION.md (commit 37f422a); demo thresholds fixed in KakudollDemoTests before its first run",
+  "evidence_source": "UnityEditor",
+  "vrchat_client": "NOT RUN"
+}

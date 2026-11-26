@@ -58,6 +58,13 @@ def verdicts(root: Path) -> list[str]:
         med = sorted(float(r["median"]) for r in perf if r["config"].startswith(f"tracks {tracks} "))
         out.append(f"P2 RECORDED binder Apply {tracks} tracks median {med[2]:.1f} us (5 repeats x 2000)")
     out.append(f"P2-gc {'PASS' if gc_ok else 'FAIL'} steady-state GC 0 byte")
+    demo = root / "demo-cpu-vs-gpu.csv"
+    if demo.exists():
+        d = rows(demo)
+        mean = max(float(r["mean_abs"]) for r in d)
+        p99 = max(int(r["p99_abs"]) for r in d)
+        out.append(f"I5 {'PASS' if mean <= 2 and p99 <= 32 else 'FAIL'} demo CPU vs GPU over {len(d)} yaws: worst mean {mean:.4f}/255, worst p99 {p99}/255 "
+                   f"(thresholds 2 and 32), worst single pixel {max(int(r['max_abs']) for r in d)}/255")
     return out
 
 

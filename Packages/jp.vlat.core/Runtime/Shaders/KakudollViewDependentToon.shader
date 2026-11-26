@@ -153,7 +153,8 @@ Shader "Kakudoll/View-Dependent Toon"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 float yaw, valid, hidden;
                 float3 p = KdVertex(v, yaw, valid, hidden);
-                float width = _OutlineWidth * KdLut(_KdRowsB.y, yaw, valid, float4(1, 1, 1, 1)).x;
+                // LUTの行は輪郭線幅の最終値（元の値に合成済み）。行がなければMaterialの値。
+                float width = KdLut(_KdRowsB.y, yaw, valid, _OutlineWidth.xxxx).x;
                 float3 n = normalize(v.normal);
                 o.pos = hidden > 0.5 || width <= 0 ? KD_HIDDEN_CLIP : UnityObjectToClipPos(float4(p + n * width, 1));
                 o.color = KdLut(_KdRowsB.z, yaw, valid, _OutlineColor);

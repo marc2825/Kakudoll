@@ -1,0 +1,26 @@
+{
+    "keyformVertices": 1504,
+    "affectedVertices": 1024,
+    "excludedNonRigidVertices": 480,
+    "tangentSigmaVertices": 0,
+    "excludedExpressionVertices": 0,
+    "indexChannel": "uv4",
+    "deltaTextureWidth": 1024,
+    "deltaTextureHeight": 5,
+    "deltaTextureBytes": 40960,
+    "lutSamples": 256,
+    "lutRows": 5,
+    "lutBytes": 10240,
+    "materialsCreated": 2,
+    "channels": [
+        "opacity mesh 0 slot 1 → LUT行 0",
+        "color mesh 0 slot 0 _Color → LUT行 1",
+        "color mesh 0 slot 0 _ShadeColor → LUT行 2",
+        "float mesh 0 slot 0 _OutlineWidth → LUT行 3",
+        "visibility mesh 0 slot 1 → LUT行 4"
+    ],
+    "unsupported": [],
+    "warnings": [
+        "480 頂点は頭部以外のBoneにもweightがあるため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。"
+    ]
+}
