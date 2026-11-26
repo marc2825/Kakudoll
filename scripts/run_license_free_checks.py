@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -63,12 +64,18 @@ PYTHON_CHECKS = [
     ("E1/E2 keyform GPU results", [sys.executable, "scripts/check_keyform_gpu_results.py",
                                    "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1", "--expect-saved"],
      "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1", ()),
+    ("E1 keyform GPU results (Windows Player)", [sys.executable, "scripts/check_keyform_gpu_results.py",
+                                                 "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1-player-e1", "--expect-saved"],
+     "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1-player-e1", ()),
     ("client ledger NOT RUN integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
                                          "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json"],
      "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json", ()),
     # 公開版は開発時の試験証拠を配布しないため、証拠ディレクトリが非配布ならNOT RUNになる。
     ("evidence policy", [sys.executable, "scripts/curate_evidence.py", "check"], "docs/product/evidence", ()),
 ]
+
+# 追加の Python パッケージが必要な検査。無い環境では FAIL ではなく NOT RUN と記録する（CI では入れる）。
+REQUIRES_MODULE = {"E0 skinning math unit tests": "numpy"}
 
 DOTNET_CHECKS = [
     ("Core NUnit (.NET)", ["dotnet", "test", "tests/CoreHarness/Core.Tests.csproj",
@@ -164,6 +171,10 @@ def main() -> int:
                             "PASS" if run("public export privacy/rights scan",
                                           [sys.executable, "-B", "scripts/check_public_export.py", "."], log) else "FAIL"))
         for name, cmd, required, optional in PYTHON_CHECKS:
+            module = REQUIRES_MODULE.get(name)
+            if module and importlib.util.find_spec(module) is None:
+                not_run(name, f"Python module '{module}' is not installed (pip install numpy)", log, results)
+                continue
             if required and not (ROOT / required).exists():
                 withheld = vlat_release.excluded_under(ledger, required)
                 if withheld:

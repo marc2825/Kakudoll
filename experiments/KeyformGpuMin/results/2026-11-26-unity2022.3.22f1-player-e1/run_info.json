@@ -1,0 +1,8 @@
+{
+  "mode": "player-e1-only",
+  "build_exit": 0,
+  "player_exit": {
+    "gpuskin": 0,
+    "cpuskin": 0
+  }
+}

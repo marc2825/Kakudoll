@@ -231,7 +231,33 @@ Gb が真値から 0.13〜0.42‖β‖ 離れる構成が存在した（`d1_ambi
 - 首の境界や髪の根元には S2-A が厳密解を与える。Unity で n'・t' の精度を測ってから評価する価値がある。
 - S3 は「Unity が接線を位置と同じ行列で、正規化せずに運ぶか」で成否が決まる。
 
-## 7. 先行研究との関係（新規性の扱い）
+## 7. Unity での照合
 
-Unity の実測結果と合わせて [KEYFORM_GPU_MIN.md](KEYFORM_GPU_MIN.md) の「研究としての観察」にまとめる。
-この文書の導出（2 Bone blend の閉形式、S2-A）は線形代数の素直な帰結で、先行例の調査が終わるまで新規性を主張しない。
+E2・C3（[KEYFORM_GPU_MIN.md](KEYFORM_GPU_MIN.md)）で、Unity 2022.3.22f1 の model 行列は H1、Skinning 後の法線・接線は P2 = same
+（位置と同じ線形変換、正規化なし）だった。この前提の下で、髪束の GPU 出力の誤差は E0 の式による予測と頂点ごとに 3e-7 m 以内で一致した。
+FBX 風 ×100 のリグでは ‖normalOS‖ = 100 が実測され、§2.2 の「式どおりの実装で差分が c_bind 倍」が Unity 上でも起きる（443〜1980 mm）。
+CPU skinning では「接線だけの BlendShape」が接線に反映されない、という E0 では仮定していなかった挙動も見つかった。
+
+## 8. 先行研究との関係（新規性の扱い）
+
+2026-11-26 に検索で実在を確認した文献・製品と、本検証の内容との関係。検索は数回で、網羅的な調査ではない。
+
+| 分野 | 文献・製品 | 関係 |
+|---|---|---|
+| View-Dependent Geometry | Rademacher, SIGGRAPH 1999, pp. 439–446 | 視点ごとのキー変形を補間する中核アイデアの原典。Yaw 補間はその 1 次元版で、新規性はない |
+| 視点依存の変形場 | El Mqirmi & Aigerman, arXiv:2504.05544（2025） | 変形を視点依存の関数として持つ考え方は提案済み（外部報告の S6 に相当） |
+| Pose Space Deformation | Lewis, Cordner, Fong, SIGGRAPH 2000, pp. 165–172 | Skinning の結果に局所座標系の補正変位を足す枠組み。「Skinning 後に補正を加える」こと自体は既知 |
+| Post-skinning の補正 shape | Autodesk Maya の blendShape（Deformation Order = Post-deformation、ターゲット種別 Tangent Space / Transform Space） | 比較対象 6（正規直交 TBN）はこの「頂点の局所座標系で測った補正」に当たる。S2 はその変形で、改善は定数倍（5〜13%、髪束で 30〜50%） |
+| 三角形の変形勾配 | Sumner & Popović, Deformation Transfer, SIGGRAPH 2004（TOG 23(3)） | 外部報告の S12 の基礎。G の推定は既知の概念 |
+| LBS の体積の縮み | Kavan ら（dual quaternion skinning など） | 回転行列の線形結合が回転でなくなり縮む（candy wrapper）ことは既知。§3.1 の 2 Bone の閉形式はその初等的な書き下しで、新規性は主張しない |
+| Skinning 後の法線の正確な計算 | Tarini, Panozzo, Sorkine-Hornung, 2014（skinned model の照明） | 頂点シェーダーで、休止姿勢の法線・接線から skin 後の局所的な変形をより正確に扱う先行例。S2・S2-A と近い問題設定で、差分の扱いは未比較 |
+| Vertex Animation Texture | Houdini VAT、Unity VFX Toolbox など | 頂点 ID で texture を引く方式は確立した技術。S5 に新規性はない |
+
+新規性が確認できていないもの（先行例を見つけられなかったが、調査は不十分）:
+
+- 接線チャンネルに区間の差分を入れて Unity の Skinning に運ばせる S3。
+- 片方が root に剛体な 2 Bone で、n'・t' と既知 weight から G を閉形式で復元する S2-A（§5）。Tarini らの研究との関係は精査していない。
+- 観測（Gn, Gt）を固定したときに残る自由度の数え上げ（§5 の表）と、それが S2 の精度の根拠を「小角の事前知識」に置き換えるという整理。
+
+これらは線形代数の素直な帰結で、単独で研究の柱になるとは考えていない。研究として扱うなら、Tarini ら 2014 と Maya の Tangent Space
+変形の実装詳細との比較を先に行う。

@@ -141,3 +141,23 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   - 足す色はキーと効く範囲のオレンジ1色。背景・枠・文字はUnityのテーマ変数とし、文字は11px以上、不透明度で薄くしない。
   - 操作の結果は `LastMessage`/`DragStatus` の通し番号（`MessageSequence`/`DragStatusSequence`）で新しさを判定し、ステータス行の1か所に出す。
     ドラッグ中止の理由は、実際にドラッグを止めたときだけ出す。
+
+## 2026-11-26 — GPU Runtime の成立性検証（E0〜E2）を受けた方針（実験ブランチ `spike/keyform-gpu-feasibility`、main への統合は未判断）
+
+根拠は [SKINNING_METHOD_COMPARISON.md](../experiments/SKINNING_METHOD_COMPARISON.md)（NumPy）と
+[KEYFORM_GPU_MIN.md](../experiments/KEYFORM_GPU_MIN.md)（Unity 2022.3.22f1 の Editor と Windows Player）。**VRChat クライアントでは未確認**。
+設計の全体は [GPU_RUNTIME_DESIGN.md](GPU_RUNTIME_DESIGN.md)。
+
+- K-038: GPU Runtime の中核を S1（Head-frame 差分）＋ S5（delta texture）とする設計案を採る。製品の実装と lilToon 統合は、
+  実機で P2（Skinning 後の法線長がスケールに比例して届く）を確認するまで始めない（[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)）。
+- K-039: ビルド時は K を直交部 Q と bind スケール c_bind に分け、`Q D / ‖n_bind‖` を焼く。実行時は `‖normalOS‖` を掛ける。
+  外部報告の式どおり（c_bind を含む K と ‖normalOS‖ の積）は、FBX の ×100 で差分が 100 倍になるため採らない。
+- K-040: delta texture の既定は RGBAHalf・Load 2 回・影響頂点の compact index（並べ替え、使えなければ UV）。bilinear 1 回は補間係数が
+  8 ビットのため既定にしない。
+- K-041: 表情 BlendShape が法線の向きを変える頂点では、σ を接線長から取るなど、その頂点の表情が触らない属性をビルド時に選ぶ。
+- K-042: 剛体でない頂点（首の境界、揺れる髪）は当面の対象外とし、ビルド報告で数を示す。S2 は TBN 補正より誤差が小さいが 2 次の誤差が残り、
+  表情のある頂点では使えないため既定にしない。S2-A（片方が剛体な 2 Bone の閉形式）と S3（区間変種）は研究候補として残し、製品には入れない。
+- K-043: Authoring の形式（v0.2、bin 16 MiB 上限）と Runtime の生成物（texture・Material の値）を分ける。Runtime の生成物は .vlat に保存せず、
+  ビルドのたびに作る。
+- K-044: CPU skinning では「接線だけを持つ BlendShape」が接線に反映されない（Unity 2022.3.22f1 の Editor と Player で実測）。
+  接線を情報の運び手に使う方式（S3 など）を製品に入れる場合は、skinning の経路ごとに確認する。

@@ -98,7 +98,7 @@ clone したリポジトリを使う場合は、3 行目を `"jp.vlat.core": "fi
 [CONTRIBUTING.md](CONTRIBUTING.md) を読んでください。Unity がなくても動くテストは、次のコマンドで実行できます。
 
 ```bash
-python3 -m pip install "jsonschema>=4.10,<5"
+python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 

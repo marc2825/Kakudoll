@@ -11,10 +11,11 @@ Keyform v0.2 をゲーム実行中に再生し、VRChat で使えるようにす
 | Keyform の CPU での参照計算（`KeyformReferenceEvaluator`） | できている。編集と検証用で、毎フレーム動かすものではない |
 | v0.1 形式のゲーム実行中の再生（`VlatApplier`） | できている。カメラは 1 台だけ |
 | Keyform v0.2 のゲーム実行中の再生 | 未実装（`VlatApplier` は Keyform のファイルを受け付けない） |
-| GPU での変形 | 未実装。頭の向きと視点を取る実験用 Shader だけある |
+| GPU での変形 | 製品は未実装。Unity 内の最小実験（合成メッシュ、Editor と Windows Player）では、参照計算との差 0.077 mm 以下で動いた（[記録](../experiments/KEYFORM_GPU_MIN.md)） |
 | 頭の向き・Stereo・Mirror の扱い | Unity エディタ内の模擬では動いた。VRChat では未確認 |
 | VRChat クライアント・HMD での動作 | 未確認（[実機確認の準備](../experiments/VRC_P0_S2_CLIENT_VALIDATION.md)はしてある） |
-| Pitch、法線・接線、複数メッシュ、LOD | 未実装 |
+| Skinning 後の法線・接線の扱い | Unity 内で測った（位置と同じ変換で、正規化されずに届く）。VRChat では未確認（[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） |
+| Pitch、法線・接線の差分、複数メッシュ、LOD | 未実装 |
 
 状態は「できている」「Unity 内の模擬では動いた」「未確認」「未実装」の 4 つで書きます。
 VRChat で確かめるまでは「VRChat 対応」とは書きません。
@@ -31,6 +32,10 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。
 - 止める条件: 差の原因を説明できない。
 
 ### 2. ゲーム実行中に GPU で変形する（メッシュ 1 つ、カメラ 1 台、Yaw だけ）
+
+2026-11-26 の実験（ブランチ `spike/keyform-gpu-feasibility`）: 合成メッシュでは進む条件の精度と負荷の記録を満たした
+（Editor と Windows Player、0.1 mm 以内、7 万頂点で GPU +約 5 µs/描画、毎フレームの C# なし）。製品の Runtime はまだない。
+詳細は [KEYFORM_GPU_MIN.md](../experiments/KEYFORM_GPU_MIN.md)、設計案は [GPU_RUNTIME_DESIGN.md](GPU_RUNTIME_DESIGN.md)。
 
 - やること: 頂点 Shader か Compute Shader で、見る角度に応じた変形をする最小の実装を作る。元のメッシュは書き換えない。
 - 進む条件: Windows のビルドで描いた結果を読み戻し、段階 1 の参照計算との差が 0.1 mm 以内。7 万頂点での負荷を測って記録する（CPU は 0.3 ms 以下が目安）。

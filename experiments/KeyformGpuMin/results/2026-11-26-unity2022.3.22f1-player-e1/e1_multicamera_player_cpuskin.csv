@@ -1,0 +1,12 @@
+context,spec,variant,pose,yaw_a,yaw_b,err_a_m,err_b_m,ref_a_vs_b_max_m,gpu_a_vs_b_max_m,gpu_minus_ref_separation_m
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,Rest,30,-100,2.40615291E-07,2.21997875E-07,0.00760103622,0.00760101294,1.42858896E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,HeadYaw37,30,-100,2.17619765E-07,2.40077902E-07,0.00760103699,0.0076010162,1.44896653E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,HeadPitchYawRoll,30,-100,2.19731806E-07,1.98263989E-07,0.00760103626,0.00760100735,1.52813691E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,NeckHead,30,-100,3.808033E-07,3.91212539E-07,0.00760103641,0.00760100409,1.35251511E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,BodyYaw63,30,-100,2.61327662E-07,2.44737718E-07,0.00760103713,0.00760100083,1.39300883E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,ExprPos100,30,-100,2.54397443E-07,2.25980559E-07,0.00760103622,0.00760101294,1.43577866E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,ExprFull100,30,-100,2.54397443E-07,2.25980559E-07,0.00760103622,0.00760101294,1.43577866E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,Scale05,30,-100,1.35018604E-07,1.21394623E-07,0.00380051825,0.00380050181,8.35063525E-08
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,Scale2,30,-100,5.00948631E-07,4.20694383E-07,0.0152020727,0.0152020166,2.95667121E-07
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,Scale1e4,30,-100,7.5904187E-08,7.5904187E-08,7.60103601E-07,7.66124458E-07,2.72766732E-08
+player_gpuSkinning=off,misaligned_10k,S1_f32_load2_Dense,ExprFull50,30,-100,0.000112136367,0.000137862358,0.00760103622,0.00760101294,0.000114944915
