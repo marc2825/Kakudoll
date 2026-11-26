@@ -116,7 +116,7 @@ namespace VLat.Core.Serialization
                 return new VlatLoadResult(null, Array.Empty<byte[]>(), diagnostics);
             }
 
-            if (state.Document.KeyformGroups.Count != 0)
+            if (state.Document.KeyformGroups.Count != 0 || state.Document.AppearanceTracks.Count != 0)
             {
                 AddDiagnostics(diagnostics, VlatValidator.Validate(state.Document));
                 if (ContainsError(diagnostics))
@@ -862,7 +862,10 @@ namespace VLat.Core.Serialization
                 case "bufferView":
                 case "meshBinding":
                 case "subMesh":
+                    return true;
                 case "materialSlot":
+                    // 外観トラックの-1はRenderer全体（visibilityのみ。意味の検証はVlatValidator）。旧Layerは0以上のまま。
+                    if (token.Path.StartsWith("appearanceTracks[", StringComparison.Ordinal)) minimum = -1L;
                     return true;
                 case "bandValue":
                     var owner = property.Parent as JObject;
@@ -1183,7 +1186,8 @@ namespace VLat.Core.Serialization
                 "textures",
                 "angleBands",
                 "layers",
-                "keyformGroups");
+                "keyformGroups",
+                "appearanceTracks");
 
             var metadata = GetExactObject(root, "vlat");
             if (metadata != null)
@@ -1204,12 +1208,27 @@ namespace VLat.Core.Serialization
             VisitObjectArray(root, "layers", diagnostics, ValidateLayerJson);
             var groups = GetExactProperty(root, "keyformGroups");
             var version = metadata == null ? null : GetExactProperty(metadata, "version");
-            if (groups != null && (version == null || version.Value.Type != JTokenType.String ||
-                (string)version.Value != VlatValidator.KeyformVersion))
-                diagnostics.Add(Error("$.keyformGroups", 0, 0, "keyformGroupsはversion 0.2.0でのみ使用できます。"));
+            var versionText = version != null && version.Value.Type == JTokenType.String ? (string)version.Value : null;
+            if (groups != null && !VlatValidator.IsKeyformCapableVersion(versionText))
+                diagnostics.Add(Error("$.keyformGroups", 0, 0, "keyformGroupsはversion 0.2.0（外観トラックと併用するときは0.3.0）でのみ使用できます。"));
             if (groups?.Value is JArray groupArray && groupArray.Count == 0)
                 diagnostics.Add(Error("$.keyformGroups", 0, 0, "拡張フィールドを指定する場合は1グループが必要です。"));
             VisitObjectArray(root, "keyformGroups", diagnostics, ValidateKeyformGroupJson);
+            var tracks = GetExactProperty(root, "appearanceTracks");
+            if (tracks != null && versionText != VlatValidator.TracksVersion)
+                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksはversion 0.3.0でのみ使用できます。"));
+            if (tracks?.Value is JArray trackArray && trackArray.Count == 0)
+                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksを指定する場合は1本以上のトラックが必要です。"));
+            VisitObjectArray(root, "appearanceTracks", diagnostics, ValidateAppearanceTrackJson);
+        }
+
+        private static void ValidateAppearanceTrackJson(JObject value, List<VlatDiagnostic> diagnostics)
+        {
+            ValidateAllowedJsonProperties(value, diagnostics, "id", "name", "kind", "enabled", "target", "property", "blend",
+                "interpolation", "supportStart", "supportEnd", "keys");
+            var target = GetExactObject(value, "target");
+            if (target != null) ValidateAllowedJsonProperties(target, diagnostics, "meshBinding", "materialSlot");
+            VisitObjectArray(value, "keys", diagnostics, (key, d) => ValidateAllowedJsonProperties(key, d, "yaw", "value"));
         }
 
         private static void ValidateKeyformGroupJson(JObject value, List<VlatDiagnostic> diagnostics)

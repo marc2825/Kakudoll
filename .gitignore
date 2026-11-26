@@ -49,6 +49,7 @@ __pycache__/
 *.secrets
 private-preview/
 private-images/
+_local_reference/
 
 # Third-party avatar data (never commit models, textures or source files of avatars)
 *.vrm

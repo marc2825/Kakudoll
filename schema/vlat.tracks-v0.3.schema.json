@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VLat v0.3 view-dependent appearance tracks (with optional single Keyform group)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["vlat", "angleBands", "layers", "appearanceTracks"],
+  "properties": {
+    "vlat": {
+      "allOf": [
+        {"$ref": "vlat.schema.json#/$defs/vlatMetadata"},
+        {"properties": {"version": {"const": "0.3.0"}}}
+      ]
+    },
+    "buffers": {"type": "array", "items": {"$ref": "vlat.schema.json#/$defs/buffer"}},
+    "bufferViews": {"type": "array", "items": {"$ref": "vlat.schema.json#/$defs/bufferView"}},
+    "textures": {"type": "array", "maxItems": 0},
+    "angleBands": {"type": "array", "maxItems": 0},
+    "layers": {"type": "array", "maxItems": 0},
+    "keyformGroups": {
+      "type": "array", "minItems": 1, "maxItems": 1,
+      "items": {"$ref": "vlat.keyform-v0.2.schema.json#/$defs/keyformGroup"}
+    },
+    "appearanceTracks": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {"$ref": "#/$defs/appearanceTrack"}
+    }
+  },
+  "$defs": {
+    "yaw": {"type": "number", "exclusiveMinimum": -180, "exclusiveMaximum": 540},
+    "value": {"type": "number", "minimum": -1000000, "maximum": 1000000},
+    "propertyName": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"},
+    "appearanceTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "enabled", "target", "interpolation", "supportStart", "supportEnd", "keys"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "maxLength": 256},
+        "kind": {"enum": ["visibility", "opacity", "color", "float", "vector"]},
+        "enabled": {"type": "boolean"},
+        "target": {
+          "type": "object", "additionalProperties": false,
+          "required": ["meshBinding", "materialSlot"],
+          "properties": {
+            "meshBinding": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+            "materialSlot": {"type": "integer", "minimum": -1, "maximum": 2147483647}
+          }
+        },
+        "property": {"$ref": "#/$defs/propertyName"},
+        "blend": {"enum": ["override", "multiply", "add"]},
+        "interpolation": {"const": "yaw-smoothstep"},
+        "supportStart": {"type": "number", "minimum": -180, "exclusiveMaximum": 180},
+        "supportEnd": {"$ref": "#/$defs/yaw"},
+        "keys": {
+          "type": "array", "minItems": 1, "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["yaw", "value"],
+            "properties": {
+              "yaw": {"$ref": "#/$defs/yaw"},
+              "value": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/value"}}
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"enum": ["color", "float", "vector"]}}},
+          "then": {"required": ["property", "blend"], "properties": {"target": {"properties": {"materialSlot": {"minimum": 0}}}}},
+          "else": {"not": {"anyOf": [{"required": ["property"]}, {"required": ["blend"]}]}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "visibility"}}},
+          "then": {"properties": {"keys": {"items": {"properties": {"value": {"maxItems": 1, "items": {"enum": [0, 1]}}}}}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "opacity"}}},
+          "then": {"properties": {"target": {"properties": {"materialSlot": {"minimum": 0}}},
+                   "keys": {"items": {"properties": {"value": {"maxItems": 1, "items": {"minimum": 0, "maximum": 1}}}}}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "float"}}},
+          "then": {"properties": {"keys": {"items": {"properties": {"value": {"maxItems": 1}}}}}}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["color", "vector"]}}},
+          "then": {"properties": {"keys": {"items": {"properties": {"value": {"minItems": 4}}}}}}
+        }
+      ]
+    }
+  }
+}
