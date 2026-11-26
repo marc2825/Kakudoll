@@ -14,6 +14,7 @@ namespace VLat.Core.Model
         /// <param name="angleBands">角度帯の定義。</param>
         /// <param name="layers">差分レイヤの定義。</param>
         /// <param name="keyformGroups">v0.2のキー集合。v0.1では省略します。</param>
+        /// <param name="appearanceTracks">視点依存の外観トラック（v0.3、省略可）。</param>
         [JsonConstructor]
         public VlatDocument(
             VlatMetadata vlat,
@@ -22,7 +23,8 @@ namespace VLat.Core.Model
             IEnumerable<VlatTexture> textures,
             IEnumerable<AngleBand> angleBands,
             IEnumerable<VlatLayer> layers,
-            IEnumerable<KeyformGroup> keyformGroups = null)
+            IEnumerable<KeyformGroup> keyformGroups = null,
+            IEnumerable<AppearanceTrack> appearanceTracks = null)
         {
             Metadata = vlat;
             Buffers = ImmutableModelCollection.Copy(buffers);
@@ -31,6 +33,7 @@ namespace VLat.Core.Model
             AngleBands = ImmutableModelCollection.Copy(angleBands);
             Layers = ImmutableModelCollection.Copy(layers);
             KeyformGroups = ImmutableModelCollection.Copy(keyformGroups);
+            AppearanceTracks = ImmutableModelCollection.Copy(appearanceTracks);
         }
 
         /// <summary>フォーマット情報と対象アバター情報を取得します。</summary>
@@ -63,6 +66,13 @@ namespace VLat.Core.Model
 
         /// <summary>旧v0.1出力に拡張フィールドを書き込まないための条件を返します。</summary>
         public bool ShouldSerializeKeyformGroups() => KeyformGroups.Count > 0;
+
+        /// <summary>視点依存の外観トラック（v0.3拡張）を取得します。空なら出力しません。</summary>
+        [JsonProperty("appearanceTracks", Order = 7, Required = Required.DisallowNull)]
+        public IReadOnlyList<AppearanceTrack> AppearanceTracks { get; }
+
+        /// <summary>外観トラックがあるときだけJSONへ出力します。</summary>
+        public bool ShouldSerializeAppearanceTracks() => AppearanceTracks.Count > 0;
     }
 
     /// <summary>VLatフォーマット情報と対象アバター情報を表します。</summary>

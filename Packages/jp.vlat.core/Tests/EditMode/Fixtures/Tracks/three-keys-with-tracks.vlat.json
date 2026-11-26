@@ -1,0 +1,223 @@
+{
+  "vlat": {
+    "version": "0.3.0",
+    "generator": "VLat Track Fixture",
+    "targetAvatar": {
+      "name": "Keyform Avatar",
+      "vrmVersion": "1.0",
+      "meshBindings": [
+        {
+          "hierarchyPath": "Face",
+          "meshName": "Face",
+          "vertexCount": 3,
+          "positionHash": "xxh64:0000000000000000",
+          "materials": [
+            {
+              "slot": 0,
+              "materialName": "Face",
+              "shader": "lilToon"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "buffers": [
+    {
+      "uri": "three-keys-with-tracks.vlat.bin",
+      "byteLength": 32
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 4,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 16,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 20,
+      "byteLength": 12
+    }
+  ],
+  "textures": [],
+  "angleBands": [],
+  "layers": [],
+  "keyformGroups": [
+    {
+      "id": "shape-keys",
+      "meshBinding": 0,
+      "topologyHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "coordinateSpace": "bind-mesh-local",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": -90,
+      "supportEnd": 120,
+      "keys": [
+        {
+          "yaw": -45,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 0,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 1,
+              "componentType": "FLOAT32"
+            }
+          }
+        },
+        {
+          "yaw": 0,
+          "delta": null
+        },
+        {
+          "yaw": 60,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 2,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 3,
+              "componentType": "FLOAT32"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "appearanceTracks": [
+    {
+      "id": "bangs-hide-profile",
+      "name": "Bangs hidden in profile",
+      "kind": "visibility",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 40,
+      "supportEnd": 140,
+      "keys": [
+        {
+          "yaw": 90,
+          "value": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cheek-shadow",
+      "name": "Cheek shadow stronger obliquely",
+      "kind": "color",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "property": "_ShadowColor",
+      "blend": "multiply",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": -90,
+      "supportEnd": 90,
+      "keys": [
+        {
+          "yaw": -45,
+          "value": [
+            0.8,
+            0.7,
+            0.75,
+            1
+          ]
+        },
+        {
+          "yaw": 45,
+          "value": [
+            0.8,
+            0.7,
+            0.75,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blush-opacity",
+      "kind": "opacity",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "interpolation": "yaw-smoothstep",
+      "supportStart": -150,
+      "supportEnd": -30,
+      "keys": [
+        {
+          "yaw": -90,
+          "value": [
+            0.25
+          ]
+        }
+      ]
+    },
+    {
+      "id": "outline-width",
+      "kind": "float",
+      "enabled": false,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "property": "_OutlineWidth",
+      "blend": "multiply",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 0,
+      "supportEnd": 180,
+      "keys": [
+        {
+          "yaw": 90,
+          "value": [
+            0.6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "whole-hide",
+      "kind": "visibility",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": -1
+      },
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 150,
+      "supportEnd": 210,
+      "keys": [
+        {
+          "yaw": 180,
+          "value": [
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

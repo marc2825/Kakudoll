@@ -53,6 +53,7 @@ namespace VLat.Core.Validation
             ValidateTextures(document, diagnostics);
             ValidateAnglesAndLayers(document, binaryBuffers, diagnostics);
             ValidateKeyformGroups(document, binaryBuffers, diagnostics);
+            ValidateAppearanceTracks(document, diagnostics);
             return diagnostics.AsReadOnly();
         }
 

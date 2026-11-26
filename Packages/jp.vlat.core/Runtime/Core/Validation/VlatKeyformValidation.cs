@@ -24,8 +24,8 @@ namespace VLat.Core.Validation
         {
             if (document.KeyformGroups.Count == 0) return;
             const string path = "$.keyformGroups";
-            if (document.Metadata?.Version != KeyformVersion)
-                AddError(diagnostics, path, "Keyform拡張にはversion 0.2.0が必要です。");
+            if (!IsKeyformCapableVersion(document.Metadata?.Version))
+                AddError(diagnostics, path, "Keyform拡張にはversion 0.2.0（外観トラックと併用するときは0.3.0）が必要です。");
             // 初回スライスでは合成順序を推測せず、単独グループのみを許可します。
             if (document.KeyformGroups.Count != 1 || document.Layers.Count != 0 ||
                 document.AngleBands.Count != 0 || document.Textures.Count != 0)
