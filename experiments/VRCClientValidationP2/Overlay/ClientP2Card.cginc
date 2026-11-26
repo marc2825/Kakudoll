@@ -48,6 +48,11 @@ v2f vert(appdata v)
     return o;
 }
 
+// Canonical float bits: +0 and -0 both become 0. The checksum loop and the per-row branch may be compiled differently,
+// and a value that is exactly zero (e.g. yaw of a camera straight in front) came out as +0 in one and -0 in the other
+// (found in the Unity preflight). Integer logic cannot be folded away by fast-math optimisation.
+uint P2U(float x) { uint u = asuint(x); return (u << 1) == 0u ? 0u : u; }
+
 uint P2Word(uint row, VLatViewInput i, VLatViewResult r, v2f v)
 {
     if (row == 0) return 0x564c5032u; // VLP2
@@ -62,30 +67,30 @@ uint P2Word(uint row, VLatViewInput i, VLatViewResult r, v2f v)
             return 2u;
         #endif
     }
-    if (row == 5) return asuint(i.mirrorMode);
-    if (row == 6) return asuint(i.cameraMode);
-    if (row == 7) return asuint(i.faceMode);
-    if (row == 8) return asuint(r.status);
-    if (row == 9) return asuint(r.context);
-    if (row == 10) return asuint(r.weight);
-    if (row == 11) return asuint(r.angles.x);
-    if (row == 12) return asuint(r.angles.y);
-    if (row <= 15) return asuint(r.position[row - 13]);
-    if (row <= 18) return asuint(v.pos0[row - 16]);
-    if (row <= 21) return asuint(v.nrm[row - 19]);
-    if (row == 22) return asuint(v.nrm.w);
-    if (row <= 25) return asuint(v.tan[row - 23]);
-    if (row == 26) return asuint(v.tan.w);
-    if (row == 27) return asuint(v.pos0.w);
-    if (row <= 30) return asuint(v.s1[row - 28]);
-    if (row <= 33) return asuint(mul((float3x3)unity_ObjectToWorld, v.s1)[row - 31]);
-    if (row <= 36) return asuint(v.s2[row - 34]);
-    if (row <= 39) return asuint(unity_ObjectToWorld[row - 37][3]);
-    if (row <= 42) return asuint(unity_ObjectToWorld[row - 40][0]);
-    if (row <= 45) return asuint(unity_ObjectToWorld[row - 43][1]);
-    if (row <= 48) return asuint(unity_ObjectToWorld[row - 46][2]);
-    if (row <= 51) return asuint(i.leftPosition[row - 49]);
-    if (row <= 54) return asuint(i.rightPosition[row - 52]);
+    if (row == 5) return P2U(i.mirrorMode);
+    if (row == 6) return P2U(i.cameraMode);
+    if (row == 7) return P2U(i.faceMode);
+    if (row == 8) return P2U(r.status);
+    if (row == 9) return P2U(r.context);
+    if (row == 10) return P2U(r.weight);
+    if (row == 11) return P2U(r.angles.x);
+    if (row == 12) return P2U(r.angles.y);
+    if (row <= 15) return P2U(r.position[row - 13]);
+    if (row <= 18) return P2U(v.pos0[row - 16]);
+    if (row <= 21) return P2U(v.nrm[row - 19]);
+    if (row == 22) return P2U(v.nrm.w);
+    if (row <= 25) return P2U(v.tan[row - 23]);
+    if (row == 26) return P2U(v.tan.w);
+    if (row == 27) return P2U(v.pos0.w);
+    if (row <= 30) return P2U(v.s1[row - 28]);
+    if (row <= 33) return P2U(mul((float3x3)unity_ObjectToWorld, v.s1)[row - 31]);
+    if (row <= 36) return P2U(v.s2[row - 34]);
+    if (row <= 39) return P2U(unity_ObjectToWorld[row - 37][3]);
+    if (row <= 42) return P2U(unity_ObjectToWorld[row - 40][0]);
+    if (row <= 45) return P2U(unity_ObjectToWorld[row - 43][1]);
+    if (row <= 48) return P2U(unity_ObjectToWorld[row - 46][2]);
+    if (row <= 51) return P2U(i.leftPosition[row - 49]);
+    if (row <= 54) return P2U(i.rightPosition[row - 52]);
     return 0u;
 }
 
@@ -101,6 +106,7 @@ float4 frag(v2f v) : SV_Target
     VLatViewInput input = VLatLiveInput();
     VLatViewResult r = VLatEvaluateView(input, _RequireStereoCenter, 0);
     if (_Card < 0.5) return v.color;
+    clip(min(min(v.uv.x, v.uv.y), min(1 - v.uv.x, 1 - v.uv.y)));   // the card is the unit square of one larger triangle
     float2 cell = float2(v.uv.x * 34, (1 - v.uv.y) * 64);
     if (cell.y < 7)
     {
