@@ -1,0 +1,160 @@
+{
+  "card_id": 10,
+  "stereo_available": 0,
+  "eye": 2,
+  "mirror_mode": 0.0,
+  "camera_mode": 0.0,
+  "face_mode": 0.0,
+  "status": 0.0,
+  "context": 0.0,
+  "weight": 0.0,
+  "yaw": -18.778541564941406,
+  "pitch": 33.53610610961914,
+  "selected_position": [
+    -0.3400000035762787,
+    4.039999961853027,
+    1.0
+  ],
+  "s2_delta_world": [
+    0.01154700480401516,
+    0.01154700480401516,
+    0.01154700480401516
+  ],
+  "normal_os": [
+    0.0,
+    0.0,
+    2.0
+  ],
+  "normal_length": 2.0,
+  "tangent_os": [
+    2.0,
+    0.0,
+    0.0
+  ],
+  "tangent_w": 1.0,
+  "tangent_length": 2.0,
+  "s1_delta_object": [
+    0.01154700480401516,
+    0.01154700480401516,
+    0.01154700480401516
+  ],
+  "s1_delta_world": [
+    0.01154700480401516,
+    0.01154700480401516,
+    0.01154700480401516
+  ],
+  "s2_delta_object": [
+    0.01154700480401516,
+    0.01154700480401516,
+    0.01154700480401516
+  ],
+  "model_origin": [
+    0.0,
+    3.3399999141693115,
+    0.0
+  ],
+  "model_x": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "model_y": [
+    0.0,
+    1.0,
+    0.0
+  ],
+  "model_z": [
+    0.0,
+    0.0,
+    1.0
+  ],
+  "left_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "right_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "orientation": {
+    "quarter_turns": 0,
+    "reflected": false
+  },
+  "png_sha256": "c6eb43fd68ce5de0f766ef8ecf9509c2475650cfd4e6d7392da2df0830e764fc",
+  "words": [
+    1447841842,
+    1,
+    10,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3247848052,
+    1107698937,
+    3199079547,
+    1082214318,
+    1065353216,
+    1010642854,
+    1010642854,
+    1010642854,
+    0,
+    0,
+    1073741824,
+    1073741824,
+    1073741824,
+    0,
+    0,
+    1065353216,
+    1073741824,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    1010642854,
+    0,
+    1079362191,
+    0,
+    1065353216,
+    0,
+    0,
+    0,
+    1065353216,
+    0,
+    0,
+    0,
+    1065353216,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3077730359
+  ],
+  "nonfinite_float_word_indices": [],
+  "model_column_lengths": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "s1_world_length_m": 0.019999998995796162,
+  "reference": {
+    "avatar_scale_reported_by_operator": 2.0,
+    "normal_length_ratio": 1.0,
+    "s1_world_length_ratio": 0.9999999497898081,
+    "note": "ratios near 1 support P2 (same linear transform, no normalisation) and S1 with sigma = |n'|; not a PASS by itself"
+  },
+  "acceptance_status": "UNASSESSED: decode and checksum only; human provenance required",
+  "evidence_source": "UnityEditorPreflight",
+  "input_png": "p2card10-scale2.png"
+}

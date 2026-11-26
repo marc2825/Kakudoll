@@ -1,6 +1,8 @@
 # P2 実機診断オーバーレイ（VLP2 card）
 
-現状: **VRChat クライアントでの P2 項目はすべて NOT RUN**。Unity Editor での事前確認（preflight）だけを行った。
+現状: **VRChat クライアントでの P2 項目はすべて NOT RUN**。Unity Editor での事前確認（preflight）だけを行った
+（[結果](results/2026-11-26-unity2022.3.22f1-preflight/summary.md)。card 10 の ‖normalOS‖ はスケール 1・2 で 1・2、card 12 は 100・200、
+S1 の world 差分は 10・20 mm。AssetBundle で Player 用シェーダーのコンパイルも確認）。
 操作手順は [VRC_CLIENT_SESSION_GUIDE.md](../../docs/experiments/VRC_CLIENT_SESSION_GUIDE.md)。
 
 凍結済みの [VRCClientValidation](../VRCClientValidation/README.md)（V1〜V10 用の診断アバター）を**無変更で**土台にし、
@@ -54,6 +56,7 @@ card は 1 枚の大きな三角形の一部として描く（はみ出した部
 | `prepare_client_p2_project.py` | 凍結済み `prepare_client_project.py` を呼んだ後、P2 のシェーダーと Editor コードを足す |
 | `Overlay/ClientP2Card.cginc`、`.shader` | VLP2 card とマーカー。凍結済みの `ViewContextCore/Live.cginc` を include する |
 | `Overlay/Editor/ClientP2Setup.cs` | 土台アバターの生成 → P2 Prefab の保存 → card 画像（スケール 1・2）→ AssetBundle で Player 用シェーダーのコンパイル確認 |
+| `collect_preflight.py` | 事前確認の出力を選別し、復号・要約・SHA256SUMS を書く（`scripts/check_client_p2_preflight.py` が再検査） |
 | `decode_card_p2.py` | PNG の復号。画像処理は凍結済み `decode_card.py` を再利用。`--avatar-scale` で期待値との比を付ける（判定は UNASSESSED） |
 | `client-p2-results-template.json` | 実機結果の記録用（全項目 NOT RUN） |
 | `test_p2_tools.py` | 復号器の正対照・負対照 |
