@@ -32,6 +32,8 @@ namespace VLat.Runtime
     public sealed class KakudollViewDependentPlayer : MonoBehaviour
     {
         [SerializeField] private Vrm10Instance _vrmInstance;
+        [SerializeField, Tooltip("VRMでないアバターのとき: meshBindingsの階層パスの基準")] private Transform _avatarRoot;
+        [SerializeField, Tooltip("VRMでないアバターのとき: 視点の基準にする頭部")] private Transform _headOverride;
         [SerializeField] private Camera _evaluationCamera;
         [SerializeField, Tooltip("絶対パス、またはStreamingAssetsからの相対.vlat.jsonパス")] private string _documentPath = string.Empty;
         [SerializeField] private bool _loadOnStart;
@@ -59,6 +61,20 @@ namespace VLat.Runtime
 
         /// <summary>外観の適用器（再現度の確認やマスクに使います）。未初期化ならnull。</summary>
         public VlatAppearanceBinder Appearance => _appearance;
+
+        /// <summary>VRMでないアバターを読み込み時に使う設定（デモ・自動試験用）。</summary>
+        /// <param name="avatarRoot">meshBindingsの階層パスの基準。</param>
+        /// <param name="head">視点の基準にする頭部。</param>
+        /// <param name="evaluationCamera">評価用Camera。</param>
+        /// <param name="documentPath">.vlat.jsonのパス（StreamingAssetsからの相対も可）。</param>
+        public void ConfigureLoadOnStart(Transform avatarRoot, Transform head, Camera evaluationCamera, string documentPath)
+        {
+            _avatarRoot = avatarRoot;
+            _headOverride = head;
+            _evaluationCamera = evaluationCamera;
+            _documentPath = documentPath;
+            _loadOnStart = true;
+        }
 
         /// <summary>視点の取り方。</summary>
         public KakudollViewMode ViewMode
@@ -198,7 +214,14 @@ namespace VLat.Runtime
             if (!_loadOnStart || _initialized) return;
             var path = _documentPath;
             if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path)) path = Path.Combine(Application.streamingAssetsPath, path);
-            InitializeFromFile(_vrmInstance, _evaluationCamera, path);
+            if (_vrmInstance == null && _avatarRoot != null && _headOverride != null)
+            {
+                var load = VlatSerializer.Load(path);
+                if (load.Success) Initialize(_avatarRoot, _headOverride, _evaluationCamera, load.Document, load.Buffers);
+                else _diagnostics = Array.ConvertAll(new List<VLat.Core.Validation.VlatDiagnostic>(load.Diagnostics).ToArray(),
+                    d => new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Error, d.Path, d.Message));
+            }
+            else InitializeFromFile(_vrmInstance, _evaluationCamera, path);
             foreach (var d in _diagnostics)
                 if (d.Severity == VlatRuntimeDiagnosticSeverity.Error) Debug.LogError("Kakudoll " + d.Path + ": " + d.Message, this);
                 else Debug.LogWarning("Kakudoll " + d.Path + ": " + d.Message, this);

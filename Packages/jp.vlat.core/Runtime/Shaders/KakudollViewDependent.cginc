@@ -17,7 +17,7 @@ float4 _KdLayout;                   // x タイル幅, y タイルあたりの�
 float _KdGeometry;                  // 1: このMaterialで形状を適用する
 float4 _KdLutSize;                  // x Yaw標本数, y 行数
 float4 _KdRowsA;                    // x 可視性, y 不透明度, z 主色, w 影色（-1: なし）
-float4 _KdRowsB;                    // x 発光色, y 輪郭線幅の係数, z 輪郭線色, w 予約
+float4 _KdRowsB;                    // x 発光色, y 輪郭線幅, z 輪郭線色, w 予約（どの行も元の値に合成済みの最終値）
 float _KdEnabled;                   // 0: すべて元のまま（C#が適用を止めたとき）
 
 float3 KdViewCenterWS()

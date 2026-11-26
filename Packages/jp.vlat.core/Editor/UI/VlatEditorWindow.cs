@@ -708,6 +708,36 @@ namespace VLat.Editor.Authoring
                     "（" + binding.MeshName + "、" + binding.VertexCount.ToString("N0", CultureInfo.InvariantCulture) +
                     " 頂点、マテリアル " + binding.Materials.Count + "）");
             }
+            if (IsLegacyDocument(document)) BuildMigrationDetails();
+        }
+
+        // 旧形式（v0.1）の文書を、v0.3の外観トラックで表したときの見通し。変換はしない（自動・不可逆な変換をしない）。
+        private void BuildMigrationDetails()
+        {
+            var packed = VlatAuthoringPersistence.PackForEditing(_controller.Document);
+            AddDetailsFoldout("details-migration", "v0.3 での見通し（変換はしません）", false);
+            if (!packed.Success)
+            {
+                AddNote("検証エラーを直すと、見通しを出せます。");
+                return;
+            }
+            var items = VlatMigrationReport.Analyze(packed.Document);
+            var counts = VlatMigrationReport.Count(items);
+            AddNote("同じ: " + counts[0] + "、近い: " + counts[1] + "、違う: " + counts[2] + "、表せない: " + counts[3] +
+                "。このファイルは今の形式のまま、VlatApplier（ゲーム実行中の再生）で使えます。");
+            foreach (var item in items)
+                AddNote(MigrationLabel(item.Level) + " " + item.Path.Replace("$.", string.Empty) + ": " + item.Message);
+        }
+
+        private static string MigrationLabel(VlatMigrationLevel level)
+        {
+            switch (level)
+            {
+                case VlatMigrationLevel.Exact: return "［同じ］";
+                case VlatMigrationLevel.Approximate: return "［近い］";
+                case VlatMigrationLevel.Different: return "［違う］";
+                default: return "［表せない］";
+            }
         }
 
         private void BuildBandInspector()
