@@ -59,6 +59,10 @@ PYTHON_CHECKS = [
     ("E0 skinning math results", [sys.executable, "scripts/check_skinning_math_results.py",
                                   "experiments/SkinningMath/results/2026-11-26-numpy1.26.4"],
      "experiments/SkinningMath/results/2026-11-26-numpy1.26.4", ()),
+    # E1/E2/C3（Unity GPU Keyform 最小実験）の保存済み結果。CSVから事前登録の基準で判定し直し、記録時の判定と一致するか。
+    ("E1/E2 keyform GPU results", [sys.executable, "scripts/check_keyform_gpu_results.py",
+                                   "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1", "--expect-saved"],
+     "experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1", ()),
     ("client ledger NOT RUN integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
                                          "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json"],
      "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json", ()),

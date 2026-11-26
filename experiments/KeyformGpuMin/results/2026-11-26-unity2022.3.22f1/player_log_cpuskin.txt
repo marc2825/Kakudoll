@@ -1,0 +1,132 @@
+UTC 2026-11-26T10:20:56.6161351Z
+Unity 2022.3.22f1; Windows 11  (10.0.26200) 64bit; NVIDIA GeForce RTX 3060 Ti / Direct3D11 / Direct3D 11.0 [level 11.1]; driver NVIDIA; compute True; max texture 16384; gpu recorder True; editor False
+label player_gpuSkinning=off
+player_gpuSkinning=off canonical Rest: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical HeadPitchYawRoll: model-H1 0, normal(same) rel 7.38E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical NeckHead: model-H1 0, normal(same) rel 7.49E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical BodyYaw63: model-H1 0, normal(same) rel 9.74E-07, invT 1.21E-06, normalized 1.15E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical ExprFull100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical ExprFull50: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998953, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical ExprNormalOnly100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical ExprTangentOnly100: model-H1 0, normal(same) rel 1.44E-07, invT 1.2E-06, normalized 8.26E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical Scale05: model-H1 0, normal(same) rel 7.19E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical Scale2: model-H1 0, normal(same) rel 1.44E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical Scale1e4: model-H1 0, normal(same) rel 2.08E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off canonical HeadScale0: model-H1 0, normal(same) rel 4.11E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned Rest: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned HeadPitchYawRoll: model-H1 0, normal(same) rel 7.25E-07, invT 0.124, normalized 0.0572, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned NeckHead: model-H1 0, normal(same) rel 7.41E-07, invT 0.0508, normalized 0.0214, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned BodyYaw63: model-H1 0, normal(same) rel 1.02E-06, invT 1.85E-06, normalized 1.54E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned ExprFull100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned ExprFull50: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 0.0152, len ratio single [1,1], |n'| rigid mean 0.998954, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned ExprNormalOnly100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned ExprTangentOnly100: model-H1 0, normal(same) rel 1.63E-07, invT 1.8E-06, normalized 1.14E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned Scale05: model-H1 0, normal(same) rel 8.16E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned Scale2: model-H1 0, normal(same) rel 1.63E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned Scale1e4: model-H1 0, normal(same) rel 2.98E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off misaligned HeadScale0: model-H1 0, normal(same) rel 4.68E-08, invT 1, normalized 0.991, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 Rest: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 7.75E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 NeckHead: model-H1 0, normal(same) rel 6.17E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.56E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 ExprFull100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 ExprFull50: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 2.42E-07, invT 100, normalized 99, len ratio single [0.999999,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 Scale05: model-H1 0, normal(same) rel 2.42E-07, invT 50, normalized 49, len ratio single [0.999999,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 Scale2: model-H1 0, normal(same) rel 2.42E-07, invT 200, normalized 199, len ratio single [0.999999,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 Scale1e4: model-H1 0, normal(same) rel 1.93E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off fbx_scale100 HeadScale0: model-H1 0, normal(same) rel 1.77E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 Rest: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 HeadPitchYawRoll: model-H1 0, normal(same) rel 8.14E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 NeckHead: model-H1 0, normal(same) rel 7.04E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 BodyYaw63: model-H1 0, normal(same) rel 9.88E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 ExprFull100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 ExprFull50: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 99.8954, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 ExprNormalOnly100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 ExprTangentOnly100: model-H1 0, normal(same) rel 2.07E-07, invT 100, normalized 99, len ratio single [1,1], |n'| rigid mean 100, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 Scale05: model-H1 0, normal(same) rel 2.07E-07, invT 50, normalized 49, len ratio single [1,1], |n'| rigid mean 50, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 Scale2: model-H1 0, normal(same) rel 2.07E-07, invT 200, normalized 199, len ratio single [1,1], |n'| rigid mean 200, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 Scale1e4: model-H1 0, normal(same) rel 2.71E-09, invT 1, normalized 0.99, len ratio single [1,1], |n'| rigid mean 0.01, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off mesh_scale100 HeadScale0: model-H1 0, normal(same) rel 1.74E-07, invT 49.9, normalized 48.9, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x3960
+player_gpuSkinning=off strand Rest: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand HeadPitchYawRoll: model-H1 0, normal(same) rel 6.35E-07, invT 1.19E-06, normalized 9.64E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand NeckHead: model-H1 0, normal(same) rel 6.82E-07, invT 1.31E-06, normalized 1.07E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand BodyYaw63: model-H1 0, normal(same) rel 1.05E-06, invT 8.25E-07, normalized 1.01E-06, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand ExprFull100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand ExprFull50: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand ExprNormalOnly100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand ExprTangentOnly100: model-H1 0, normal(same) rel 1.3E-07, invT 7.76E-07, normalized 5.58E-07, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand Scale05: model-H1 0, normal(same) rel 6.5E-08, invT 0.75, normalized 0.5, len ratio single [1,1], |n'| rigid mean 0.5, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand Scale2: model-H1 0, normal(same) rel 1.3E-07, invT 1.5, normalized 1, len ratio single [1,1], |n'| rigid mean 2, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand Scale1e4: model-H1 0, normal(same) rel 2.89E-11, invT 1, normalized 1, len ratio single [1,1], |n'| rigid mean 0.0001, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand HeadScale0: model-H1 0, normal(same) rel 0, invT 0, normalized 0, len ratio single [1.79769E+308,0], |n'| rigid mean NaN, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off strand HairPhi: model-H1 0, normal(same) rel 1.57E-07, invT 0.067, normalized 0.034, len ratio single [1,1], |n'| rigid mean 1, nonfinite 0, buffer stride40x864
+player_gpuSkinning=off bilinear RGBAFloat u: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+player_gpuSkinning=off bilinear RGBAFloat v: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+player_gpuSkinning=off bilinear RGBAHalf u: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+player_gpuSkinning=off bilinear RGBAHalf v: 257 distinct weights, step 0.00390625, max |w - f| 0.00195313
+player_gpuSkinning=off perf n=9940 keys=3 fraction=0.05: done
+player_gpuSkinning=off perf n=9940 keys=3 fraction=0.1: done
+player_gpuSkinning=off perf n=9940 keys=3 fraction=0.25: done
+player_gpuSkinning=off perf n=9940 keys=3 fraction=1: done
+player_gpuSkinning=off perf n=9940 keys=5 fraction=0.05: done
+player_gpuSkinning=off perf n=9940 keys=5 fraction=0.1: done
+player_gpuSkinning=off perf n=9940 keys=5 fraction=0.25: done
+player_gpuSkinning=off perf n=9940 keys=5 fraction=1: done
+player_gpuSkinning=off perf n=9940 keys=9 fraction=0.05: done
+player_gpuSkinning=off perf n=9940 keys=9 fraction=0.1: done
+player_gpuSkinning=off perf n=9940 keys=9 fraction=0.25: done
+player_gpuSkinning=off perf n=9940 keys=9 fraction=1: done
+player_gpuSkinning=off perf n=9940 keys=16 fraction=0.05: done
+player_gpuSkinning=off perf n=9940 keys=16 fraction=0.1: done
+player_gpuSkinning=off perf n=9940 keys=16 fraction=0.25: done
+player_gpuSkinning=off perf n=9940 keys=16 fraction=1: done
+player_gpuSkinning=off perf n=69938 keys=3 fraction=0.05: done
+player_gpuSkinning=off perf n=69938 keys=3 fraction=0.1: done
+player_gpuSkinning=off perf n=69938 keys=3 fraction=0.25: done
+player_gpuSkinning=off perf n=69938 keys=3 fraction=1: done
+player_gpuSkinning=off perf n=69938 keys=5 fraction=0.05: done
+player_gpuSkinning=off perf n=69938 keys=5 fraction=0.1: done
+player_gpuSkinning=off perf n=69938 keys=5 fraction=0.25: done
+player_gpuSkinning=off perf n=69938 keys=5 fraction=1: done
+player_gpuSkinning=off perf n=69938 keys=9 fraction=0.05: done
+player_gpuSkinning=off perf n=69938 keys=9 fraction=0.1: done
+player_gpuSkinning=off perf n=69938 keys=9 fraction=0.25: done
+player_gpuSkinning=off perf n=69938 keys=9 fraction=1: done
+player_gpuSkinning=off perf n=69938 keys=16 fraction=0.05: done
+player_gpuSkinning=off perf n=69938 keys=16 fraction=0.1: done
+player_gpuSkinning=off perf n=69938 keys=16 fraction=0.25: done
+player_gpuSkinning=off perf n=69938 keys=16 fraction=1: done
+player_gpuSkinning=off perf n=129795 keys=3 fraction=0.05: done
+player_gpuSkinning=off perf n=129795 keys=3 fraction=0.1: done
+player_gpuSkinning=off perf n=129795 keys=3 fraction=0.25: done
+player_gpuSkinning=off perf n=129795 keys=3 fraction=1: done
+player_gpuSkinning=off perf n=129795 keys=5 fraction=0.05: done
+player_gpuSkinning=off perf n=129795 keys=5 fraction=0.1: done
+player_gpuSkinning=off perf n=129795 keys=5 fraction=0.25: done
+player_gpuSkinning=off perf n=129795 keys=5 fraction=1: done
+player_gpuSkinning=off perf n=129795 keys=9 fraction=0.05: done
+player_gpuSkinning=off perf n=129795 keys=9 fraction=0.1: done
+player_gpuSkinning=off perf n=129795 keys=9 fraction=0.25: done
+player_gpuSkinning=off perf n=129795 keys=9 fraction=1: done
+player_gpuSkinning=off perf n=129795 keys=16 fraction=0.05: done
+player_gpuSkinning=off perf n=129795 keys=16 fraction=0.1: done
+player_gpuSkinning=off perf n=129795 keys=16 fraction=0.25: done
+player_gpuSkinning=off perf n=129795 keys=16 fraction=1: done
+player_gpuSkinning=off perf n=199712 keys=3 fraction=0.05: done
+player_gpuSkinning=off perf n=199712 keys=3 fraction=0.1: done
+player_gpuSkinning=off perf n=199712 keys=3 fraction=0.25: done
+player_gpuSkinning=off perf n=199712 keys=3 fraction=1: done
+player_gpuSkinning=off perf n=199712 keys=5 fraction=0.05: done
+player_gpuSkinning=off perf n=199712 keys=5 fraction=0.1: done
+player_gpuSkinning=off perf n=199712 keys=5 fraction=0.25: done
+player_gpuSkinning=off perf n=199712 keys=5 fraction=1: done
+player_gpuSkinning=off perf n=199712 keys=9 fraction=0.05: done
+player_gpuSkinning=off perf n=199712 keys=9 fraction=0.1: done
+player_gpuSkinning=off perf n=199712 keys=9 fraction=0.25: done
+player_gpuSkinning=off perf n=199712 keys=9 fraction=1: done
+player_gpuSkinning=off perf n=199712 keys=16 fraction=0.05: done
+player_gpuSkinning=off perf n=199712 keys=16 fraction=0.1: done
+player_gpuSkinning=off perf n=199712 keys=16 fraction=0.25: done
+player_gpuSkinning=off perf n=199712 keys=16 fraction=1: done

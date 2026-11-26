@@ -1,0 +1,76 @@
+[PASS] G1-1: S1 + delta texture, all main variants/poses/yaws (1758 aggregated rows, specs alternating_20mm_10k, canonical_10k, fbx_scale100_10k, misaligned_10k, misaligned_70k_9keys, wrap_pm180_10k, editor_gpuSkinning=off, editor_gpuSkinning=on): max 0.0772 mm (<= 0.1 mm)
+[RECORDED] G1-1 detail: alternating_20mm_10k RGBAFloat load2: max 0.0010 mm
+[RECORDED] G1-1 detail: alternating_20mm_10k RGBAHalf load2: max 0.0082 mm
+[RECORDED] G1-1 detail: alternating_20mm_10k RGBAFloat bilinear: max 0.0678 mm
+[RECORDED] G1-1 detail: alternating_20mm_10k RGBAHalf bilinear: max 0.0772 mm
+[RECORDED] G1-1 detail: canonical_10k RGBAFloat load2: max 0.0008 mm
+[RECORDED] G1-1 detail: canonical_10k RGBAHalf bilinear: max 0.0394 mm
+[RECORDED] G1-1 detail: fbx_scale100_10k RGBAFloat load2: max 0.0010 mm
+[RECORDED] G1-1 detail: fbx_scale100_10k RGBAHalf bilinear: max 0.0454 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAFloat load2: max 0.0010 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAHalf load2: max 0.0085 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAFloat bilinear: max 0.0331 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAHalf bilinear: max 0.0395 mm
+[RECORDED] G1-1 detail: misaligned_70k_9keys RGBAHalf load2: max 0.0086 mm
+[RECORDED] G1-1 detail: misaligned_70k_9keys RGBAFloat bilinear: max 0.0254 mm
+[RECORDED] G1-1 detail: wrap_pm180_10k RGBAFloat load2: max 0.0009 mm
+[RECORDED] G1-1 detail: wrap_pm180_10k RGBAHalf bilinear: max 0.0319 mm
+[PASS] G1-2: key yaws: max 0.0102 mm
+[PASS] G1-4: outside the support: max |Keyform - OFF| 0.000e+00 m (<= 1e-5 m)
+[PASS] G1-5: support [120, 240] crossing +-180: max 0.0319 mm
+[RECORDED] G1-extra: extra pose (expression normals at 50% weight, outside G1-1): max 0.1533 mm
+[PASS] G1-6: source Mesh + Material fingerprints: 11 checks, 11 unchanged
+[PASS] G1-n1: no-sigma control at avatar scale 0.5 / 2: smallest max error 4.475 mm (> 0.1 mm)
+[FAIL] G1-n2: no-K control on the misaligned head (all main poses, as preregistered): smallest max error 0.0011 mm (> 0.1 mm)
+[RECORDED] G1-n2 post-hoc: excluding avatar scale 1e-4 (where the whole delta is 10 mm x 1e-4 = 0.001 mm): smallest max error 5.728 mm
+[NOT AS PREDICTED] G1-F: literal sketch (K with c_bind = 100, sigma = |n'|) on the x100 rig, all main poses: smallest max error 0.0886 mm
+[RECORDED] G1-F post-hoc: excluding avatar scale 1e-4: smallest max error 443.1 mm; largest 1980.0 mm (10 mm delta)
+[PASS] G1-3: boundary +-0.001 deg: max GPU jump 0.00024 mm over 1488 pairs
+[PASS] G1-7 claim RGBAFloat: bilinear vs Load x2 where |delta d| <= 10 mm: max 0.0186 mm (claim: <= 0.02 mm)
+[AS PREDICTED] G1-7 prediction RGBAFloat: max diff / |delta d| = 0.00189; measured weight quantisation max |w - f| = 0.00195
+[FAIL] G1-7 claim RGBAHalf: bilinear vs Load x2 where |delta d| <= 10 mm: max 0.0206 mm (claim: <= 0.02 mm)
+[NOT AS PREDICTED] G1-7 prediction RGBAHalf: max diff / |delta d| = 0.00217; measured weight quantisation max |w - f| = 0.00195
+[PASS] G1-8: two cameras in one frame: max error 0.0005 mm; 36 rows with >= 1 mm reference separation, GPU separation mismatch max 0.00030 mm
+[PASS] G1-9 gpuskin: managed allocation during 75 x 90 measured frames: max 0 bytes
+[NOT RUN] perf GPU recorder gpuskin: GPU Recorder / FrameTimingManager values are 0 in the batch-mode Player (no swap chain); the batched-draw timing is used
+[PASS] G1-9 cpuskin: managed allocation during 75 x 90 measured frames: max 0 bytes
+[NOT RUN] perf GPU recorder cpuskin: GPU Recorder / FrameTimingManager values are 0 in the batch-mode Player (no swap chain); the batched-draw timing is used
+[PASS] G2-P1 editor: model matrix vs TRS(rootBone, 1): max component diff 0.000e+00 over 122 rows
+[FAIL] G2-P2 editor_gpuSkinning=off: editor_gpuSkinning=off: normal rel max 1.05e-06, tangent rows over 1e-5: 4 (ExprTangentOnly100), tangent.w mismatches 0
+[PASS] G2-sigma editor_gpuSkinning=off: |n'| / (c |n|) on single-bone rigid vertices in [0.9999995, 1.0000009]
+[PASS] G2-zero editor_gpuSkinning=off: non-finite readbacks at Head scale 1e-4 / 0: 0
+[RECORDED] G2-scale100 editor_gpuSkinning=off: x100 rig at rest: mean |normalOS| on rigid vertices = 100.0001
+[RECORDED] G2-path editor_gpuSkinning=off: SkinnedMeshRenderer.GetVertexBuffer: stride40x3960, stride40x864
+[PASS] G2-P2 editor_gpuSkinning=on: editor_gpuSkinning=on: normal rel max 1.02e-06, tangent rows over 1e-5: 0, tangent.w mismatches 0
+[PASS] G2-sigma editor_gpuSkinning=on: |n'| / (c |n|) on single-bone rigid vertices in [0.9999995, 1.0000009]
+[PASS] G2-zero editor_gpuSkinning=on: non-finite readbacks at Head scale 1e-4 / 0: 0
+[RECORDED] G2-scale100 editor_gpuSkinning=on: x100 rig at rest: mean |normalOS| on rigid vertices = 100.0001
+[RECORDED] G2-path editor_gpuSkinning=on: SkinnedMeshRenderer.GetVertexBuffer: stride40x3960, stride40x864
+[PASS] G2-P1 player_gpuskin: model matrix vs TRS(rootBone, 1): max component diff 0.000e+00 over 61 rows
+[PASS] G2-P2 player_gpuSkinning=on: player_gpuSkinning=on: normal rel max 1.02e-06, tangent rows over 1e-5: 0, tangent.w mismatches 0
+[PASS] G2-sigma player_gpuSkinning=on: |n'| / (c |n|) on single-bone rigid vertices in [0.9999995, 1.0000009]
+[PASS] G2-zero player_gpuSkinning=on: non-finite readbacks at Head scale 1e-4 / 0: 0
+[RECORDED] G2-scale100 player_gpuSkinning=on: x100 rig at rest: mean |normalOS| on rigid vertices = 100.0001
+[RECORDED] G2-path player_gpuSkinning=on: SkinnedMeshRenderer.GetVertexBuffer: stride40x3960, stride40x864
+[PASS] G2-P1 player_cpuskin: model matrix vs TRS(rootBone, 1): max component diff 0.000e+00 over 61 rows
+[FAIL] G2-P2 player_gpuSkinning=off: player_gpuSkinning=off: normal rel max 1.05e-06, tangent rows over 1e-5: 4 (ExprTangentOnly100), tangent.w mismatches 0
+[PASS] G2-sigma player_gpuSkinning=off: |n'| / (c |n|) on single-bone rigid vertices in [0.9999995, 1.0000009]
+[PASS] G2-zero player_gpuSkinning=off: non-finite readbacks at Head scale 1e-4 / 0: 0
+[RECORDED] G2-scale100 player_gpuSkinning=off: x100 rig at rest: mean |normalOS| on rigid vertices = 100.0001
+[RECORDED] G2-path player_gpuSkinning=off: SkinnedMeshRenderer.GetVertexBuffer: stride40x3960, stride40x864
+[PASS] C3-1 gpuskin: |e_gpu - e_E0| max 2.79e-07 m (GPU-read inputs), 5.12e-07 m (ideal float64 inputs)
+[PASS] C3-2 gpuskin: S3 max error 0.00051 mm (<= 0.01 mm)
+[PASS] C3-3 gpuskin: S3 with the tangent-only morph kept: smallest max error 83.5395 mm (> 0.1 mm)
+[PASS] C3-1 cpuskin: |e_gpu - e_E0| max 2.68e-07 m (GPU-read inputs), 6.40e-07 m (ideal float64 inputs)
+[PASS] C3-2 cpuskin: S3 max error 0.00064 mm (<= 0.01 mm)
+[FAIL] C3-3 cpuskin: S3 with the tangent-only morph kept: smallest max error 0.0002 mm (> 0.1 mm)
+[RECORDED] C3 S1_headframe phi 10: max 1.6132 mm (GPU skinning on)
+[RECORDED] C3 S1_headframe phi 30: max 9.5809 mm (GPU skinning on)
+[RECORDED] C3 S1_headframe phi 60: max 9.5554 mm (GPU skinning on)
+[RECORDED] C3 S2 phi 10: max 0.0179 mm (GPU skinning on)
+[RECORDED] C3 S2 phi 30: max 0.3177 mm (GPU skinning on)
+[RECORDED] C3 S2 phi 60: max 0.8727 mm (GPU skinning on)
+[RECORDED] C3 TBN_scaled phi 10: max 0.0361 mm (GPU skinning on)
+[RECORDED] C3 TBN_scaled phi 30: max 0.6475 mm (GPU skinning on)
+[RECORDED] C3 TBN_scaled phi 60: max 1.3039 mm (GPU skinning on)
+summary: AS PREDICTED 1, FAIL 5, NOT AS PREDICTED 2, NOT RUN 2, PASS 29, RECORDED 36

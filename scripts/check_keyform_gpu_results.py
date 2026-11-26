@@ -5,7 +5,8 @@
 NOT RUN。FAIL を含んでも checker 自体は「判定を再現できたか」で終了コードを決める（入力欠損・不整合なら 1）。
 SHA256SUMS の照合は run_license_free_checks.py が行う。
 
-使い方: python3 scripts/check_keyform_gpu_results.py experiments/KeyformGpuMin/results/<dir>
+使い方: python3 scripts/check_keyform_gpu_results.py experiments/KeyformGpuMin/results/<dir> [--expect-saved]
+  --expect-saved: 結果フォルダの checker_output.txt（記録時の判定）と、今回再計算した判定が一字一句同じかを確かめる。
 """
 from __future__ import annotations
 
@@ -37,10 +38,12 @@ def num(v) -> float:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    expect_saved = "--expect-saved" in sys.argv[1:]
+    if len(args) != 1:
         print(__doc__)
         return 2
-    root = Path(sys.argv[1])
+    root = Path(args[0])
     out: list[tuple[str, str, str]] = []
     problems: list[str] = []
 
@@ -184,17 +187,26 @@ def main() -> int:
                 rr = [r for r in c3 if r["method"] == m and r["phi_deg"] == phi and "on" in r["context"]]
                 if rr:
                     out.append((f"C3 {m} phi {phi}", "RECORDED", f"max {max(num(r['max_err_m']) for r in rr) * 1000:.4f} mm (GPU skinning on)"))
-    for hid, status, detail in out:
-        print(f"[{status}] {hid}: {detail}")
+    lines = [f"[{status}] {hid}: {detail}" for hid, status, detail in out]
+    counts0: dict[str, int] = {}
+    for _, st, _ in out:
+        counts0[st] = counts0.get(st, 0) + 1
+    lines.append("summary: " + ", ".join(f"{k} {v}" for k, v in sorted(counts0.items())))
+    if expect_saved:
+        saved = (root / "checker_output.txt").read_text(encoding="utf-8").strip().splitlines()
+        if saved != lines:
+            diff = [f"  saved:      {a}\n  recomputed: {b}" for a, b in zip(saved, lines) if a != b][:5]
+            print("FAIL: recomputed verdicts differ from checker_output.txt\n" + "\n".join(diff))
+            return 1
+        print(f"PASS: {len(lines) - 1} recomputed verdicts match checker_output.txt ({lines[-1]})")
+        return 0
+    for line in lines:
+        print(line)
     if problems:
         print("CHECKER PROBLEMS:")
         for p in problems:
             print("  " + p)
         return 1
-    counts: dict[str, int] = {}
-    for _, s, _ in out:
-        counts[s] = counts.get(s, 0) + 1
-    print("summary: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     return 0
 
 

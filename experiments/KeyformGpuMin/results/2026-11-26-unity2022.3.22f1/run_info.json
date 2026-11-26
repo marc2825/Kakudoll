@@ -1,0 +1,33 @@
+{
+  "editor_exit": 0,
+  "build_exit": 0,
+  "player_exit": {
+    "gpuskin": 0,
+    "cpuskin": 0
+  },
+  "missing": [],
+  "crosscheck": {
+    "gpu": {
+      "exit": 0,
+      "output": [
+        "C3-1 PASS: |e_gpu - e_pred| max 2.790e-07 m (GPU inputs), 5.124e-07 m (ideal E0), tolerance 1e-05",
+        "C3-2 PASS: S3 max error 5.130e-07 m (<= 1e-5 m)",
+        "C3-3 PASS: S3 with the tangent morph kept min-of-max 8.354e-02 m (> 1e-4 m)"
+      ],
+      "dump_sha256": "b048d79d9719048fa4fdeee4a47f84e2be2703079553caa180f9d17da8a024a1",
+      "dump_bytes": 8267644
+    },
+    "cpu": {
+      "exit": 1,
+      "output": [
+        "C3-1 PASS: |e_gpu - e_pred| max 2.681e-07 m (GPU inputs), 6.405e-07 m (ideal E0), tolerance 1e-05",
+        "C3-2 PASS: S3 max error 6.438e-07 m (<= 1e-5 m)",
+        "C3-3 FAIL: S3 with the tangent morph kept min-of-max 1.664e-07 m (> 1e-4 m)"
+      ],
+      "dump_sha256": "37d35ff5ee21d9f015c0f575053a71b4b781d11be06c6d134a01bfab67102f06",
+      "dump_bytes": 8267644
+    }
+  },
+  "quick": false,
+  "not_committed": "keyform-files/*.vlat.* and c3_dump.bin stay in the TEMP project (sizes and hashes recorded)"
+}
