@@ -123,7 +123,7 @@ namespace VLat.Runtime
         /// <returns>適用できたかどうか。</returns>
         public bool EvaluateNow()
         {
-            if (!_initialized || !_applicationEnabled || !isActiveAndEnabled || _evaluationCamera == null) return false;
+            if (!_initialized || !_applicationEnabled || !IsLive || _evaluationCamera == null) return false;
             if (!TryYaw(_evaluationCamera, out var yaw)) { ResetToBase(); return false; }
             _currentYaw = (float)yaw;
             _keyform?.Apply(yaw);
@@ -180,6 +180,9 @@ namespace VLat.Runtime
             return true;
         }
 
+        // isActiveAndEnabledはEdit Mode（OnEnable前）でfalseになるため、明示的な初期化・評価の判定には使わない。
+        private bool IsLive => enabled && gameObject.activeInHierarchy;
+
         private bool TryYaw(Camera camera, out double yaw)
         {
             yaw = 0;
@@ -219,7 +222,7 @@ namespace VLat.Runtime
 
         private void UpdateCameraHooks()
         {
-            var want = _initialized && isActiveAndEnabled && _viewMode == KakudollViewMode.PerCameraAppearance && _appearance != null;
+            var want = _initialized && IsLive && _viewMode == KakudollViewMode.PerCameraAppearance && _appearance != null;
             if (want == _cameraHooks) return;
             if (want)
             {

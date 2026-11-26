@@ -1,0 +1,15 @@
+G1 PASS max 0.00363 mm (threshold 0.1 mm, 180 rows, 4 poses)
+G1-n PASS max 6.306e-13 m outside support (threshold 1e-6 m)
+G1-x PASS moved 0, reported excluded 480
+A1 PASS 256 samples max 5.377e-04 (threshold 0.002)
+A2 PASS 256 samples switch error 0.400 deg (threshold 0.713)
+A3 PASS same-frame 3 cameras: appearance 2.149e-04, geometry 0.00363 mm
+A1-1024 RECORDED max 4.647e-04 (predicted <= 5e-4: AS PREDICTED)
+A2 PASS 1024 samples switch error 0.100 deg (threshold 0.186)
+A4 PASS CPU per-camera appearance (Camera.Render sequence in Editor; real-frame PlayMode NOT RUN)
+A5 RECORDED single camera mode: all cameras show the evaluation camera's state (AS PREDICTED)
+P1 RECORDED render+sync median of medians on 446.1 us, off 425.2 us (range on 419.6-453.0, off 412.4-474.3; difference not resolved by this method)
+P2 RECORDED binder Apply 8 tracks median 2.1 us (5 repeats x 2000)
+P2 RECORDED binder Apply 32 tracks median 5.3 us (5 repeats x 2000)
+P2 RECORDED binder Apply 64 tracks median 7.6 us (5 repeats x 2000)
+P2-gc PASS steady-state GC 0 byte
