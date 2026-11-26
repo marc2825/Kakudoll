@@ -140,12 +140,15 @@ namespace VLat.HeadFrameExperiment
                 float rendererScale = id == 12 ? 100 : 1;
                 Transform node = new GameObject("P2Card" + id).transform; node.SetParent(root.transform, false); node.localScale = Vector3.one * rendererScale;
                 Vector3 c = CardCenter(id); float w = CardWidth, h = CardWidth * 64 / 34;
+                // One large triangle whose unit-square part is the card (the shader discards the rest), so every payload pixel uses
+                // the same provoking vertex. This was first tried as the fix for a checksum mismatch on card 11; the actual cause was
+                // a signed zero (see P2U in ClientP2Card.cginc). The single triangle is kept as a harmless precaution.
                 var pos = new List<Vector3>(); var uv = new List<Vector2>();
-                foreach (Vector2 q in new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) })
+                foreach (Vector2 q in new[] { new Vector2(0, 0), new Vector2(2, 0), new Vector2(0, 2) })
                 { pos.Add(node.InverseTransformPoint(c + new Vector3((q.x - .5f) * w, (q.y - .5f) * h, 0))); uv.Add(new Vector2(1 - q.x, q.y)); }
                 Vector3 n = node.InverseTransformDirection(Vector3.forward).normalized, t = node.InverseTransformDirection(Vector3.right).normalized;
                 BoneWeight bw = id == 11 ? new BoneWeight { boneIndex0 = 0, weight0 = .5f, boneIndex1 = 1, weight1 = .5f } : new BoneWeight { boneIndex0 = 0, weight0 = 1 };
-                Mesh mesh = Build("P2Card" + id, node, bones, pos, uv, new[] { 0, 2, 1, 0, 3, 2 }, n, t, bw, Color.white);
+                Mesh mesh = Build("P2Card" + id, node, bones, pos, uv, new[] { 0, 2, 1 }, n, t, bw, Color.white);
                 Material m = Card(id, font, 1, Bake(node, proxy, head, mesh, TestDeltaWorld, out Vector4 s2), s2);
                 Renderer(node, mesh, bones, proxy, m);
                 expected["card" + id] = new Dictionary<string, object>
