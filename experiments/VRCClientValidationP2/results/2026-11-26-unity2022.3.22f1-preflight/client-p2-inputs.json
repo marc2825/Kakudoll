@@ -1,0 +1,15 @@
+{
+  "experiment": "P2 client diagnostic overlay (VLP2 cards)",
+  "repository_commit": "2f2b72b9a40e4b1fe7662d63e9b4063cbfed1c40",
+  "unity": "2022.3.22f1",
+  "sdk": "3.10.5",
+  "overlay_sha256": {
+    "Assets/HeadFrame/ClientP2Card.cginc": "92f5f5077fbdee8c470dd596086014ea22de6a5b582daf1b7e0999ea913a01d3",
+    "Assets/HeadFrame/ClientP2Card.shader": "079344a02b4f37d7dd79dfd4d50c67d265e40e78ddcb6bbd4ce2686c2c2f0227",
+    "Assets/HeadFrame/Editor/P2/ClientP2Setup.cs": "8101017c6bf179dd3ef369d800011aa6100c221e33926b97f2190ef191179d87"
+  },
+  "base": "experiments/VRCClientValidation (frozen, unchanged)",
+  "client_results": "NOT RUN",
+  "authentication": "human only",
+  "upload": "not authorized"
+}

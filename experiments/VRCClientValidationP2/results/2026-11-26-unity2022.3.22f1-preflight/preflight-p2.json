@@ -1,0 +1,66 @@
+{
+  "evidence_source": "UnityEditorPreflight",
+  "unity": "2022.3.22f1",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "graphics_api": "Direct3D11",
+  "utc": "2026-11-26T11:09:08.4765701Z",
+  "p2_prefab": "Assets/VLatClientGenerated/ClientDiagnosticP2.prefab",
+  "base_prefab_unchanged_name": "Assets/VLatClientGenerated/ClientDiagnostic.prefab",
+  "component_types": [
+    "UnityEngine.Transform",
+    "UnityEngine.Animator",
+    "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+    "VRC.Core.PipelineManager",
+    "VRC.SDK3.Avatars.Components.VRCHeadChop",
+    "VRC.SDK3.Dynamics.Constraint.Components.VRCParentConstraint",
+    "UnityEngine.SkinnedMeshRenderer"
+  ],
+  "shader_messages": [],
+  "expected": {
+    "card10": {
+      "renderer_scale": 1.0,
+      "weights": "Head 1",
+      "expected_normal_length_at_rest_under_H1": 1.0,
+      "test_delta_world_m": [
+        0.0057735024,
+        0.0057735024,
+        0.0057735024
+      ],
+      "expectation": "head-rigid cards: |normalOS| = avatar scale x renderer scale; S1 world delta = avatar scale x test delta (Head rotated)"
+    },
+    "card11": {
+      "renderer_scale": 1.0,
+      "weights": "Head 0.5 + Neck 0.5",
+      "expected_normal_length_at_rest_under_H1": 1.0,
+      "test_delta_world_m": [
+        0.0057735024,
+        0.0057735024,
+        0.0057735024
+      ],
+      "expectation": "head-rigid cards: |normalOS| = avatar scale x renderer scale; S1 world delta = avatar scale x test delta (Head rotated)"
+    },
+    "card12": {
+      "renderer_scale": 100.0,
+      "weights": "Head 1",
+      "expected_normal_length_at_rest_under_H1": 100.0,
+      "test_delta_world_m": [
+        0.0057735024,
+        0.0057735024,
+        0.0057735024
+      ],
+      "expectation": "head-rigid cards: |normalOS| = avatar scale x renderer scale; S1 world delta = avatar scale x test delta (Head rotated)"
+    }
+  },
+  "images": [
+    "p2card10-scale1.png",
+    "p2card11-scale1.png",
+    "p2card12-scale1.png",
+    "p2card10-scale2.png",
+    "p2card11-scale2.png",
+    "p2card12-scale2.png",
+    "p2-avatar-preview.png"
+  ],
+  "unity_player_assetbundle_built": true,
+  "sdk_build_and_test": "NOT RUN (human only)",
+  "client_P2_items": "NOT RUN"
+}
