@@ -1,0 +1,25 @@
+{
+  "protocol": "VLP2 v1",
+  "evidence_source": "VRChatClient",
+  "status_note": "Template only. Every item stays NOT RUN until a human records real client evidence. Unity preflight images are not client evidence.",
+  "provenance": {
+    "client_version": "",
+    "capture_date_utc": "",
+    "mode": "Desktop | VR (headset name)",
+    "world": "",
+    "sdk": "3.10.5",
+    "unity_used_for_build": "2022.3.22f1",
+    "avatar": "VLatClientDiagnosticP2 via Build & Test (local only)",
+    "human_operator_attestation": ""
+  },
+  "items": {
+    "P2-1 model matrix columns length 1 at avatar scale 1 and 2 (H1 in the client)": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-2 card 10 |normalOS| = avatar scale (within 1%) at two scales": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-3 card 12 |normalOS| = 100 x avatar scale (within 1%)": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-4 card 10 S1 world delta = 10 mm x avatar scale (within 1%)": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-5 card 11 (Head/Neck blend) values recorded with head-only rotation": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-6 Head Chop: no non-finite words; mirror view unaffected": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-7 VR: eye index 0/1 and left/right positions in the same frame": {"status": "NOT RUN", "evidence": [], "notes": ""},
+    "P2-8 S1 marker rises when viewed from the avatar's right (positive yaw), scales with the avatar": {"status": "NOT RUN", "evidence": [], "notes": ""}
+  }
+}
