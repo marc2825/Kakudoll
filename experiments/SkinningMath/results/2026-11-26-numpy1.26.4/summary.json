@@ -1,0 +1,287 @@
+{
+  "environment": {
+    "seed": 20261126,
+    "vertices": 4096,
+    "python": "3.12.3",
+    "numpy": "1.26.4",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "elapsed_s": 77.9,
+    "sources_sha256": {
+      "e0_run.py": "0065d88f9a2db8540f995e913073b14ce7c575b6530635a64c44c3f28d3f5b80",
+      "scenes.py": "d388e035dcad5fbf4a1034a746d46337422c94c8d9445c241132e2e8285b1eb0",
+      "skinning_math.py": "2ae747df91b6f2169b566ae2ee4069e8c216aabca2361913b3c1137b0fdda16b",
+      "svgplot.py": "d2ce2b977648a3606b2f5d498aeac416fc58a7b76f1e41e4293e1db55dd408a9"
+    }
+  },
+  "verdicts": [
+    {
+      "id": "H-A1",
+      "status": "PASS",
+      "detail": "S1 max error over 2304 rigid evaluations = 4.705e-15 m",
+      "max_error_m": 4.705040823708615e-15
+    },
+    {
+      "id": "H-A1-n1",
+      "status": "FAIL",
+      "detail": "no-sigma control: smallest per-condition max error with s != 1 = 1.276e-15 m",
+      "min_max_error_m": 1.2755491433176288e-15
+    },
+    {
+      "id": "H-A1-n1-posthoc",
+      "status": "RECORDED (post-hoc split)",
+      "detail": "no-sigma control by model hypothesis: H1 smallest max error (s != 1) = 5.000e-03 m; H2 largest max error = 4.705e-15 m (under H2 the avatar scale is in the model matrix, so no runtime sigma is needed)",
+      "h1_min_m": 0.005000000000001311,
+      "h2_max_m": 4.705040823708615e-15
+    },
+    {
+      "id": "H-A1-n2",
+      "status": "PASS",
+      "detail": "no-K control (axis-misaligned rest): smallest per-condition max error (s >= 0.5) = 9.618e-03 m",
+      "min_max_error_m": 0.009618351704141468
+    },
+    {
+      "id": "H-A1-F",
+      "status": "AS PREDICTED",
+      "detail": "literal sketch: exact when c_bind = 1 (max 3.353e-15 m); with c_bind != 1 smallest max error 4.950e-03 m (10 mm delta)",
+      "exact_case_max_m": 3.352800008858181e-15,
+      "bad_case_min_m": 0.004950000000001178
+    },
+    {
+      "id": "H-A1-b",
+      "status": "PASS",
+      "detail": "Head-frame error / (c*w*2sin(phi/2)*|D|) max = 1.000000000; SVD vs bound rel diff 8.08e-15",
+      "ratio": 0.9999999999997018,
+      "svd_rel": 8.07819016591259e-15
+    },
+    {
+      "id": "H-A1-b-fable",
+      "status": "AS PREDICTED",
+      "detail": "measured S1 error / literal bound w*2sin(phi/2)*10mm reaches 2.000 (> 1 means the literal bound omits the avatar scale)",
+      "ratio": 1.9999999999913738
+    },
+    {
+      "id": "H-A1-m",
+      "status": "AS PREDICTED",
+      "detail": "masked S1 vs masked reference / r(1-r)2sin(phi/2)|D| max = 0.999990280; errors against the authored reference are in two_bone_masked.csv",
+      "ratio": 0.9999902795722183
+    },
+    {
+      "id": "H-A2-1",
+      "status": "PASS",
+      "detail": "single-bone (w = 1) S2 / TBN-scaled max error = 2.107e-15 m",
+      "max_error_m": 2.1065000811460206e-15
+    },
+    {
+      "id": "H-A2-2",
+      "status": "PASS",
+      "detail": "S2 error components along t' and n' (relative to c|D|) max = 3.801e-13",
+      "rel": 3.8007914079648977e-13
+    },
+    {
+      "id": "H-A2-4",
+      "status": "PASS",
+      "detail": "per-vertex SVD worst case of the S2 error operator vs analytic c|b| f(chi, rho) |beta row|: max relative diff = 1.549e-08. (First implementation compared per-vertex errors instead: max relative diff 1.188e-05, max absolute diff 3.258e-15 m; relative noise is dominated by vertices with tiny |beta|.)",
+      "rel_svd": 1.5487819107367244e-08,
+      "rel_error_compare": 1.1882664035846528e-05,
+      "abs_error_compare_m": 3.25785812172949e-15
+    },
+    {
+      "id": "H-A2-5",
+      "status": "RECORDED",
+      "detail": "S2 max error <= TBN-scaled max error in 414/420 blended configs; S2/TBN-scaled ratio median 0.901, range 0.869-1.161",
+      "s2_better": 414,
+      "configs": 420,
+      "ratio_median": 0.9013520134576025
+    },
+    {
+      "id": "H-A3-1a",
+      "status": "PASS",
+      "detail": "S3 max error over the 2-bone sweep = 3.608e-15 m",
+      "max_error_m": 3.607797795906347e-15
+    },
+    {
+      "id": "H-D1-anchored",
+      "status": "RECORDED",
+      "detail": "S2-A (anchored 2-bone inversion) max error over the 2-bone sweep = 1.176e-12 m",
+      "max_error_m": 1.1755220268946182e-12
+    },
+    {
+      "id": "H-A2-3",
+      "status": "PASS",
+      "detail": "log-log slope over 1-5 deg: S2 2.001, TBN-scaled 2.000, similarity 2.000, Head-frame 1.000",
+      "slope_s2": 2.0013298952673435,
+      "slope_tbn_scaled": 1.9997354081287768,
+      "slope_similarity": 2.0000423981804065,
+      "slope_s1": 0.999813233218643
+    },
+    {
+      "id": "H-A3-1",
+      "status": "PASS",
+      "detail": "S3 on 8-bone random LBS (random rotations, non-uniform and negative bone scales): max 2.637e-15 m",
+      "max_error_m": 2.636633597461006e-15
+    },
+    {
+      "id": "H-A3-2",
+      "status": "PASS",
+      "detail": "S3 failure modes: normalised tangent min-of-max 9.887e-01 m; tangent morph kept min-of-max 2.634e-01 m",
+      "normalized_min_m": 0.9886506085478471,
+      "tangent_morph_min_m": 0.2634246951282555
+    }
+  ],
+  "d1_classes": {
+    "general 3x3 linear": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "similarity c*R": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "2-bone LBS, known w=0.3": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "2-bone LBS, unknown w": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "2-bone LBS anchored (one bone rigid to root), known w=0.3": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "3-bone LBS, known w=(0.4,0.3,0.3)": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "3-bone LBS anchored, known w=(0.4,0.3,0.3)": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}
