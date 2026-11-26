@@ -52,6 +52,8 @@ def main() -> int:
                    help="Windows-side folder for the TEMP project (default: the Windows %%TEMP%% folder)")
     p.add_argument("--unity", default=UNITY)
     p.add_argument("--quick", action="store_true")
+    p.add_argument("--player-e1-only", action="store_true",
+                   help="skip the Editor stage; build the Players and run only E1 in them (ROADMAP stage 2: Windows build)")
     a = p.parse_args()
     results = HERE / "results" / a.name
     if results.exists():
@@ -67,6 +69,8 @@ def main() -> int:
     w = win(stage)
     q = ["-kfQuick", "1"] if a.quick else []
     editor_out = stage / "out-editor"
+    if a.player_e1_only:
+        return player_e1(a, stage, w, results)
     code = run([a.unity, "-batchmode", "-force-d3d11", "-projectPath", w, "-executeMethod",
                 "KeyformGpuMin.EditorTools.KfBatch.RunBatch", "-kfOutput", win(stage) + "\\out-editor", "-kfStage", "all",
                 "-logFile", w + "\\unity-editor.log"] + q, 7200)
@@ -114,6 +118,7 @@ def main() -> int:
             redacted_copy(src, results / dst)
         else:
             shutil.copy2(src, results / dst)
+        (results / dst).chmod(0o644)
     cross = {}
     for kind in ("gpu", "cpu"):
         dump = editor_out / f"c3-{kind}" / "c3_dump.bin"
@@ -132,6 +137,54 @@ def main() -> int:
     print(json.dumps(run_info, indent=2))
     print("results:", results)
     return 0 if code == 0 and code_b == 0 and all(v == 0 for v in player_codes.values()) else 1
+
+
+def player_e1(a, stage: Path, w: str, results: Path) -> int:
+    code_b = run([a.unity, "-batchmode", "-force-d3d11", "-projectPath", w, "-executeMethod",
+                  "KeyformGpuMin.EditorTools.KfBatch.BuildPlayers", "-kfOutput", w + "\\players", "-logFile", w + "\\unity-build.log"], 3600)
+    codes = {}
+    results.mkdir(parents=True)
+    for kind, label in (("gpuskin", "player_gpuSkinning=on"), ("cpuskin", "player_gpuSkinning=off")):
+        exe = stage / "players" / f"player-{kind}" / "KfPlayer.exe"
+        if not exe.exists():
+            codes[kind] = "NOT BUILT"
+            continue
+        codes[kind] = run([str(exe), "-batchmode", "-force-d3d11", "-kfStage", "e1", "-kfOutput", w + f"\\out-player-e1-{kind}",
+                           "-kfLabel", label, "-logFile", w + f"\\player-e1-{kind}.log"], 3600)
+        o = stage / f"out-player-e1-{kind}"
+        for name in ("e1_accuracy.csv", "e1_continuity.csv", "e1_multicamera.csv", "e1_bilinear_vs_load.csv"):
+            if (o / name).exists():
+                shutil.copy2(o / name, results / name.replace(".csv", f"_player_{kind}.csv"))
+        for name in ("player_log.txt", "HARNESS_FAILED.txt"):
+            if (o / name).exists():
+                redacted_copy(o / name, results / name.replace(".txt", f"_e1_{kind}.txt"))
+    for name in ("kf-experiment-inputs.json",):
+        redacted_copy(stage / name, results / name)
+    redacted_copy(stage / "players" / "build_log.txt", results / "build_log.txt")
+    # one combined accuracy table per Player for the checker (it reads e1_accuracy.csv)
+    import csv as _csv
+    rows, header = [], None
+    for kind in ("gpuskin", "cpuskin"):
+        f = results / f"e1_accuracy_player_{kind}.csv"
+        if f.exists():
+            with open(f, encoding="utf-8") as fh:
+                r = list(_csv.reader(fh))
+            header = r[0]
+            rows += r[1:]
+    if header:
+        with open(results / "e1_accuracy.csv", "w", newline="", encoding="utf-8") as fh:
+            wtr = _csv.writer(fh, lineterminator="\n")
+            wtr.writerow(header)
+            wtr.writerows(rows)
+    for f in results.iterdir():
+        f.chmod(0o644)
+    (results / "run_info.json").write_text(json.dumps({"mode": "player-e1-only", "build_exit": code_b, "player_exit": codes}, indent=2) + "\n")
+    chk = subprocess.run([sys.executable, str(REPO / "scripts/check_keyform_gpu_results.py"), str(results)], capture_output=True, text=True)
+    (results / "checker_output.txt").write_text(chk.stdout + chk.stderr)
+    sums = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  results/{results.name}/{f.name}" for f in sorted(results.iterdir())]
+    (results / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    print(chk.stdout)
+    return 0 if code_b == 0 and all(v == 0 for v in codes.values()) else 1
 
 
 if __name__ == "__main__":

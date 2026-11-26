@@ -125,7 +125,7 @@ namespace KeyformGpuMin.EditorTools
             try
             {
                 Directory.CreateDirectory("Assets/KeyformGpuMin/Generated/Resources");
-                foreach (string s in new[] { "KeyformGpuMin/Probe", "KeyformGpuMin/Draw", "KeyformGpuMin/BilinearWeightProbe" })
+                foreach (string s in new[] { "KeyformGpuMin/Probe", "KeyformGpuMin/Draw", "KeyformGpuMin/BilinearWeightProbe", "Unlit/Color" })
                 {
                     string path = "Assets/KeyformGpuMin/Generated/Resources/" + s.Replace('/', '_') + ".mat";
                     if (AssetDatabase.LoadAssetAtPath<Material>(path) == null) AssetDatabase.CreateAsset(new Material(Shader.Find(s)), path);
