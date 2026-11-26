@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" font-family="system-ui, sans-serif" font-size="12">
+<rect width="760" height="440" fill="#ffffff"/>
+<text x="78" y="24" font-size="15" font-weight="600" fill="#191919">S2 max error / TBN-scaled max error (median over axes, scales)</text>
+<text x="78" y="42" fill="#666666">Data: two_bone_sweep.csv</text>
+<line x1="78" x2="570" y1="376.0" y2="376.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="380.0" text-anchor="end" fill="#666666">0</text>
+<line x1="78" x2="570" y1="305.4" y2="305.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="309.4" text-anchor="end" fill="#666666">0.2</text>
+<line x1="78" x2="570" y1="234.8" y2="234.8" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="238.8" text-anchor="end" fill="#666666">0.4</text>
+<line x1="78" x2="570" y1="164.3" y2="164.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="168.3" text-anchor="end" fill="#666666">0.6</text>
+<line x1="78" x2="570" y1="93.7" y2="93.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="97.7" text-anchor="end" fill="#666666">0.8</text>
+<text x="164.8" y="394" text-anchor="middle" fill="#666666">20</text>
+<text x="280.6" y="394" text-anchor="middle" fill="#666666">40</text>
+<text x="396.4" y="394" text-anchor="middle" fill="#666666">60</text>
+<text x="512.1" y="394" text-anchor="middle" fill="#666666">80</text>
+<line x1="78" x2="570" y1="376" y2="376" stroke="#666666" stroke-width="1"/>
+<text x="324.0" y="422" text-anchor="middle" fill="#191919">relative rotation phi (deg)</text>
+<text transform="translate(18 215.0) rotate(-90)" text-anchor="middle" fill="#191919">ratio (&lt; 1: S2 better)</text>
+<path d="M78.0,59.4 L106.9,60.8 L164.8,60.2 L222.7,59.5 L309.5,60.5 L396.4,57.2 L570.0,56.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="59.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=5, y=0.8971</title></circle>
+<circle cx="106.9" cy="60.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=10, y=0.8931</title></circle>
+<circle cx="164.8" cy="60.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=20, y=0.8948</title></circle>
+<circle cx="222.7" cy="59.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=30, y=0.8968</title></circle>
+<circle cx="309.5" cy="60.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=45, y=0.8941</title></circle>
+<circle cx="396.4" cy="57.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=60, y=0.9035</title></circle>
+<circle cx="570.0" cy="56.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>w = 0.25: x=90, y=0.9058</title></circle>
+<line x1="586" x2="604" y1="58" y2="58" stroke="#257de0" stroke-width="2"/>
+<circle cx="595" cy="58" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="62" fill="#191919">w = 0.25</text>
+<path d="M78.0,60.5 L106.9,60.1 L164.8,59.6 L222.7,59.3 L309.5,58.2 L396.4,58.0 L570.0,54.0" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="60.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=5, y=0.8939</title></circle>
+<circle cx="106.9" cy="60.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=10, y=0.8952</title></circle>
+<circle cx="164.8" cy="59.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=20, y=0.8966</title></circle>
+<circle cx="222.7" cy="59.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=30, y=0.8976</title></circle>
+<circle cx="309.5" cy="58.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=45, y=0.9005</title></circle>
+<circle cx="396.4" cy="58.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=60, y=0.9011</title></circle>
+<circle cx="570.0" cy="54.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>w = 0.5: x=90, y=0.9125</title></circle>
+<line x1="586" x2="604" y1="78" y2="78" stroke="#f47230" stroke-width="2"/>
+<circle cx="595" cy="78" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="82" fill="#191919">w = 0.5</text>
+<path d="M78.0,60.0 L106.9,59.9 L164.8,59.5 L222.7,60.9 L309.5,60.9 L396.4,59.3 L570.0,57.5" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="60.0" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=5, y=0.8954</title></circle>
+<circle cx="106.9" cy="59.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=10, y=0.8959</title></circle>
+<circle cx="164.8" cy="59.5" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=20, y=0.8968</title></circle>
+<circle cx="222.7" cy="60.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=30, y=0.8929</title></circle>
+<circle cx="309.5" cy="60.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=45, y=0.8931</title></circle>
+<circle cx="396.4" cy="59.3" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=60, y=0.8975</title></circle>
+<circle cx="570.0" cy="57.5" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>w = 0.75: x=90, y=0.9027</title></circle>
+<line x1="586" x2="604" y1="98" y2="98" stroke="#00b894" stroke-width="2"/>
+<circle cx="595" cy="98" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="102" fill="#191919">w = 0.75</text>
+</svg>

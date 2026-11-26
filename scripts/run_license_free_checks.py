@@ -53,6 +53,12 @@ PYTHON_CHECKS = [
     ("S1-R1 image difference results", [sys.executable, "scripts/check_image_difference_results.py",
                                         "experiments/VRCImageDifference/results/2026-10-17-unity2022.3.22f1"],
      "experiments/VRCImageDifference/results/2026-10-17-unity2022.3.22f1", ()),
+    # E0（Skinning合成の数理検証）。単体テストはNumPyが必要。保存済み結果の再判定はNumPy不要。
+    ("E0 skinning math unit tests", [sys.executable, "-B", "-m", "unittest", "discover",
+                                     "-s", "experiments/SkinningMath", "-p", "test_*.py"], None, ()),
+    ("E0 skinning math results", [sys.executable, "scripts/check_skinning_math_results.py",
+                                  "experiments/SkinningMath/results/2026-11-26-numpy1.26.4"],
+     "experiments/SkinningMath/results/2026-11-26-numpy1.26.4", ()),
     ("client ledger NOT RUN integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
                                          "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json"],
      "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json", ()),

@@ -1,0 +1,8 @@
+model,parameters,observations,unobservable_gb_dim_min,unobservable_gb_dim_max
+general 3x3 linear,9,6,3,3
+similarity c*R,4,6,0,0
+"2-bone LBS, known w=0.3",7,6,1,1
+"2-bone LBS, unknown w",8,6,1,1
+"2-bone LBS anchored (one bone rigid to root), known w=0.3",4,6,0,0
+"3-bone LBS, known w=(0.4,0.3,0.3)",10,6,3,3
+"3-bone LBS anchored, known w=(0.4,0.3,0.3)",7,6,1,1

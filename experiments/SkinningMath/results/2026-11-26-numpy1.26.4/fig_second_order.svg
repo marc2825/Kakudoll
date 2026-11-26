@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" font-family="system-ui, sans-serif" font-size="12">
+<rect width="760" height="440" fill="#ffffff"/>
+<text x="78" y="24" font-size="15" font-weight="600" fill="#191919">Order of the error in phi (w = 0.5, |D| = 10 mm)</text>
+<text x="78" y="42" fill="#666666">Data: second_order.csv</text>
+<line x1="78" x2="570" y1="376.0" y2="376.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="380.0" text-anchor="end" fill="#666666">1e-5</text>
+<line x1="78" x2="570" y1="322.3" y2="322.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="326.3" text-anchor="end" fill="#666666">1e-4</text>
+<line x1="78" x2="570" y1="268.7" y2="268.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="272.7" text-anchor="end" fill="#666666">1e-3</text>
+<line x1="78" x2="570" y1="215.0" y2="215.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="219.0" text-anchor="end" fill="#666666">0.01</text>
+<line x1="78" x2="570" y1="161.3" y2="161.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="165.3" text-anchor="end" fill="#666666">0.1</text>
+<line x1="78" x2="570" y1="107.7" y2="107.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="111.7" text-anchor="end" fill="#666666">1</text>
+<line x1="78" x2="570" y1="54.0" y2="54.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="58.0" text-anchor="end" fill="#666666">10</text>
+<text x="233.6" y="394" text-anchor="middle" fill="#666666">1</text>
+<text x="492.2" y="394" text-anchor="middle" fill="#666666">10</text>
+<line x1="78" x2="570" y1="376" y2="376" stroke="#666666" stroke-width="1"/>
+<text x="324.0" y="422" text-anchor="middle" fill="#191919">phi (deg, log)</text>
+<text transform="translate(18 215.0) rotate(-90)" text-anchor="middle" fill="#191919">max position error (mm, log)</text>
+<path d="M78.0,354.3 L155.8,322.0 L233.6,289.7 L311.5,257.3 L357.0,238.4 L389.3,225.0 L414.4,214.6 L492.2,182.3 L570.0,150.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="354.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=0.25, y=2.542e-05</title></circle>
+<circle cx="155.8" cy="322.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=0.5, y=0.0001016</title></circle>
+<circle cx="233.6" cy="289.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=1, y=0.0004059</title></circle>
+<circle cx="311.5" cy="257.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=2, y=0.001626</title></circle>
+<circle cx="357.0" cy="238.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=3, y=0.00366</title></circle>
+<circle cx="389.3" cy="225.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=4, y=0.006507</title></circle>
+<circle cx="414.4" cy="214.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=5, y=0.01017</title></circle>
+<circle cx="492.2" cy="182.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=10, y=0.04064</title></circle>
+<circle cx="570.0" cy="150.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>S2 Skinned-frame: x=20, y=0.162</title></circle>
+<line x1="586" x2="604" y1="58" y2="58" stroke="#257de0" stroke-width="2"/>
+<circle cx="595" cy="58" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="62" fill="#191919">S2 Skinned-frame</text>
+<path d="M78.0,351.4 L155.8,319.2 L233.6,286.9 L311.5,254.6 L357.0,235.7 L389.3,222.3 L414.4,211.8 L492.2,179.7 L570.0,147.3" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="351.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=0.25, y=2.867e-05</title></circle>
+<circle cx="155.8" cy="319.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=0.5, y=0.0001142</title></circle>
+<circle cx="233.6" cy="286.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=1, y=0.0004578</title></circle>
+<circle cx="311.5" cy="254.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=2, y=0.00183</title></circle>
+<circle cx="357.0" cy="235.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=3, y=0.004107</title></circle>
+<circle cx="389.3" cy="222.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=4, y=0.007301</title></circle>
+<circle cx="414.4" cy="211.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=5, y=0.01146</title></circle>
+<circle cx="492.2" cy="179.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=10, y=0.04554</title></circle>
+<circle cx="570.0" cy="147.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TBN orthonormal + scale: x=20, y=0.1827</title></circle>
+<line x1="586" x2="604" y1="78" y2="78" stroke="#f47230" stroke-width="2"/>
+<circle cx="595" cy="78" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="82" fill="#191919">TBN orthonormal + scale</text>
+<path d="M78.0,354.1 L155.8,321.8 L233.6,289.5 L311.5,257.1 L357.0,238.2 L389.3,224.9 L414.4,214.4 L492.2,182.2 L570.0,149.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="354.1" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=0.25, y=2.556e-05</title></circle>
+<circle cx="155.8" cy="321.8" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=0.5, y=0.0001025</title></circle>
+<circle cx="233.6" cy="289.5" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=1, y=0.0004095</title></circle>
+<circle cx="311.5" cy="257.1" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=2, y=0.00164</title></circle>
+<circle cx="357.0" cy="238.2" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=3, y=0.00369</title></circle>
+<circle cx="389.3" cy="224.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=4, y=0.00655</title></circle>
+<circle cx="414.4" cy="214.4" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=5, y=0.01024</title></circle>
+<circle cx="492.2" cy="182.2" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=10, y=0.04091</title></circle>
+<circle cx="570.0" cy="149.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>closest similarity: x=20, y=0.1634</title></circle>
+<line x1="586" x2="604" y1="98" y2="98" stroke="#00b894" stroke-width="2"/>
+<circle cx="595" cy="98" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="102" fill="#191919">closest similarity</text>
+<path d="M78.0,196.8 L155.8,180.7 L233.6,164.5 L311.5,148.4 L357.0,138.9 L389.3,132.2 L414.4,127.0 L492.2,110.9 L570.0,94.8" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="196.8" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=0.25, y=0.02182</title></circle>
+<circle cx="155.8" cy="180.7" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=0.5, y=0.04363</title></circle>
+<circle cx="233.6" cy="164.5" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=1, y=0.08727</title></circle>
+<circle cx="311.5" cy="148.4" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=2, y=0.1745</title></circle>
+<circle cx="357.0" cy="138.9" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=3, y=0.2618</title></circle>
+<circle cx="389.3" cy="132.2" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=4, y=0.349</title></circle>
+<circle cx="414.4" cy="127.0" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=5, y=0.4362</title></circle>
+<circle cx="492.2" cy="110.9" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=10, y=0.8715</title></circle>
+<circle cx="570.0" cy="94.8" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>S1 Head-frame: x=20, y=1.736</title></circle>
+<line x1="586" x2="604" y1="118" y2="118" stroke="#f2a600" stroke-width="2"/>
+<circle cx="595" cy="118" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="122" fill="#191919">S1 Head-frame</text>
+</svg>
