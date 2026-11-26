@@ -101,7 +101,8 @@ namespace VLat.Editor.Authoring
         private bool IsStartScreenVisible()
         {
             var document = _controller?.Document;
-            return document != null && !IsLegacyDocument(document) && document.KeyformGroups.Count == 0;
+            return document != null && !IsLegacyDocument(document) && document.KeyformGroups.Count == 0 &&
+                document.AppearanceTracks.Count == 0 && !_appearanceOnlyStart;
         }
 
         private void RefreshStartScreen()

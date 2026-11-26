@@ -10,9 +10,9 @@ namespace VLat.Editor.Authoring
     [Serializable]
     internal sealed class VlatRecoveryManifest
     {
-        // v3: keyform位置差分をpack済み表現で保持するsnapshot(D-011)。v1/v2も読込可能。
-        // v3を旧実装が読むと未知versionとして隔離されるため、差分を黙って失わない。
-        [SerializeField] internal int version = 3;
+        // v3: keyform位置差分をpack済み表現で保持するsnapshot(D-011)。v4: 外観トラック（v0.3）を含む。v1〜v3も読込可能。
+        // v4を旧実装が読むと未知versionとして隔離されるため、外観トラックを黙って失わない。
+        [SerializeField] internal int version = 4;
         [SerializeField] internal string snapshotFile = string.Empty;
         [SerializeField] internal string sourcePath = string.Empty;
         [SerializeField] internal long savedRevision;
@@ -151,7 +151,7 @@ namespace VLat.Editor.Authoring
             {
                 var manifest = JsonUtility.FromJson<VlatRecoveryManifest>(File.ReadAllText(manifestPath));
                 if (manifest == null ||
-                    (manifest.version != 1 && manifest.version != 2 && manifest.version != 3) ||
+                    (manifest.version < 1 || manifest.version > 4) ||
                     string.IsNullOrWhiteSpace(manifest.snapshotFile) ||
                     !manifest.snapshotFile.StartsWith("snapshot-", StringComparison.Ordinal) ||
                     !manifest.snapshotFile.EndsWith(".json", StringComparison.Ordinal) ||

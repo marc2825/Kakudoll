@@ -156,6 +156,7 @@ namespace VLat.Editor.Authoring
             ConfigureLists();
             WireCommands();
             ConfigureKeyformUi();
+            ConfigureModuleUi();
             ConfigureTools();
             ConfigureStartScreen();
             ConfigureKeyformDragUi();
@@ -532,6 +533,7 @@ namespace VLat.Editor.Authoring
             _refreshing = true;
             try
             {
+                RefreshModuleState();
                 RefreshDocumentSections();
                 _bandList.itemsSource = _controller.Document.Bands;
                 _layerList.itemsSource = _controller.Document.Layers;
@@ -547,6 +549,7 @@ namespace VLat.Editor.Authoring
                 _modifierList.Rebuild();
                 _diagnosticList.Rebuild();
                 RefreshKeyformUi();
+                RefreshModuleBar();
                 RestoreListSelection();
                 BuildInspector();
                 UpdateStatus();
@@ -638,7 +641,9 @@ namespace VLat.Editor.Authoring
         {
             if (!IsLegacyDocument(_controller.Document))
             {
-                BuildKeyformInspector();
+                if (IsAppearanceContext) BuildAppearanceInspector();
+                else if (_controller.Document.KeyformGroups.Count == 0) BuildNoGeometryInspector();
+                else BuildKeyformInspector();
                 return;
             }
 
@@ -1043,6 +1048,12 @@ namespace VLat.Editor.Authoring
         }
 
         private void ApplyChange(Action action)
+        {
+            action();
+            RefreshAll();
+        }
+
+        private void ApplyChange(Func<bool> action)
         {
             action();
             RefreshAll();

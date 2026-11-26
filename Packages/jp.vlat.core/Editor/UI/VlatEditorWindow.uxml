@@ -73,6 +73,7 @@
                             <ui:VisualElement class="vlat-row vlat-wrap">
                                 <ui:Button name="start-open-file-button" text="保存したファイルを開く…" />
                                 <ui:Button name="add-keyform-group-button" text="シーンのアバターで始める" tooltip="VRM を開かずに始めます。直すパーツは「詳細」で、シーンに置いたアバターから指定します。BlendShape から形を取り込むだけのときに使えます。" />
+                                <ui:Button name="start-appearance-button" text="形は変えずに外観だけ編集する" tooltip="可視性・透明度・色などの属性だけを角度で変えます。形状はあとから足せます。" />
                                 <ui:Button name="start-legacy-button" text="旧形式（v0.1）で始める" tooltip="角度の帯ごとに Layer を重ねる旧形式です。ゲーム実行中の再生（VlatApplier）は、今はこの形式だけに対応しています。" />
                             </ui:VisualElement>
                         </ui:VisualElement>
@@ -134,6 +135,8 @@
             </ui:VisualElement>
 
             <ui:VisualElement name="side-pane" class="vlat-side">
+                <!-- 編集する属性（モジュール）。表示の切り替えはファイルの内容を変えない。中身はVlatEditorWindow.Modulesが作る。 -->
+                <ui:VisualElement name="module-bar" class="vlat-module-bar" />
                 <ui:VisualElement name="tool-options" class="vlat-tool-options">
                     <ui:VisualElement name="view-control-group" class="vlat-options">
                         <ui:Label text="見る" class="vlat-options-title" />

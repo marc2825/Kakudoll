@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UniVRM10;
+using UnityEngine;
+using UnityEngine.Rendering;
+using VLat.Core.Evaluation;
+using VLat.Core.Model;
+using VLat.Core.Serialization;
+
+namespace VLat.Runtime
+{
+    /// <summary>視点の取り方。</summary>
+    public enum KakudollViewMode
+    {
+        /// <summary>評価用Camera 1台の視点で、形状と外観をLateUpdateで決めます（全Cameraに同じ結果）。</summary>
+        SingleCamera,
+
+        /// <summary>
+        /// 外観トラックをCameraごとに描画直前で決めます。形状（BlendShape）はSkinningが1フレーム1回のため、
+        /// 評価用Cameraの視点のままです（per-cameraの形状はGPU Runtimeを使います）。
+        /// </summary>
+        PerCameraAppearance,
+    }
+
+    /// <summary>
+    /// 一般Unity向けのCPU Runtimeです。v0.2/v0.3文書のKeyform（BlendShapeとして適用）と外観トラックを再生します。
+    /// VRChatでは動きません（実行時C#が必要）。v0.1文書は<see cref="VlatApplier"/>を使います。
+    /// </summary>
+    [AddComponentMenu("Kakudoll/View-Dependent Player (CPU)")]
+    [DisallowMultipleComponent]
+    public sealed class KakudollViewDependentPlayer : MonoBehaviour
+    {
+        [SerializeField] private Vrm10Instance _vrmInstance;
+        [SerializeField] private Camera _evaluationCamera;
+        [SerializeField, Tooltip("絶対パス、またはStreamingAssetsからの相対.vlat.jsonパス")] private string _documentPath = string.Empty;
+        [SerializeField] private bool _loadOnStart;
+        [SerializeField] private KakudollViewMode _viewMode = KakudollViewMode.SingleCamera;
+        [SerializeField] private bool _applicationEnabled = true;
+        [SerializeField, Tooltip("slotを隠すShader。ビルドに含めるため参照しておきます。")] private Shader _hiddenShader;
+        [SerializeField] private float _currentYaw;
+
+        private Transform _head;
+        private VlatDocument _document;
+        private KeyformBlendShapeDriver _keyform;
+        private VlatAppearanceBinder _appearance;
+        private VlatRuntimeDiagnostic[] _diagnostics = Array.Empty<VlatRuntimeDiagnostic>();
+        private bool _initialized;
+        private bool _cameraHooks;
+
+        /// <summary>初期化済みかどうか。</summary>
+        public bool IsInitialized => _initialized;
+
+        /// <summary>直近の評価Yaw（度）。</summary>
+        public float CurrentYaw => _currentYaw;
+
+        /// <summary>初期化時の診断。</summary>
+        public IReadOnlyList<VlatRuntimeDiagnostic> Diagnostics => _diagnostics;
+
+        /// <summary>外観の適用器（再現度の確認やマスクに使います）。未初期化ならnull。</summary>
+        public VlatAppearanceBinder Appearance => _appearance;
+
+        /// <summary>視点の取り方。</summary>
+        public KakudollViewMode ViewMode
+        {
+            get => _viewMode;
+            set { _viewMode = value; UpdateCameraHooks(); }
+        }
+
+        /// <summary>falseにすると元の見た目へ戻します（生成物は保持）。</summary>
+        public bool ApplicationEnabled
+        {
+            get => _applicationEnabled;
+            set
+            {
+                _applicationEnabled = value;
+                if (!value) ResetToBase();
+            }
+        }
+
+        /// <summary>VRM 1.0インスタンスとファイルから初期化します。</summary>
+        /// <param name="instance">読み込み済みのVRM 1.0。</param>
+        /// <param name="evaluationCamera">評価用Camera。</param>
+        /// <param name="jsonPath">.vlat.jsonのパス。</param>
+        /// <returns>初期化できたかどうか（詳細は<see cref="Diagnostics"/>）。</returns>
+        public bool InitializeFromFile(Vrm10Instance instance, Camera evaluationCamera, string jsonPath)
+        {
+            Release();
+            var diagnostics = new List<VlatRuntimeDiagnostic>();
+            var load = VlatSerializer.Load(jsonPath);
+            foreach (var d in load.Diagnostics)
+                diagnostics.Add(new VlatRuntimeDiagnostic(d.Severity == VLat.Core.Validation.VlatDiagnosticSeverity.Error
+                    ? VlatRuntimeDiagnosticSeverity.Error : VlatRuntimeDiagnosticSeverity.Warning, d.Path, d.Message));
+            if (!load.Success || instance == null || !UniVrmAdapter.TryGetHead(instance, out var head))
+            {
+                if (load.Success) diagnostics.Add(Error("$", "VRM 1.0のHumanoid Headが見つかりません。"));
+                return Fail(diagnostics);
+            }
+            _vrmInstance = instance;
+            return InitializeInternal(instance.transform, head, evaluationCamera, load.Document, load.Buffers, diagnostics);
+        }
+
+        /// <summary>任意のアバタールート・頭部・Cameraと検証済み文書から初期化します。</summary>
+        /// <param name="avatarRoot">meshBindingsの階層パスの基準。</param>
+        /// <param name="head">視点をローカル化する頭部Transform。</param>
+        /// <param name="evaluationCamera">評価用Camera。</param>
+        /// <param name="document">v0.2またはv0.3の文書。</param>
+        /// <param name="buffers">document.buffersと同じ順序のバイナリ。</param>
+        /// <returns>初期化できたかどうか（詳細は<see cref="Diagnostics"/>）。</returns>
+        public bool Initialize(Transform avatarRoot, Transform head, Camera evaluationCamera, VlatDocument document,
+            IReadOnlyList<byte[]> buffers)
+        {
+            Release();
+            var diagnostics = new List<VlatRuntimeDiagnostic>();
+            var validation = VLat.Core.Validation.VlatValidator.Validate(document, buffers);
+            foreach (var d in validation)
+                if (d.Severity == VLat.Core.Validation.VlatDiagnosticSeverity.Error) diagnostics.Add(Error(d.Path, d.Message));
+            if (diagnostics.Count != 0) return Fail(diagnostics);
+            return InitializeInternal(avatarRoot, head, evaluationCamera, document, buffers, diagnostics);
+        }
+
+        /// <summary>現在の評価用Cameraで1回評価して適用します。</summary>
+        /// <returns>適用できたかどうか。</returns>
+        public bool EvaluateNow()
+        {
+            if (!_initialized || !_applicationEnabled || !isActiveAndEnabled || _evaluationCamera == null) return false;
+            if (!TryYaw(_evaluationCamera, out var yaw)) { ResetToBase(); return false; }
+            _currentYaw = (float)yaw;
+            _keyform?.Apply(yaw);
+            _appearance?.Apply(yaw);
+            return true;
+        }
+
+        /// <summary>指定Cameraの視点で外観だけを適用します（per-camera modeで描画直前に呼ばれます）。</summary>
+        /// <param name="camera">描画するCamera。</param>
+        /// <returns>適用できたかどうか。</returns>
+        public bool ApplyAppearanceFor(Camera camera)
+        {
+            if (!_initialized || !_applicationEnabled || _appearance == null || camera == null) return false;
+            if (!TryYaw(camera, out var yaw)) return false;
+            _appearance.Apply(yaw);
+            return true;
+        }
+
+        private bool InitializeInternal(Transform avatarRoot, Transform head, Camera camera, VlatDocument document,
+            IReadOnlyList<byte[]> buffers, List<VlatRuntimeDiagnostic> diagnostics)
+        {
+            if (avatarRoot == null || head == null) { diagnostics.Add(Error("$", "アバタールートと頭部が必要です。")); return Fail(diagnostics); }
+            if (document.Layers.Count != 0 || document.AngleBands.Count != 0)
+            {
+                diagnostics.Add(Error("$.layers", "v0.1文書はVlatApplierで再生します。"));
+                return Fail(diagnostics);
+            }
+            _head = head;
+            _evaluationCamera = camera;
+            _document = document;
+            var report = UniVrmAdapter.Resolve(avatarRoot, document);
+            try
+            {
+                if (document.KeyformGroups.Count != 0)
+                    _keyform = new KeyformBlendShapeDriver(document, buffers, report, diagnostics);
+                if (document.AppearanceTracks.Count != 0)
+                {
+                    var renderers = new Renderer[report.Count];
+                    for (var i = 0; i < renderers.Length; i++) renderers[i] = report[i].IsSuccess ? report[i].Renderer : null;
+                    _appearance = new VlatAppearanceBinder();
+                    _appearance.Initialize(document.AppearanceTracks, renderers, _hiddenShader);
+                    diagnostics.AddRange(_appearance.Diagnostics);
+                }
+            }
+            catch (ArgumentException exception)
+            {
+                diagnostics.Add(Error("$", exception.Message));
+                return Fail(diagnostics);
+            }
+            _diagnostics = diagnostics.ToArray();
+            _initialized = true;
+            UpdateCameraHooks();
+            EvaluateNow();
+            return true;
+        }
+
+        private bool TryYaw(Camera camera, out double yaw)
+        {
+            yaw = 0;
+            if (_head == null) return false;
+            var local = _head.InverseTransformPoint(camera.transform.position);
+            if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles)) return false;
+            yaw = angles.Yaw;
+            return true;
+        }
+
+        private void Start()
+        {
+            if (!_loadOnStart || _initialized) return;
+            var path = _documentPath;
+            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path)) path = Path.Combine(Application.streamingAssetsPath, path);
+            InitializeFromFile(_vrmInstance, _evaluationCamera, path);
+            foreach (var d in _diagnostics)
+                if (d.Severity == VlatRuntimeDiagnosticSeverity.Error) Debug.LogError("Kakudoll " + d.Path + ": " + d.Message, this);
+                else Debug.LogWarning("Kakudoll " + d.Path + ": " + d.Message, this);
+        }
+
+        private void LateUpdate() => EvaluateNow();
+
+        private void OnEnable() => UpdateCameraHooks();
+
+        private void OnDisable()
+        {
+            RemoveCameraHooks();
+            ResetToBase();
+        }
+
+        private void OnDestroy() => Release();
+
+        private void OnPreCullCamera(Camera camera) => ApplyAppearanceFor(camera);
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera) => ApplyAppearanceFor(camera);
+
+        private void UpdateCameraHooks()
+        {
+            var want = _initialized && isActiveAndEnabled && _viewMode == KakudollViewMode.PerCameraAppearance && _appearance != null;
+            if (want == _cameraHooks) return;
+            if (want)
+            {
+                Camera.onPreCull += OnPreCullCamera;
+                RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            }
+            else RemoveCameraHooks();
+            _cameraHooks = want;
+        }
+
+        private void RemoveCameraHooks()
+        {
+            if (!_cameraHooks) return;
+            Camera.onPreCull -= OnPreCullCamera;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            _cameraHooks = false;
+        }
+
+        private void ResetToBase()
+        {
+            _keyform?.Reset();
+            _appearance?.ResetToBase();
+        }
+
+        private void Release()
+        {
+            RemoveCameraHooks();
+            _keyform?.Dispose();
+            _keyform = null;
+            _appearance?.Dispose();
+            _appearance = null;
+            _document = null;
+            _initialized = false;
+        }
+
+        private bool Fail(List<VlatRuntimeDiagnostic> diagnostics)
+        {
+            Release();
+            _diagnostics = diagnostics.ToArray();
+            return false;
+        }
+
+        private static VlatRuntimeDiagnostic Error(string path, string message) =>
+            new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Error, path, message);
+    }
+
+    // KeyformをBlendShape（一時Mesh複製）として適用する。Editor Preview（VlatKeyformPreview）と同じ補間・binder。
+    internal sealed class KeyformBlendShapeDriver : IDisposable
+    {
+        private readonly DynamicBlendShapeBinder _binder = new DynamicBlendShapeBinder();
+        private readonly SkinnedMeshRenderer _renderer;
+        private readonly YawKeyformEvaluator _evaluator;
+        private readonly int[] _shapes;
+        private readonly double[] _weights;
+        private readonly Bounds _originalBounds;
+        private bool _disposed;
+
+        internal KeyformBlendShapeDriver(VlatDocument document, IReadOnlyList<byte[]> buffers,
+            MeshBindingResolutionReport report, List<VlatRuntimeDiagnostic> diagnostics)
+        {
+            var group = document.KeyformGroups[0];
+            var resolved = report[group.MeshBinding];
+            if (!resolved.IsSuccess || !(resolved.Renderer is SkinnedMeshRenderer skinned))
+                throw new ArgumentException("Keyformの対象SkinnedMeshRendererを解決できません: " + resolved.Message);
+            diagnostics.Add(new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Information, "$.keyformGroups[0]",
+                "CPU Runtime: 位置差分をBlendShapeとして適用します（法線・接線は変えません）。Topology指紋はEditorとCompilerで確認し、実行時は階層パス・頂点数・位置指紋で照合します。"));
+            _renderer = skinned;
+            _evaluator = new YawKeyformEvaluator(group);
+            _weights = new double[group.Keys.Count];
+            _shapes = new int[group.Keys.Count];
+            _originalBounds = skinned.localBounds;
+            try
+            {
+                var padding = 0f;
+                for (var k = 0; k < group.Keys.Count; k++)
+                {
+                    _shapes[k] = -1;
+                    if (group.Keys[k].Delta == null) continue;
+                    var result = _binder.Bind(skinned, document, buffers, "Kakudoll_Keyform_" + k, k, group.Keys[k].Delta);
+                    if (!result.Success) throw new ArgumentException(result.Diagnostic.Message);
+                    _shapes[k] = result.BlendShapeIndex;
+                }
+                var mesh = skinned.sharedMesh;
+                var deltas = new Vector3[mesh.vertexCount];
+                for (var k = 0; k < _shapes.Length; k++)
+                {
+                    if (_shapes[k] < 0) continue;
+                    mesh.GetBlendShapeFrameVertices(_shapes[k], 0, deltas, null, null);
+                    foreach (var d in deltas) padding = Mathf.Max(padding, d.magnitude);
+                }
+                var bounds = _originalBounds;
+                bounds.Expand(padding * 2f);
+                skinned.localBounds = bounds;
+            }
+            catch { _binder.Dispose(); throw; }
+        }
+
+        internal void Apply(double yaw)
+        {
+            if (_disposed || _renderer == null) return;
+            _evaluator.Evaluate(yaw, _weights);
+            for (var k = 0; k < _weights.Length; k++)
+                if (_shapes[k] >= 0) _renderer.SetBlendShapeWeight(_shapes[k], (float)(_weights[k] * 100d));
+        }
+
+        internal void Reset()
+        {
+            if (_disposed || _renderer == null) return;
+            for (var k = 0; k < _shapes.Length; k++) if (_shapes[k] >= 0) _renderer.SetBlendShapeWeight(_shapes[k], 0f);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _binder.ClearWeights();
+            _binder.Dispose();
+            if (_renderer != null) _renderer.localBounds = _originalBounds;
+        }
+    }
+}

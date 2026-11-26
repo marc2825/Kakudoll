@@ -219,6 +219,8 @@ namespace VLat.Editor.Authoring
         [SerializeField] private List<VlatAuthoringBand> _bands = new List<VlatAuthoringBand>();
         [SerializeField] private List<VlatAuthoringLayer> _layers = new List<VlatAuthoringLayer>();
         [SerializeField] private List<VlatAuthoringKeyformGroup> _keyformGroups = new List<VlatAuthoringKeyformGroup>();
+        // v0.3の外観トラック。Recovery manifest v4以降で保持する（旧実装はv4を未知versionとして隔離する）。
+        [SerializeField] private List<VlatAuthoringAppearanceTrack> _appearanceTracks = new List<VlatAuthoringAppearanceTrack>();
         [SerializeField] private string _sourcePath;
         [SerializeField] private bool _isDirty;
         [SerializeField, HideInInspector] private long _revision;
@@ -233,6 +235,7 @@ namespace VLat.Editor.Authoring
         internal List<VlatAuthoringBand> Bands => _bands;
         internal List<VlatAuthoringLayer> Layers => _layers;
         internal List<VlatAuthoringKeyformGroup> KeyformGroups => _keyformGroups;
+        internal List<VlatAuthoringAppearanceTrack> AppearanceTracks => _appearanceTracks ??= new List<VlatAuthoringAppearanceTrack>();
         internal string SourcePath => _sourcePath;
         internal bool IsDirty => _isDirty;
         internal long Revision => _revision;
@@ -296,6 +299,13 @@ namespace VLat.Editor.Authoring
                 _ = group.EditorIdentity;
                 for (var keyIndex = 0; keyIndex < group.Keys.Count; keyIndex++)
                     if (group.Keys[keyIndex] != null) _ = group.Keys[keyIndex].EditorIdentity;
+            }
+
+            foreach (var track in AppearanceTracks)
+            {
+                if (track == null) continue;
+                _ = track.EditorIdentity;
+                foreach (var key in track.Keys) if (key != null) _ = key.EditorIdentity;
             }
 
             for (var bandIndex = 0; bandIndex < _bands.Count; bandIndex++)

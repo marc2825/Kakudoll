@@ -46,11 +46,15 @@ namespace VLat.Editor.Authoring
             // 引き終えた角度がキーと重なったら、そのキーを選ぶ（引いている途中は選択を変えない）。
             _rail.ScrubEnded = key =>
             {
-                if (key >= 0) SelectKey(key, false);
+                if (key >= 0 && !AppearanceKeyClicked(key, false)) SelectKey(key, false);
             };
-            _rail.KeyClicked = key => SelectKey(key, true);
+            _rail.KeyClicked = key =>
+            {
+                if (!AppearanceKeyClicked(key, true)) SelectKey(key, true);
+            };
             _rail.KeyMoved = (key, yaw) =>
             {
+                if (AppearanceKeyMoved(key, yaw)) return;
                 var g = DisplayGroupIndex();
                 if (g < 0) return;
                 ApplyChange(() => _controller.UpdateKeyformYaw(g, key, yaw));
@@ -65,10 +69,14 @@ namespace VLat.Editor.Authoring
             };
 
             _addKeyButton = RequireElement<Button>("add-keyform-button");
-            _addKeyButton.clicked += AddKeyAtCurrentAngle;
+            _addKeyButton.clicked += () =>
+            {
+                if (!AddAppearanceKeyAtCurrentAngle()) AddKeyAtCurrentAngle();
+            };
             _removeKeyButton = RequireElement<Button>("remove-keyform-button");
             _removeKeyButton.clicked += () =>
             {
+                if (RemoveSelectedAppearanceKey()) return;
                 var g = DisplayGroupIndex();
                 var k = _controller.Selection.FindKeyformIndex(_controller.Document);
                 if (g < 0 || k < 0) return;
@@ -163,6 +171,7 @@ namespace VLat.Editor.Authoring
         private void RefreshRail()
         {
             if (_rail == null || _controller?.Document == null) return;
+            if (RefreshAppearanceRail()) return;
             var document = _controller.Document;
             var g = DisplayGroupIndex();
             var k = g < 0 ? -1 : _controller.Selection.FindKeyformIndex(document);
