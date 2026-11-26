@@ -53,6 +53,9 @@ VRChat クライアントでの結果ではない。VRChat での確認は [実�
 | 隣接キー差 約 20 mm（交互符号） | 0.0010 | 0.0082 | 0.0678 | 0.0772 |
 | 7 万頂点・キー 9 | — | 0.0086（並べ替え） | 0.0254（UV index） | — |
 
+- **Windows Player**（Development build、GPU / CPU skinning の 2 種）でも、軸ずれ Head・1 万頂点の全 12 変種・全姿勢で最大 0.0395 mm、
+  境界の跳び 0.00024 mm、同一フレーム 2 カメラ 0.0005 mm だった（[`results/2026-11-26-unity2022.3.22f1-player-e1/`](../../experiments/KeyformGpuMin/results/2026-11-26-unity2022.3.22f1-player-e1/checker_output.txt)）。
+  ROADMAP 段階 2 の「Windows のビルドで読み戻す」に当たる測定はこちら。
 - キー上の Yaw 0.0102 mm 以下、支持区間外は Keyform なしの描画とビット単位で一致（差 0）、境界 ±0.001° での GPU 位置の跳び 0.00024 mm 以下（1,488 組）。
 - 元の Mesh・Material の指紋（全頂点属性、BlendShape、bindpose、index、Material）は 11 回とも不変。
 - 配置 3 種（頂点 ID 直接、UV3 の compact index、影響頂点を先頭へ並べ替え）は同じ誤差だった。並べ替えは BlendShape・weight・index を一緒に置換している。
@@ -134,6 +137,9 @@ CPU skinning の GPU 時間は INCONCLUSIVE とする。
 | 20 万 | 5 | 10% | 52.4 | 61.4 | +9.0 | 1.09 |
 | 20 万 | 16 | 100% | 52.5 | 62.7 | +10.2 | 27.6 |
 
+- 図: [`figures/fig_perf_added_gpu_time.svg`](../../experiments/KeyformGpuMin/figures/fig_perf_added_gpu_time.svg)、
+  [`figures/fig_c3_strand_max_error.svg`](../../experiments/KeyformGpuMin/figures/fig_c3_strand_max_error.svg)（`make_figures.py` で保存済み CSV から再生成できる）。
+  各条件は 1 回の測定で、13 万頂点・キー 16・100% の +32 µs は同じ頂点数の他条件（+8〜10 µs）から外れた値。繰り返し測定はしていない。
 - 追加コストはキー数・影響率にほとんど依存しない。影響しない頂点も Yaw の計算までは通るため。影響判定を Yaw の前に置けば減らせる（未測定）。
 - 7 万・キー 9・10% で形式と配置を比べると、追加コストは 3.8〜8.0 µs。密な配置（頂点 ID 直接）は texture が 9 倍（6.2〜12.4 MiB）で、やや遅い。
 - 描画区間の CPU 時間（Recorder）は Keyform ありで 1 描画あたり数 µs 増えるが、ばらつきの範囲と区別できない。0.3 ms の目安より 2 桁小さい。

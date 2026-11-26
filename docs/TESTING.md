@@ -59,6 +59,8 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 | Unity EditMode・PlayMode | GitHub Actions | NOT RUN（Unity のライセンスを設定していない） | — |
 | 履歴の監査（Gitleaks など） | GitHub Actions | 合格 | push と Pull Request のたびに実行 |
 | 新しいプロジェクトへの導入と削除 | 手元 | 合格（GitHub の URL、ローカルの Git リポジトリ、ローカルパスの 3 通り） | 2026-11-22、`d8c1daa`・`20a9449`、Windows 11、Unity 2022.3.62f3、UniVRM v0.128.3 |
+| Unity 不要のテスト | 手元 | 合格（配布していないファイルが必要な 5 件は NOT RUN） | 2026-11-26、`0b4d036`（ブランチ `spike/keyform-gpu-feasibility`）、WSL2 Ubuntu 24.04、.NET SDK 10.0.115、Python 3.12.3、NumPy 1.26.4 |
+| Unity EditMode・PlayMode（製品コードは未変更での回帰確認） | 手元 | EditMode 415 件、PlayMode 4 件すべて合格。評価は中央値 16.58 µs/フレーム、GC 割り当て 0 | 2026-11-26、`0b4d036`、Windows 11、Unity 2022.3.62f3、D3D11 |
 | E0 Skinning 合成の数理検証（NumPy） | 手元 | 事前登録の 17 判定を記録（PASS 10、FAIL 1、予測どおり 3 など。[記録](experiments/SKINNING_METHOD_COMPARISON.md)） | 2026-11-26、WSL2 Ubuntu 24.04、Python 3.12.3、NumPy 1.26.4 |
 | E1・E2・C3 Unity GPU 最小実験 | 手元 | PASS 29、FAIL 5、NOT RUN 2 など（[記録](experiments/KEYFORM_GPU_MIN.md)） | 2026-11-26、Windows 11、Unity 2022.3.22f1、D3D11、RTX 3060 Ti、Editor と Windows Player |
 | VRChat クライアント・HMD | — | NOT RUN | [ROADMAP](product/ROADMAP.md) の段階 5、[手順書](experiments/VRC_CLIENT_SESSION_GUIDE.md) |
