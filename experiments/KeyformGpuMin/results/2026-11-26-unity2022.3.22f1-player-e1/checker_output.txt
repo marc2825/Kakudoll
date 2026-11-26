@@ -1,0 +1,23 @@
+[PASS] G1-1: S1 + delta texture, all main variants/poses/yaws (1200 aggregated rows, specs misaligned_10k, player_gpuSkinning=off, player_gpuSkinning=on): max 0.0395 mm (<= 0.1 mm)
+[RECORDED] G1-1 detail: misaligned_10k RGBAFloat load2: max 0.0010 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAHalf load2: max 0.0085 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAFloat bilinear: max 0.0331 mm
+[RECORDED] G1-1 detail: misaligned_10k RGBAHalf bilinear: max 0.0395 mm
+[PASS] G1-2: key yaws: max 0.0085 mm
+[PASS] G1-4: outside the support: max |Keyform - OFF| 0.000e+00 m (<= 1e-5 m)
+[NOT RUN] G1-5: no wrap spec rows
+[RECORDED] G1-extra: extra pose (expression normals at 50% weight, outside G1-1): max 0.1533 mm
+[PASS] G1-6: source Mesh + Material fingerprints: 2 checks, 2 unchanged
+[PASS] G1-n1: no-sigma control at avatar scale 0.5 / 2: smallest max error 4.475 mm (> 0.1 mm)
+[FAIL] G1-n2: no-K control on the misaligned head (all main poses, as preregistered): smallest max error 0.0011 mm (> 0.1 mm)
+[RECORDED] G1-n2 post-hoc: excluding avatar scale 1e-4 (where the whole delta is 10 mm x 1e-4 = 0.001 mm): smallest max error 5.728 mm
+[PASS] G1-3: boundary +-0.001 deg: max GPU jump 0.00024 mm over 1056 pairs
+[PASS] G1-8: two cameras in one frame: max error 0.0005 mm; 18 rows with >= 1 mm reference separation, GPU separation mismatch max 0.00030 mm
+[NOT RUN] G1-9 gpuskin: no perf rows
+[NOT RUN] G1-9 cpuskin: no perf rows
+[NOT RUN] E2 e2_attributes_editor.csv: missing
+[NOT RUN] E2 e2_attributes_player_gpuskin.csv: missing
+[NOT RUN] E2 e2_attributes_player_cpuskin.csv: missing
+[NOT RUN] C3 gpuskin: no cross-check CSV
+[NOT RUN] C3 cpuskin: no cross-check CSV
+summary: FAIL 1, NOT RUN 8, PASS 7, RECORDED 6

@@ -23,11 +23,13 @@ SIGMA = 1e-4
 
 
 def load(root: Path, name: str) -> list[dict]:
-    path = root / name
-    if not path.exists():
-        return []
-    with open(path, encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    """name.csv, or (when absent) every name_player_*.csv of a Player-only results folder."""
+    paths = [root / name] if (root / name).exists() else sorted(root.glob(name.replace(".csv", "_player_*.csv")))
+    rows: list[dict] = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            rows += list(csv.DictReader(f))
+    return rows
 
 
 def num(v) -> float:

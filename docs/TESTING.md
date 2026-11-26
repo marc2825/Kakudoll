@@ -4,7 +4,7 @@
 
 | 種類 | 内容 | 合格の条件 |
 |---|---|---|
-| Unity 不要のテスト | JSON Schema、Core の単体テスト（.NET）、.NET Standard 2.1 でのビルド、保存中にプロセスを強制終了する試験、公開前の監査ツールのテスト、保存済みの実験結果の再検査 | すべて合格 |
+| Unity 不要のテスト | JSON Schema、Core の単体テスト（.NET）、.NET Standard 2.1 でのビルド、保存中にプロセスを強制終了する試験、公開前の監査ツールのテスト、保存済みの実験結果の再検査（E0 の単体テストと結果、E1/E2 の判定の再計算を含む） | すべて合格 |
 | Unity EditMode | エディタの機能を含む全体のテスト | すべて合格し、`VLat.Core` の行カバレッジが 80% 以上 |
 | Unity PlayMode | 実行時の再生（v0.1） | すべて合格し、7 万頂点・20 Layer の評価が 1 フレームあたり中央値 0.3 ms 以下、GC 割り当て 0 |
 
@@ -16,10 +16,11 @@
 Unity 不要のテスト（Python 3.10 以降と .NET SDK 10 が必要）:
 
 ```bash
-python3 -m pip install "jsonschema>=4.10,<5"
+python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 
+NumPy がない環境では、E0（Skinning 合成の数理検証）の単体テストが NOT RUN になります。保存済み結果の再検査は NumPy なしで動きます。
 .NET SDK がない環境では `--skip-dotnet` を付けます。その場合、.NET のテストは NOT RUN として記録されます。
 
 Unity のテストは、Test Runner（Window > General > Test Runner）か、コマンドラインで実行します。
@@ -58,7 +59,9 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 | Unity EditMode・PlayMode | GitHub Actions | NOT RUN（Unity のライセンスを設定していない） | — |
 | 履歴の監査（Gitleaks など） | GitHub Actions | 合格 | push と Pull Request のたびに実行 |
 | 新しいプロジェクトへの導入と削除 | 手元 | 合格（GitHub の URL、ローカルの Git リポジトリ、ローカルパスの 3 通り） | 2026-11-22、`d8c1daa`・`20a9449`、Windows 11、Unity 2022.3.62f3、UniVRM v0.128.3 |
-| VRChat クライアント・HMD | — | NOT RUN | [ROADMAP](product/ROADMAP.md) の段階 5 |
+| E0 Skinning 合成の数理検証（NumPy） | 手元 | 事前登録の 17 判定を記録（PASS 10、FAIL 1、予測どおり 3 など。[記録](experiments/SKINNING_METHOD_COMPARISON.md)） | 2026-11-26、WSL2 Ubuntu 24.04、Python 3.12.3、NumPy 1.26.4 |
+| E1・E2・C3 Unity GPU 最小実験 | 手元 | PASS 29、FAIL 5、NOT RUN 2 など（[記録](experiments/KEYFORM_GPU_MIN.md)） | 2026-11-26、Windows 11、Unity 2022.3.22f1、D3D11、RTX 3060 Ti、Editor と Windows Player |
+| VRChat クライアント・HMD | — | NOT RUN | [ROADMAP](product/ROADMAP.md) の段階 5、[手順書](experiments/VRC_CLIENT_SESSION_GUIDE.md) |
 
 GitHub Actions の結果は、各 run の Job Summary にある「Release readiness」の表で確かめられます。
 

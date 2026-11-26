@@ -1,0 +1,5 @@
+UTC 2026-11-26T10:45:08.7624633Z
+Unity 2022.3.22f1; Windows 11  (10.0.26200) 64bit; NVIDIA GeForce RTX 3060 Ti / Direct3D11 / Direct3D 11.0 [level 11.1]; driver NVIDIA; compute True; max texture 16384; gpu recorder True; editor False
+label player_gpuSkinning=off
+player_gpuSkinning=off misaligned_10k: n=9940 affected=7140 keys=5 c_bind=1 bin=571200B json=misaligned_10k.vlat.json model0 col lengths 1
+player_gpuSkinning=off misaligned_10k: source mesh+material fingerprint UNCHANGED 06b44c4f74aab73f
