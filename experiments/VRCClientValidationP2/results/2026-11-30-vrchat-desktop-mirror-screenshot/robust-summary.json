@@ -1,0 +1,134 @@
+{
+  "input_png": "2026-11-30-vrchat-p2-mirror-screenshot.png (private-images/, not distributed: shows third-party world art)",
+  "input_png_sha256": "5d2430abea164bfd49d088848bf30f2a448037dd4fffb41745f8eb2a349c453f",
+  "cards": [
+    {
+      "index": 0,
+      "approx_box": [
+        820.5,
+        302.84,
+        880.5,
+        414.0
+      ],
+      "cell_px": 1.75,
+      "valid_word_sets": 0,
+      "result": "NO DECODE",
+      "crop": "card10-crop.png"
+    },
+    {
+      "index": 1,
+      "approx_box": [
+        892.5,
+        303.84,
+        951.5,
+        415.0
+      ],
+      "cell_px": 1.72,
+      "valid_word_sets": 4,
+      "result": "VLP2",
+      "card_id": 11,
+      "json": "card11-robust.json",
+      "majority_fits": 10,
+      "reflected": true,
+      "words_differing_in_other_sets": [
+        17,
+        32,
+        43,
+        47,
+        54
+      ],
+      "crop": "card11-crop.png"
+    },
+    {
+      "index": 2,
+      "approx_box": [
+        962.5,
+        304.96,
+        1021.5,
+        415.0
+      ],
+      "cell_px": 1.69,
+      "valid_word_sets": 4,
+      "result": "VLP2",
+      "card_id": 12,
+      "json": "card12-robust.json",
+      "majority_fits": 27,
+      "reflected": true,
+      "words_differing_in_other_sets": [
+        6,
+        20,
+        27,
+        45,
+        55
+      ],
+      "crop": "card12-crop.png"
+    },
+    {
+      "index": 3,
+      "approx_box": [
+        939.5,
+        607.46,
+        1065.5,
+        841.0
+      ],
+      "cell_px": 3.72,
+      "valid_word_sets": 3,
+      "result": "VLC1",
+      "card_id": 1,
+      "json": "card01-robust.json",
+      "majority_fits": 2264,
+      "reflected": true,
+      "words_differing_in_other_sets": [
+        5,
+        10,
+        17,
+        21,
+        23,
+        24,
+        26,
+        27,
+        42,
+        45,
+        47,
+        48,
+        53,
+        54
+      ],
+      "crop": "card01-crop.png"
+    },
+    {
+      "index": 4,
+      "approx_box": [
+        783.5,
+        607.96,
+        912.5,
+        846.0
+      ],
+      "cell_px": 3.81,
+      "valid_word_sets": 2,
+      "result": "VLC1",
+      "card_id": 0,
+      "json": "card00-robust.json",
+      "majority_fits": 575,
+      "reflected": true,
+      "words_differing_in_other_sets": [
+        23,
+        26
+      ],
+      "crop": "card00-crop.png"
+    },
+    {
+      "index": 5,
+      "approx_box": [
+        614.5,
+        675.56,
+        706.5,
+        835.0
+      ],
+      "cell_px": 2.62,
+      "valid_word_sets": 0,
+      "result": "NO DECODE",
+      "crop": "card02-crop.png"
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "mirror_mode": 2.0,
+  "camera_mode": 3.0,
+  "face_mode": 0.0,
+  "context": 0.0,
+  "source": 0.0,
+  "status": 2.0,
+  "warnings": 0.0,
+  "shared_stereo": 0.0,
+  "weight": 0.0,
+  "yaw": 0.0,
+  "pitch": 0.0,
+  "vertex_weight": 0.0,
+  "vertex_status": 2.0,
+  "card_id": 0,
+  "stereo_available": 0,
+  "eye": 2,
+  "selected_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "draw_position": [
+    7.997540473937988,
+    1.7063442468643188,
+    -1.243550181388855
+  ],
+  "mirror_position": [
+    7.9975409507751465,
+    1.7063440084457397,
+    -1.2435510158538818
+  ],
+  "screen_position": [
+    6.676644325256348,
+    1.7063440084457397,
+    0.3932736814022064
+  ],
+  "photo_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "left_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "right_position": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "orthographic": 0.0,
+  "effect": 0.0,
+  "require_stereo": 0.0,
+  "frame_origin": [
+    6.578982353210449,
+    1.6450444459915161,
+    0.5256543755531311
+  ],
+  "frame_x": [
+    -0.8100579977035522,
+    0.001590814907103777,
+    -0.5863491296768188
+  ],
+  "frame_y": [
+    -0.0023883250541985035,
+    0.9999790787696838,
+    0.006012566853314638
+  ],
+  "frame_z": [
+    0.5863463878631592,
+    0.006270913872867823,
+    -0.8100372552871704
+  ],
+  "shader_time": 417.0809326171875,
+  "words": [
+    1447838513,
+    1,
+    0,
+    0,
+    2,
+    1073741824,
+    1077936128,
+    0,
+    0,
+    0,
+    1073741824,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1073741824,
+    0,
+    0,
+    0,
+    1090513882,
+    1071278461,
+    3214879911,
+    1090513883,
+    1071278459,
+    3214879918,
+    1087743762,
+    1071278459,
+    1053383467,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1087538950,
+    1070764241,
+    1057395017,
+    3209650166,
+    986743524,
+    3205896954,
+    3139208562,
+    1065352865,
+    1002767633,
+    1058413260,
+    1003322429,
+    3209649818,
+    1137740380,
+    3964204740
+  ],
+  "nonfinite_float_word_indices": [],
+  "vertex_fragment_weight_error": 0.0,
+  "acceptance_status": "UNASSESSED: robust decode of a low-resolution capture; human provenance required",
+  "evidence_source": "VRChatClient",
+  "input_png": "2026-11-30-vrchat-p2-mirror-screenshot.png (not distributed)",
+  "input_png_sha256": "5d2430abea164bfd49d088848bf30f2a448037dd4fffb41745f8eb2a349c453f",
+  "robust_reconstruction": {
+    "majority_fits": 575,
+    "thresholds": [
+      110,
+      127.5,
+      145
+    ],
+    "min_margin_levels": 77.7,
+    "reflected_in_screenshot": true,
+    "geometry_left_right_top_bottom_skew": [
+      784.739,
+      913.262,
+      608.727,
+      843.903,
+      -1.906
+    ],
+    "other_valid_word_sets": [
+      {
+        "fits": 7,
+        "thresholds": [
+          110
+        ]
+      }
+    ],
+    "words_differing_in_other_sets": [
+      23,
+      26
+    ],
+    "note": "majority of checksum-valid fits; words listed as differing may carry sign/high-bit misreads"
+  }
+}
