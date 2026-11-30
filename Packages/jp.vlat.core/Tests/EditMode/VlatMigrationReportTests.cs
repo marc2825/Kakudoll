@@ -25,12 +25,14 @@ namespace VLat.Tests.Edit
             var json = VlatSerializer.Serialize(loaded.Document);
             var items = VlatMigrationReport.Analyze(loaded.Document);
             string Level(string suffix) => string.Join(",", items.Where(i => i.Path.EndsWith(suffix)).Select(i => i.Level));
-            Assert.That(Level("layers[1].modifiers[5]"), Is.EqualTo("Impossible"), "textureIndex");
-            Assert.That(Level("layers[1].modifiers[6]"), Is.EqualTo("Impossible"), "renderQueue");
-            // band_profile_leftはピッチ範囲とヒステリシスを持つため、表せるModifierも「違う」になる。
+            // v0.4では textureIndex・renderQueue・法線差分も表せる（v0.3では「表せない」だった）。
+            // ただしband_profile_leftはヒステリシスを持つため、どれも「違う」になる。帯の影響のない分類はVlatV04Testsで確かめる。
             var all = string.Join("\n", items.Select(i => i.Path + " " + i.Level + " " + i.Message));
+            Assert.That(Level("layers[1].modifiers[5]"), Is.EqualTo("Different"), "textureIndex\n" + all);
+            Assert.That(Level("layers[1].modifiers[6]"), Is.EqualTo("Different"), "renderQueue\n" + all);
             Assert.That(Level("layers[1].modifiers[0]"), Is.EqualTo("Different"), all);
-            Assert.That(Level("layers[0].modifiers[0]"), Is.EqualTo("Impossible"), "このfixtureの頂点差分は法線差分を持つ（Keyformにない）");
+            Assert.That(Level("layers[0].modifiers[0]"), Is.EqualTo("Different"), "このfixtureの頂点差分は法線差分を持つ（v0.4のKeyformで表せる）\n" + all);
+            Assert.That(items.Any(i => i.Level == VlatMigrationLevel.Impossible), Is.False, all);
             Assert.That(items.All(i => !string.IsNullOrWhiteSpace(i.Message)), Is.True);
             Assert.That(VlatMigrationReport.Count(items).Sum(), Is.EqualTo(items.Count));
             Assert.That(VlatSerializer.Serialize(loaded.Document), Is.EqualTo(json), "見通しは文書を変えない");

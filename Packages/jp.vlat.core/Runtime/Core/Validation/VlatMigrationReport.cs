@@ -6,7 +6,7 @@ using VLat.Core.Model;
 
 namespace VLat.Core.Validation
 {
-    /// <summary>v0.1の項目をv0.3の外観トラックで表したときの再現度です。</summary>
+    /// <summary>v0.1の項目をv0.4（Keyform＋外観トラック）で表したときの再現度です。</summary>
     public enum VlatMigrationLevel
     {
         /// <summary>同じ結果になります。</summary>
@@ -15,10 +15,10 @@ namespace VLat.Core.Validation
         /// <summary>近い結果になります（差の大きさを示します）。</summary>
         Approximate,
 
-        /// <summary>表せますが、結果が違います（ピッチ、ヒステリシス、優先度の競合など）。</summary>
+        /// <summary>表せますが、結果が違います（ヒステリシス、全周の帯、優先度の競合など）。</summary>
         Different,
 
-        /// <summary>v0.3では表せません（v0.1のまま使います）。</summary>
+        /// <summary>v0.4では表せません（v0.1のまま使います）。</summary>
         Impossible,
     }
 
@@ -47,7 +47,7 @@ namespace VLat.Core.Validation
     }
 
     /// <summary>
-    /// v0.1文書をv0.3（Keyform＋外観トラック）へ移したときの見通しを、変換せずに報告します。
+    /// v0.1文書をv0.4（Keyform＋外観トラック）へ移したときの見通しを、変換せずに報告します。
     /// 既存形式の自動的・不可逆的な変換はしません。v0.1文書はVlatApplierでそのまま使えます。
     /// </summary>
     public static class VlatMigrationReport
@@ -55,7 +55,7 @@ namespace VLat.Core.Validation
         /// <summary>v0.1の帯のfeather（smootherstep）とv0.3のyaw-smoothstepの重みの最大差です。</summary>
         public static readonly double FeatherShapeDifference = MaximumShapeDifference();
 
-        /// <summary>v0.1文書の各Layer・Modifierについて、v0.3での再現度を返します。</summary>
+        /// <summary>v0.1文書の各Layer・Modifierについて、v0.4での再現度を返します。</summary>
         /// <param name="document">検証済みのv0.1文書。</param>
         /// <returns>項目ごとの見通し。</returns>
         public static IReadOnlyList<VlatMigrationItem> Analyze(VlatDocument document)
@@ -91,9 +91,9 @@ namespace VLat.Core.Validation
                         targets[key] = count + 1;
                         if (count == 1)
                             items.Add(new VlatMigrationItem(path, VlatMigrationLevel.Different,
-                                "同じ対象に複数のLayerがあります。v0.1の優先度（priority）と切り替えの規則は、v0.3の「override 1本 → multiplyの積 → addの和」と違います。"));
+                                "同じ対象に複数のLayerがあります。v0.1の優先度（priority）と切り替えの規則は、v0.4の「override 1本 → multiplyの積 → addの和」（texture・renderQueueは1本）と違います。"));
                     }
-                    if (!layer.Enabled) message += " Layerは無効（v0.3でもenabled=falseとして残せます）。";
+                    if (!layer.Enabled) message += " Layerは無効（v0.4でもenabled=falseとして残せます）。";
                     items.Add(new VlatMigrationItem(path, level, message.Trim()));
                 }
             }
@@ -122,20 +122,23 @@ namespace VLat.Core.Validation
                 message = "全周の帯は、支持区間が360°未満のトラックでは表せません。";
                 return VlatMigrationLevel.Different;
             }
-            if (band.Pitch.Min > -90 || band.Pitch.Max < 90)
-            {
-                message = "ピッチ（上下）の範囲はv0.3のトラックにありません（Yawだけで決まります）。";
-                return VlatMigrationLevel.Different;
-            }
+            var pitchLimited = band.Pitch.Min > -90 || band.Pitch.Max < 90;
             if (band.Hysteresis > 0)
             {
-                message = "ヒステリシスはv0.3にありません（行き帰りで切り替わる角度が同じになります）。";
+                message = "ヒステリシスはv0.4にありません（行き帰りで切り替わる角度が同じになります）。";
+                return VlatMigrationLevel.Different;
+            }
+            if (pitchLimited && band.Pitch.Max - band.Pitch.Min <= 0)
+            {
+                message = "幅のないピッチ範囲は、Pitchの段を持つ格子では表せません。";
                 return VlatMigrationLevel.Different;
             }
             message = band.Feather.Yaw > 0
                 ? "帯の端のfeather（smootherstep）はsmoothstepになり、重みが最大 " +
                   FeatherShapeDifference.ToString("F3", CultureInfo.InvariantCulture) + " 違います。"
-                : "featherのない帯の端は、v0.3では幅のあるフェードになります。";
+                : "featherのない帯の端は、v0.4では幅のあるフェードになります。";
+            if (pitchLimited)
+                message += " ピッチ（上下）の範囲は、v0.4のYaw・Pitchの格子（範囲の両端に同じ値の段を2つ）で近似します。";
             return VlatMigrationLevel.Approximate;
         }
 
@@ -144,8 +147,8 @@ namespace VLat.Core.Validation
             switch (modifier)
             {
                 case VertexDeltaModifier vertex when vertex.Normals != null:
-                    message = "法線差分はKeyformにありません。";
-                    return VlatMigrationLevel.Impossible;
+                    message = "頂点差分と法線差分はv0.4のKeyform（法線差分つき、キーは帯の両端）で表せます。";
+                    return VlatMigrationLevel.Approximate;
                 case VertexDeltaModifier _:
                     message = "頂点差分はKeyform（1グループ、キーは帯の両端）で表せます。";
                     return VlatMigrationLevel.Approximate;
@@ -156,15 +159,16 @@ namespace VLat.Core.Validation
                     message = "不透明度トラック（掛ける係数）で表せます。";
                     return VlatMigrationLevel.Approximate;
                 case MaterialPropertyModifier property when property.ValueType == "textureIndex":
-                    message = "テクスチャの切り替えはv0.3では未対応です（テクスチャ モジュール）。";
-                    return VlatMigrationLevel.Impossible;
+                    message = "テクスチャの切り替えはv0.4のtextureトラック（switch）で表せます。切り替わる角度は重み0.5のところです。" +
+                        "Unityでは画像のアセットをPlayerに割り当てます。";
+                    return VlatMigrationLevel.Approximate;
                 case MaterialPropertyModifier property:
                     message = property.ValueType + " トラック（override）で表せます" +
                         (property.Interpolate ? "。" : "。補間しない切り替え（interpolate=false）はキーの間の補間になります。");
                     return property.Interpolate ? VlatMigrationLevel.Approximate : VlatMigrationLevel.Different;
                 case RenderQueueModifier _:
-                    message = "描画順序（Render Queue）はv0.3では未対応です。v0.1のまま使ってください。";
-                    return VlatMigrationLevel.Impossible;
+                    message = "描画順序（Render Queue）はv0.4のrenderQueueトラックで表せます（CPU Runtimeだけ。GPU Runtimeでは視点ごとに変えられません）。";
+                    return VlatMigrationLevel.Approximate;
                 default:
                     message = "未知のModifierです。";
                     return VlatMigrationLevel.Impossible;
@@ -178,6 +182,7 @@ namespace VLat.Core.Validation
                 case VisibilityModifier v: return "vis|" + v.MeshBinding + "|" + v.SubMesh;
                 case OpacityModifier o: return "opa|" + o.MeshBinding + "|" + o.MaterialSlot;
                 case MaterialPropertyModifier p: return "prop|" + p.MeshBinding + "|" + p.MaterialSlot + "|" + p.Property;
+                case RenderQueueModifier q: return "queue|" + q.MeshBinding + "|" + q.MaterialSlot;
                 default: return null;
             }
         }

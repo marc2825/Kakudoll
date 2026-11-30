@@ -1,0 +1,334 @@
+{
+  "vlat": {
+    "version": "0.4.0",
+    "generator": "Kakudoll v0.4 fixture",
+    "targetAvatar": {
+      "name": "Fixture",
+      "vrmVersion": "1.0",
+      "meshBindings": [
+        {
+          "hierarchyPath": "Face",
+          "meshName": "Face",
+          "vertexCount": 3,
+          "positionHash": "xxh64:0000000000000000",
+          "materials": [
+            {
+              "slot": 0,
+              "materialName": "Face",
+              "shader": "Kakudoll/View-Dependent Toon"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "buffers": [
+    {
+      "uri": "v04-all-features.vlat.bin",
+      "byteLength": 76
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 4,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 16,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 20,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 32,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 36,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 48,
+      "byteLength": 4
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 52,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 64,
+      "byteLength": 12
+    }
+  ],
+  "textures": [
+    {
+      "name": "Side",
+      "uri": "textures/side.png"
+    },
+    {
+      "name": "Back",
+      "uri": "textures/back.png"
+    }
+  ],
+  "angleBands": [],
+  "layers": [],
+  "keyformGroups": [
+    {
+      "id": "shape-keys",
+      "meshBinding": 0,
+      "topologyHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "coordinateSpace": "bind-mesh-local",
+      "interpolation": "yaw-pitch-smoothstep",
+      "supportStart": -90,
+      "supportEnd": 90,
+      "keys": [
+        {
+          "yaw": -45,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 0,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 1,
+              "componentType": "FLOAT32"
+            }
+          },
+          "pitch": -20
+        },
+        {
+          "yaw": 45,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 2,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 3,
+              "componentType": "FLOAT32"
+            }
+          },
+          "pitch": -20
+        },
+        {
+          "yaw": -45,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 4,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 5,
+              "componentType": "FLOAT32"
+            }
+          },
+          "pitch": 30
+        },
+        {
+          "yaw": 45,
+          "delta": {
+            "type": "vertexDelta",
+            "meshBinding": 0,
+            "indices": {
+              "bufferView": 6,
+              "componentType": "UINT32"
+            },
+            "positions": {
+              "bufferView": 7,
+              "componentType": "FLOAT32"
+            },
+            "normals": {
+              "bufferView": 8,
+              "componentType": "FLOAT32"
+            }
+          },
+          "pitch": 30
+        }
+      ],
+      "pitchSupportStart": -60,
+      "pitchSupportEnd": 70
+    }
+  ],
+  "appearanceTracks": [
+    {
+      "id": "shade-grid",
+      "kind": "float",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "property": "_ShadeShift",
+      "blend": "add",
+      "interpolation": "yaw-pitch-smoothstep",
+      "supportStart": -90,
+      "supportEnd": 90,
+      "keys": [
+        {
+          "yaw": -45,
+          "value": [
+            0.1
+          ],
+          "pitch": -20
+        },
+        {
+          "yaw": 45,
+          "value": [
+            0.2
+          ],
+          "pitch": -20
+        },
+        {
+          "yaw": -45,
+          "value": [
+            -0.1
+          ],
+          "pitch": 30
+        },
+        {
+          "yaw": 45,
+          "value": [
+            -0.2
+          ],
+          "pitch": 30
+        }
+      ],
+      "pitchSupportStart": -60,
+      "pitchSupportEnd": 70
+    },
+    {
+      "id": "main-texture",
+      "kind": "texture",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "blend": "crossfade",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 0,
+      "supportEnd": 240,
+      "keys": [
+        {
+          "yaw": 90,
+          "value": [
+            0
+          ]
+        },
+        {
+          "yaw": 180,
+          "value": [
+            1
+          ]
+        }
+      ],
+      "semantic": "texture.main"
+    },
+    {
+      "id": "queue",
+      "kind": "renderQueue",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 30,
+      "supportEnd": 150,
+      "keys": [
+        {
+          "yaw": 90,
+          "value": [
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "id": "outline-hide",
+      "kind": "visibility",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 120,
+      "supportEnd": 240,
+      "keys": [
+        {
+          "yaw": 180,
+          "value": [
+            0
+          ]
+        }
+      ],
+      "semantic": "outline"
+    },
+    {
+      "id": "outline-width",
+      "kind": "float",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "blend": "multiply",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": 0,
+      "supportEnd": 180,
+      "keys": [
+        {
+          "yaw": 90,
+          "value": [
+            2
+          ]
+        }
+      ],
+      "semantic": "outline.width"
+    },
+    {
+      "id": "eye-depth",
+      "kind": "float",
+      "enabled": true,
+      "target": {
+        "meshBinding": 0,
+        "materialSlot": 0
+      },
+      "blend": "add",
+      "interpolation": "yaw-smoothstep",
+      "supportStart": -150,
+      "supportEnd": -30,
+      "keys": [
+        {
+          "yaw": -90,
+          "value": [
+            0.004
+          ]
+        }
+      ],
+      "semantic": "render.depthOffset"
+    }
+  ]
+}

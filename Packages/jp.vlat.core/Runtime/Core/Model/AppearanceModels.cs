@@ -21,6 +21,12 @@ namespace VLat.Core.Model
         /// <summary>Vectorプロパティ（4成分）。</summary>
         public const string Vector = "vector";
 
+        /// <summary>テクスチャの切り替え（v0.4）。値はtextures配列の番号（-1は元のテクスチャ）。中立は元のテクスチャ。</summary>
+        public const string Texture = "texture";
+
+        /// <summary>Render Queueのオフセット（v0.4）。値は整数。中立は0（元のRender Queue）。補間せず切り替えます。</summary>
+        public const string RenderQueue = "renderQueue";
+
         /// <summary>値の成分数を返します。未知の種類は0です。</summary>
         public static int Components(string kind)
         {
@@ -29,6 +35,8 @@ namespace VLat.Core.Model
                 case Visibility:
                 case Opacity:
                 case Float:
+                case Texture:
+                case RenderQueue:
                     return 1;
                 case Color:
                 case Vector:
@@ -39,7 +47,13 @@ namespace VLat.Core.Model
         }
 
         /// <summary>Materialのプロパティ名と合成方法を持つ種類かどうかを返します。</summary>
-        public static bool HasProperty(string kind) => kind == Color || kind == Float || kind == Vector;
+        public static bool HasProperty(string kind) => kind == Color || kind == Float || kind == Vector || kind == Texture;
+
+        /// <summary>値を補間せず、重みの最も大きいもの（中立を含む）に切り替える種類かどうか。</summary>
+        public static bool IsDiscrete(string kind) => kind == Texture || kind == RenderQueue;
+
+        /// <summary>v0.4で追加した種類かどうか（文書の版を決めるのに使います）。</summary>
+        public static bool IsV04Kind(string kind) => kind == Texture || kind == RenderQueue;
     }
 
     /// <summary>Color・Float・Vectorトラックの合成方法です。</summary>
@@ -53,6 +67,98 @@ namespace VLat.Core.Model
 
         /// <summary>元の値にキーの値を足します（中立は0）。</summary>
         public const string Add = "add";
+
+        /// <summary>テクスチャ: 重みの最も大きいテクスチャに切り替えます（v0.4）。</summary>
+        public const string Switch = "switch";
+
+        /// <summary>テクスチャ: 重みで色を混ぜます（v0.4）。対応しない経路では切り替えで近似します。</summary>
+        public const string Crossfade = "crossfade";
+    }
+
+    /// <summary>補間方式の文字列定数です。</summary>
+    public static class ViewInterpolations
+    {
+        /// <summary>Yawだけ（v0.2・v0.3）。</summary>
+        public const string Yaw = "yaw-smoothstep";
+
+        /// <summary>YawとPitchの格子（v0.4）。キーはPitchの段ごとに同じYawの列を持ちます。</summary>
+        public const string YawPitch = "yaw-pitch-smoothstep";
+    }
+
+    /// <summary>
+    /// Shaderに依存しない外観の意味（v0.4）。トラックは<c>property</c>の代わりに<c>semantic</c>を持てます。
+    /// 実際のプロパティはRuntimeのShaderプロファイルが決め、プロファイルのないShaderでは未対応として報告します。
+    /// </summary>
+    public static class AppearanceSemantics
+    {
+        /// <summary>輪郭線だけの表示（visibility）。</summary>
+        public const string Outline = "outline";
+
+        /// <summary>輪郭線の幅（float）。</summary>
+        public const string OutlineWidth = "outline.width";
+
+        /// <summary>輪郭線の色（color）。</summary>
+        public const string OutlineColor = "outline.color";
+
+        /// <summary>影の色（color）。</summary>
+        public const string ShadowColor = "shading.shadowColor";
+
+        /// <summary>陰影の境界（float。明暗が切り替わる位置）。</summary>
+        public const string ShadingThreshold = "shading.threshold";
+
+        /// <summary>陰影の境界のぼかし（float）。</summary>
+        public const string ShadingSoftness = "shading.softness";
+
+        /// <summary>陰影に使う光の向きの上書き（vector）。</summary>
+        public const string LightDirection = "shading.lightDirection";
+
+        /// <summary>深度オフセット（float、m、視点へ近づける向きが正）。描画順序ではなく深度テストの結果を変えます。</summary>
+        public const string DepthOffset = "render.depthOffset";
+
+        /// <summary>主テクスチャ（texture）。</summary>
+        public const string MainTexture = "texture.main";
+
+        /// <summary>影のテクスチャ（texture）。</summary>
+        public const string ShadowTexture = "texture.shadow";
+
+        /// <summary>発光のテクスチャ（texture）。</summary>
+        public const string EmissionTexture = "texture.emission";
+
+        /// <summary>法線マップ（texture）。混ぜると向きが正規化されないため、切り替えだけを推奨します。</summary>
+        public const string NormalTexture = "texture.normal";
+
+        /// <summary>意味に対応するトラックの種類。未知の意味はnull。</summary>
+        public static string KindOf(string semantic)
+        {
+            switch (semantic)
+            {
+                case Outline: return AppearanceTrackKinds.Visibility;
+                case OutlineWidth:
+                case ShadingThreshold:
+                case ShadingSoftness:
+                case DepthOffset:
+                    return AppearanceTrackKinds.Float;
+                case OutlineColor:
+                case ShadowColor:
+                    return AppearanceTrackKinds.Color;
+                case LightDirection:
+                    return AppearanceTrackKinds.Vector;
+                case MainTexture:
+                case ShadowTexture:
+                case EmissionTexture:
+                case NormalTexture:
+                    return AppearanceTrackKinds.Texture;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>既知の意味の一覧。</summary>
+        public static readonly string[] All =
+        {
+            Outline, OutlineWidth, OutlineColor, ShadowColor, ShadingThreshold, ShadingSoftness, LightDirection,
+            DepthOffset, MainTexture, ShadowTexture, EmissionTexture, NormalTexture,
+        };
     }
 
     /// <summary>
@@ -65,8 +171,11 @@ namespace VLat.Core.Model
         [JsonConstructor]
         public AppearanceTrack(string id, string name, string kind, bool enabled, AppearanceTarget target,
             string property, string blend, string interpolation, double supportStart, double supportEnd,
-            IEnumerable<AppearanceKey> keys)
+            IEnumerable<AppearanceKey> keys, string semantic = null, double? pitchSupportStart = null, double? pitchSupportEnd = null)
         {
+            Semantic = semantic;
+            PitchSupportStart = pitchSupportStart;
+            PitchSupportEnd = pitchSupportEnd;
             Id = id;
             Name = name;
             Kind = kind;
@@ -120,9 +229,27 @@ namespace VLat.Core.Model
         [JsonProperty("supportEnd", Order = 9, Required = Required.Always)]
         public double SupportEnd { get; }
 
-        /// <summary>支持区間内でYaw昇順に並んだキーを取得します。</summary>
+        /// <summary>
+        /// キーを取得します。Yawだけの補間ではYaw昇順。yaw-pitch-smoothstepではPitchの段ごと（Pitch昇順）に、同じYawの列を昇順に並べます。
+        /// </summary>
         [JsonProperty("keys", Order = 10, Required = Required.Always)]
         public IReadOnlyList<AppearanceKey> Keys { get; }
+
+        /// <summary>Shaderに依存しない意味（<see cref="AppearanceSemantics"/>、v0.4）。<see cref="Property"/>とは同時に使えません。</summary>
+        [JsonProperty("semantic", Order = 11, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public string Semantic { get; }
+
+        /// <summary>Pitchの支持区間の開始（度、v0.4のyaw-pitch-smoothstepだけ）。</summary>
+        [JsonProperty("pitchSupportStart", Order = 12, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? PitchSupportStart { get; }
+
+        /// <summary>Pitchの支持区間の終了（度、v0.4のyaw-pitch-smoothstepだけ）。</summary>
+        [JsonProperty("pitchSupportEnd", Order = 13, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? PitchSupportEnd { get; }
+
+        /// <summary>Pitchを使う補間かどうか。</summary>
+        [JsonIgnore]
+        public bool UsesPitch => Interpolation == ViewInterpolations.YawPitch;
     }
 
     /// <summary>外観トラックの対象です。</summary>
@@ -150,18 +277,23 @@ namespace VLat.Core.Model
     {
         /// <summary>キーを生成します。</summary>
         [JsonConstructor]
-        public AppearanceKey(double yaw, IEnumerable<double> value)
+        public AppearanceKey(double yaw, IEnumerable<double> value, double? pitch = null)
         {
             Yaw = yaw;
             Value = ImmutableModelCollection.Copy(value);
+            Pitch = pitch;
         }
 
         /// <summary>支持区間と同じ展開済みYaw角度を取得します。</summary>
         [JsonProperty("yaw", Order = 0, Required = Required.Always)]
         public double Yaw { get; }
 
-        /// <summary>キーの値。visibility・opacity・floatは1成分、color・vectorは4成分です。</summary>
+        /// <summary>キーの値。visibility・opacity・float・texture・renderQueueは1成分、color・vectorは4成分です。</summary>
         [JsonProperty("value", Order = 1, Required = Required.Always)]
         public IReadOnlyList<double> Value { get; }
+
+        /// <summary>Pitch（度、v0.4のyaw-pitch-smoothstepだけ）。見下ろす向き（視点が上）が正。</summary>
+        [JsonProperty("pitch", Order = 2, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? Pitch { get; }
     }
 }

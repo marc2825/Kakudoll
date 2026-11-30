@@ -1210,16 +1210,18 @@ namespace VLat.Core.Serialization
             var version = metadata == null ? null : GetExactProperty(metadata, "version");
             var versionText = version != null && version.Value.Type == JTokenType.String ? (string)version.Value : null;
             if (groups != null && !VlatValidator.IsKeyformCapableVersion(versionText))
-                diagnostics.Add(Error("$.keyformGroups", 0, 0, "keyformGroupsはversion 0.2.0（外観トラックと併用するときは0.3.0）でのみ使用できます。"));
+                diagnostics.Add(Error("$.keyformGroups", 0, 0, "keyformGroupsはversion 0.2.0（外観トラックと併用するときは0.3.0、v0.4の機能は0.4.0）でのみ使用できます。"));
             if (groups?.Value is JArray groupArray && groupArray.Count == 0)
                 diagnostics.Add(Error("$.keyformGroups", 0, 0, "拡張フィールドを指定する場合は1グループが必要です。"));
-            VisitObjectArray(root, "keyformGroups", diagnostics, ValidateKeyformGroupJson);
+            VisitObjectArray(root, "keyformGroups", diagnostics,
+                versionText == VlatValidator.ViewEditingVersion ? (Action<JObject, List<VlatDiagnostic>>)ValidateKeyformGroupJsonV04 : ValidateKeyformGroupJson);
             var tracks = GetExactProperty(root, "appearanceTracks");
-            if (tracks != null && versionText != VlatValidator.TracksVersion)
-                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksはversion 0.3.0でのみ使用できます。"));
+            if (tracks != null && !VlatValidator.IsTracksCapableVersion(versionText))
+                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksはversion 0.3.0・0.4.0でのみ使用できます。"));
+            var v04 = versionText == VlatValidator.ViewEditingVersion;
             if (tracks?.Value is JArray trackArray && trackArray.Count == 0)
                 diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksを指定する場合は1本以上のトラックが必要です。"));
-            VisitObjectArray(root, "appearanceTracks", diagnostics, ValidateAppearanceTrackJson);
+            VisitObjectArray(root, "appearanceTracks", diagnostics, v04 ? (Action<JObject, List<VlatDiagnostic>>)ValidateAppearanceTrackJsonV04 : ValidateAppearanceTrackJson);
         }
 
         private static void ValidateAppearanceTrackJson(JObject value, List<VlatDiagnostic> diagnostics)
@@ -1231,11 +1233,33 @@ namespace VLat.Core.Serialization
             VisitObjectArray(value, "keys", diagnostics, (key, d) => ValidateAllowedJsonProperties(key, d, "yaw", "value"));
         }
 
+        // v0.4: semantic、Pitchの支持区間、キーのpitch。0.3.0の文書では従来どおり未知のフィールドとして拒否する。
+        private static void ValidateAppearanceTrackJsonV04(JObject value, List<VlatDiagnostic> diagnostics)
+        {
+            ValidateAllowedJsonProperties(value, diagnostics, "id", "name", "kind", "enabled", "target", "property", "blend",
+                "interpolation", "supportStart", "supportEnd", "keys", "semantic", "pitchSupportStart", "pitchSupportEnd");
+            var target = GetExactObject(value, "target");
+            if (target != null) ValidateAllowedJsonProperties(target, diagnostics, "meshBinding", "materialSlot");
+            VisitObjectArray(value, "keys", diagnostics, (key, d) => ValidateAllowedJsonProperties(key, d, "yaw", "value", "pitch"));
+        }
+
         private static void ValidateKeyformGroupJson(JObject value, List<VlatDiagnostic> diagnostics)
         {
             ValidateAllowedJsonProperties(value, diagnostics, "id", "meshBinding", "topologyHash",
                 "coordinateSpace", "interpolation", "supportStart", "supportEnd", "keys");
             VisitObjectArray(value, "keys", diagnostics, ValidateYawKeyformJson);
+        }
+
+        private static void ValidateKeyformGroupJsonV04(JObject value, List<VlatDiagnostic> diagnostics)
+        {
+            ValidateAllowedJsonProperties(value, diagnostics, "id", "meshBinding", "topologyHash",
+                "coordinateSpace", "interpolation", "supportStart", "supportEnd", "keys", "pitchSupportStart", "pitchSupportEnd");
+            VisitObjectArray(value, "keys", diagnostics, (key, d) =>
+            {
+                ValidateAllowedJsonProperties(key, d, "yaw", "delta", "pitch");
+                var delta = GetExactObject(key, "delta");
+                if (delta != null) ValidateModifierJson(delta, d);
+            });
         }
 
         private static void ValidateYawKeyformJson(JObject value, List<VlatDiagnostic> diagnostics)
