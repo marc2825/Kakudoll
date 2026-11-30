@@ -60,6 +60,8 @@ card は 1 枚の大きな三角形の一部として描く（はみ出した部
 | `decode_card_p2.py` | PNG の復号。画像処理は凍結済み `decode_card.py` を再利用。`--avatar-scale` で期待値との比を付ける（判定は UNASSESSED） |
 | `client-p2-results-template.json` | 実機結果の記録用（全項目 NOT RUN） |
 | `test_p2_tools.py` | 復号器の正対照・負対照 |
+| `decode_card_robust.py` | 小さく写った card（1 セル 1.7 画素〜）用の補助。画面全体の PNG から card を探し、四隅・閾値を動かして checksum の通る読み方の多数決を採り、きれいな画像に描き直して既存の復号器で分解する。凍結済みの復号器は変えない |
+| `test_robust_decoder.py` | 補助ツールの正対照（事前確認の card を縮小・反転）・負対照と、checksum が符号ビットの誤りを偶数個なら見逃すことの記録 |
 
 ```powershell
 python .\experiments\VRCClientValidationP2\prepare_client_p2_project.py --sdk-project <SDK 3.10.5 の VCC プロジェクト> --output C:\Temp\VLat-P2-new

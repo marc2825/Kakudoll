@@ -115,6 +115,11 @@ python .\experiments\VRCClientValidation\decode_card.py card.png --source VRChat
 
 - 鏡に映った card は左右反転していますが、復号器が自動で判定します。
 - 「ambiguous cell」「colored payload cell」と出たら、もっと近くで、正面から撮り直します。
+- 撮り直せない画面全体の PNG は、補助の `decode_card_robust.py` で読めることがあります（card 1 枚の幅 136 画素程度から。
+  checksum は符号ビットの誤りを偶数個なら見逃すため、多数決で採った組だけを使う）。
+  `python .\experiments\VRCClientValidationP2\decode_card_robust.py shot.png --source VRChatClient --avatar-scale 1 --output-dir <空のフォルダ>`
+- **鏡は VRChat のスクリーンショット機能やカメラで撮らない**（camera mode 3 と mirror mode が同時に立ち、status 2 になる。
+  2026-11-30 の 1 枚目で確認）。鏡は Windows の画面キャプチャ（`Win+Shift+S` の全画面、`Win+Alt+PrtScn`）で撮ります。
 - P2 の記録は `experiments/VRCClientValidationP2/client-p2-results-template.json` を新しいフォルダへコピーして埋めます。
   既存アバターの記録は `experiments/VRCClientValidation/client-results-template.json` を使います。
 - VRChat のログ（`%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_*.txt`）も保存しますが、
