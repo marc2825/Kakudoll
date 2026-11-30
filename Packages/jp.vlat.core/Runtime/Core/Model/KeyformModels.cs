@@ -10,8 +10,10 @@ namespace VLat.Core.Model
         [JsonConstructor]
         public KeyformGroup(string id, int meshBinding, string topologyHash,
             string coordinateSpace, string interpolation, double supportStart,
-            double supportEnd, IEnumerable<YawKeyform> keys)
+            double supportEnd, IEnumerable<YawKeyform> keys, double? pitchSupportStart = null, double? pitchSupportEnd = null)
         {
+            PitchSupportStart = pitchSupportStart;
+            PitchSupportEnd = pitchSupportEnd;
             Id = id;
             MeshBinding = meshBinding;
             TopologyHash = topologyHash;
@@ -50,9 +52,23 @@ namespace VLat.Core.Model
         [JsonProperty("supportEnd", Order = 6, Required = Required.Always)]
         public double SupportEnd { get; }
 
-        /// <summary>支持区間内でYaw昇順に並んだキーを取得します。</summary>
+        /// <summary>
+        /// キーを取得します。Yawだけの補間ではYaw昇順。yaw-pitch-smoothstepではPitchの段ごと（Pitch昇順）に、同じYawの列を昇順に並べます。
+        /// </summary>
         [JsonProperty("keys", Order = 7, Required = Required.Always)]
         public IReadOnlyList<YawKeyform> Keys { get; }
+
+        /// <summary>Pitchの支持区間の開始（度、v0.4のyaw-pitch-smoothstepだけ）。</summary>
+        [JsonProperty("pitchSupportStart", Order = 8, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? PitchSupportStart { get; }
+
+        /// <summary>Pitchの支持区間の終了（度、v0.4のyaw-pitch-smoothstepだけ）。</summary>
+        [JsonProperty("pitchSupportEnd", Order = 9, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? PitchSupportEnd { get; }
+
+        /// <summary>Pitchを使う補間かどうか。</summary>
+        [JsonIgnore]
+        public bool UsesPitch => Interpolation == ViewInterpolations.YawPitch;
     }
 
     /// <summary>一つのYaw方向と、その方向で厳密に再現する頂点差分を表します。</summary>
@@ -60,10 +76,11 @@ namespace VLat.Core.Model
     {
         /// <summary>キーを生成します。deltaがnullの場合は明示的な中立キーです。</summary>
         [JsonConstructor]
-        public YawKeyform(double yaw, VertexDeltaModifier delta)
+        public YawKeyform(double yaw, VertexDeltaModifier delta, double? pitch = null)
         {
             Yaw = yaw;
             Delta = delta;
+            Pitch = pitch;
         }
 
         /// <summary>支持区間と同じ展開済みYaw角度を度単位で取得します。</summary>
@@ -73,5 +90,9 @@ namespace VLat.Core.Model
         /// <summary>共通基準メッシュに対する差分を取得します。nullは中立形状です。</summary>
         [JsonProperty("delta", Order = 1, Required = Required.AllowNull, NullValueHandling = NullValueHandling.Include)]
         public VertexDeltaModifier Delta { get; }
+
+        /// <summary>Pitch（度、v0.4のyaw-pitch-smoothstepだけ）。見下ろす向き（視点が上）が正。</summary>
+        [JsonProperty("pitch", Order = 2, NullValueHandling = NullValueHandling.Ignore, Required = Required.DisallowNull)]
+        public double? Pitch { get; }
     }
 }

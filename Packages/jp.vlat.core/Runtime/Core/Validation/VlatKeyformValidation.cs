@@ -24,11 +24,12 @@ namespace VLat.Core.Validation
         {
             if (document.KeyformGroups.Count == 0) return;
             const string path = "$.keyformGroups";
-            if (!IsKeyformCapableVersion(document.Metadata?.Version))
-                AddError(diagnostics, path, "Keyform拡張にはversion 0.2.0（外観トラックと併用するときは0.3.0）が必要です。");
-            // 初回スライスでは合成順序を推測せず、単独グループのみを許可します。
+            var version = document.Metadata?.Version;
+            if (!IsKeyformCapableVersion(version))
+                AddError(diagnostics, path, "Keyform拡張にはversion 0.2.0（外観トラックと併用するときは0.3.0、v0.4の機能を使うときは0.4.0）が必要です。");
+            // 合成順序を推測せず、単独グループのみを許可します。texturesはv0.4のtextureトラック用です。
             if (document.KeyformGroups.Count != 1 || document.Layers.Count != 0 ||
-                document.AngleBands.Count != 0 || document.Textures.Count != 0)
+                document.AngleBands.Count != 0 || (document.Textures.Count != 0 && version != ViewEditingVersion))
                 AddError(diagnostics, path, "初期Keyformは単独1グループのみです。Layer/AngleBand/Textureとの合成は未対応です。");
 
             long total = 0;
@@ -60,8 +61,8 @@ namespace VLat.Core.Validation
                     if (delta == null) continue;
                     if (delta.MeshBinding != group.MeshBinding)
                         AddError(diagnostics, p + ".keys[" + Invariant(k) + "]", "全キーは同じmeshBindingを参照する必要があります。");
-                    if (delta.Normals != null)
-                        AddError(diagnostics, p + ".keys[" + Invariant(k) + "]", "初期Keyformの法線差分は未対応です。");
+                    if (delta.Normals != null && version != ViewEditingVersion)
+                        AddError(diagnostics, p + ".keys[" + Invariant(k) + "]", "Keyformの法線差分にはversion 0.4.0が必要です。");
                     ValidateModifier(document, buffers, delta, p + ".keys[" + Invariant(k) + "].delta", diagnostics);
                 }
             }
@@ -89,22 +90,15 @@ namespace VLat.Core.Validation
                 AddError(diagnostics, path + ".topologyHash", "topologyHashはsha256:と64桁の小文字16進数です。");
             if (group.CoordinateSpace != "bind-mesh-local")
                 AddError(diagnostics, path + ".coordinateSpace", "bind-mesh-local以外は未対応です。");
-            if (group.Interpolation != "yaw-smoothstep")
-                AddError(diagnostics, path + ".interpolation", "yaw-smoothstep以外は未対応です。");
-            if (!IsFinite(group.SupportStart) || group.SupportStart < -180 || group.SupportStart >= 180 ||
-                !IsFinite(group.SupportEnd) || group.SupportEnd <= group.SupportStart ||
-                group.SupportEnd - group.SupportStart >= 360)
-                AddError(diagnostics, path, "支持開始は[-180,180)、支持幅は(0,360)度です。");
-            if (group.Keys.Count < 1 || group.Keys.Count > MaximumKeyformKeys)
-                AddError(diagnostics, path + ".keys", "キー数は1〜16です。");
-            var previous = group.SupportStart;
-            for (var k = 0; k < group.Keys.Count; k++)
+            var yaws = new List<double>();
+            var pitches = new List<double?>();
+            foreach (var key in group.Keys)
             {
-                var key = group.Keys[k];
-                if (key == null || !IsFinite(key.Yaw) || key.Yaw <= previous || key.Yaw >= group.SupportEnd)
-                    AddError(diagnostics, path + ".keys[" + Invariant(k) + "]", "キーは支持区間の内側に、重複なしのYaw昇順で配置してください。");
-                if (key != null) previous = key.Yaw;
+                yaws.Add(key == null ? double.NaN : key.Yaw);
+                pitches.Add(key?.Pitch);
             }
+            ValidateViewKeys(group.Interpolation, group.SupportStart, group.SupportEnd, group.PitchSupportStart, group.PitchSupportEnd,
+                yaws, pitches, path, diagnostics);
         }
 
         private static bool IsTopologyHash(string value)

@@ -1,8 +1,10 @@
-# トラックの意味（v0.3 外観トラック）
+# トラックの意味（v0.3 外観トラック・v0.4 視点依存編集）
 
-2026-11-26。対象: `vlat.version = "0.3.0"` の `appearanceTracks`。形状（Keyform）は [KEYFORM_V0_2.md](KEYFORM_V0_2.md)。
-実装: `Runtime/Core/Model/AppearanceModels.cs`、`Evaluation/AppearanceEvaluator.cs`、`Evaluation/YawKeyInterpolation.cs`、
-`Validation/VlatTrackValidation.cs`、Schema `schema/vlat.tracks-v0.3.schema.json`。
+2026-11-26（v0.3）、2026-12-01（v0.4 を §8 に追加）。対象: `vlat.version = "0.3.0"`・`"0.4.0"` の `appearanceTracks` と、
+v0.4 の Keyform の拡張。形状（Keyform）の基本は [KEYFORM_V0_2.md](KEYFORM_V0_2.md)。
+実装: `Runtime/Core/Model/AppearanceModels.cs`、`Evaluation/AppearanceEvaluator.cs`、`Evaluation/ViewKeyGrid.cs`、
+`Evaluation/YawKeyInterpolation.cs`、`Validation/VlatTrackValidation.cs`、
+Schema `schema/vlat.tracks-v0.3.schema.json`・`schema/vlat.tracks-v0.4.schema.json`。
 
 ## 1. 版と形式
 
@@ -10,11 +12,15 @@
 |---|---|---|
 | Layer / AngleBand（旧形式） | 0.1.0 | 変更なし。`VlatApplier` で再生 |
 | Keyform だけ | 0.2.0 | 変更なし。形状だけの利用者のファイルは今までと同じ |
-| 外観トラック（Keyform は 0 か 1 グループ） | 0.3.0 | 新規 |
+| 外観トラック（Keyform は 0 か 1 グループ） | 0.3.0 | v0.3 |
+| v0.4 の機能（Pitch の格子、texture・renderQueue トラック、semantic、Keyform の法線差分、textures） | 0.4.0 | §8 |
 
-- 版は中身から決まる（Editor の command が自動で合わせる）。トラックを全部消すと 0.2.0 か 0.1.0 に戻る。既存ファイルを読んだだけでは版を変えない。
-- 0.3.0 の文書に Layer・AngleBand・Texture は入れられない（v0.1 と v0.3 は混ぜない）。
-- Recovery の manifest は v4（外観トラックを含む）。v1〜v3 は今までどおり読める。v4 を古い Kakudoll が読むと未知の版として隔離され、トラックが黙って消えることはない。
+- 版は中身から決まる（Editor の command が自動で合わせる）。表せる最も古い版にする: v0.4 の機能を使えば 0.4.0、外観トラックだけなら 0.3.0、
+  Keyform だけなら 0.2.0。機能を外すと古い版に戻る。既存ファイルを読んだだけでは版を変えない。
+- 0.3.0・0.4.0 の文書に Layer・AngleBand は入れられない（v0.1 と混ぜない）。textures は 0.4.0 だけ（texture トラックが参照する）。
+- 古い Kakudoll が 0.4.0 の文書を読むと、未知のフィールド（strict JSON）か版の規則で読み込みエラーになる。黙ってトラックを落とさない。
+- Recovery の manifest は v5（v0.4 の Pitch・semantic・textures を含む）。v1〜v4 は今までどおり読める。v5 を古い Kakudoll が読むと
+  未知の版として隔離され、データが黙って消えることはない。
 
 ## 2. トラックの種類
 
@@ -83,3 +89,90 @@ override の 2 本目、同じ property の別種類、値の成分数違い、�
 | Material の値（補間なしの切り替え） | 補間になる | 違う |
 | textureIndex・renderQueue | 未対応モジュール | 表せない（v0.1 のまま使う） |
 | 同じ対象の複数 Layer の priority | override 1 本 + 積 + 和 | 違う |
+
+## 8. v0.4（2026-12-01）
+
+v0.3 の規則（§2〜§6）はそのまま。v0.4 で足したものは、`vlat.version = "0.4.0"` の文書でだけ使える（0.3.0 の文書では検証とstrict JSONの両方で拒否する）。
+
+### 8.1 Pitch（`interpolation: "yaw-pitch-smoothstep"`）
+
+- Keyform のグループと外観トラックの両方で使える。Yaw だけのトラック（`yaw-smoothstep`）は今までどおり Pitch を使わない（どの高さから見ても同じ）。
+- Pitch は頭部ローカルの視点方向 `d` から `asin(d.y)`（度）。**視点が上（見下ろす）が正**、下（見上げる）が負。v0.1 の AngleBand と同じ向き。
+- キーは「Pitch の段 × Yaw の列」の格子。全ての段が同じ Yaw の列を持ち、配列は Pitch 昇順の段ごとに Yaw 昇順で並べる（`keys[段 × 列数 + 列]`）。
+  段は 1〜4、キーの総数は 1〜16。各キーは `pitch` を持つ。トラックは `pitchSupportStart < pitchSupportEnd`（−90〜90°）を持つ。
+- 重みは軸ごとの重みの積 `w(i,j) = wYaw(i) × wPitch(j)`。各軸は支持区間の両端に中立の仮想キーを持つ smoothstep（Yaw は今までと同じ、Pitch は周期なし）。
+  0 でない重みは 4 つまで。残余（元の見た目の重み）は `1 − (1 − 残余Yaw)(1 − 残余Pitch)`。
+- **極（真上・真下）**: Pitch の支持区間は ±90° の内側なので、格子のトラックは極で必ず中立になり、Yaw が定まらない向きで不連続にならない。
+  Yaw だけのトラックは今までどおり極でも Yaw（`atan2`、真上・真下は 0°）で決まり、極をまたぐと切り替わることがある（既知の制約、ROADMAP）。
+- Pitch の段を 1 つだけ持つ格子は「この高さの範囲だけで効く」トラックになる（v0.1 の帯のピッチ範囲の近似に使う）。
+
+比較した案と採用の理由:
+
+| 案 | 編集の手間 | 補間の質 | データ量 | GPU | 既存 Yaw との互換 | 判断 |
+|---|---|---|---|---|---|---|
+| Yaw と Pitch を別のトラックにして掛ける | 少ない | 方向ごとに違う形を作れない（積しか表せない） | 小 | 易 | 高 | 不採用（「斜め上だけ」の形が作れない） |
+| **格子（段 × 列、軸ごとの smoothstep の積）** | 段を足すだけ。Yaw だけの編集は今までと同じ | 連続、キーで厳密、重みは 4 つまで | 段 × 列 | Load 4 回、LUT は 2 次元 | Yaw だけの文書・評価はビット単位で同じ | **採用** |
+| 疎な 2 次元の標本 + 散布補間（RBF・三角形分割） | 自由 | 形が配置に依存し、キーの外での振る舞いが読みにくい | 小 | 難（近傍探索） | 低 | 不採用 |
+| 球面上のパラメータ化（方向ベクトルと球面補間） | 自由 | 極が自然 | 小 | 中（三角形の検索） | 低（Yaw のレールと合わない） | 研究課題（ROADMAP） |
+
+### 8.2 texture トラック（`kind: "texture"`）
+
+- `property`（テクスチャのプロパティ名）か `semantic`（`texture.main` など、§8.4）のどちらか一方と、`blend` を持つ。
+- `blend`: `switch`（重みの最も大きいものに切り替える）か `crossfade`（重みで色を混ぜる）。
+- キーの値は `[番号]`。`textures` 配列の番号（0 以上の整数）、`-1` は元のテクスチャ。中立は元のテクスチャ。
+- 切り替えの規則: 中立（残余）とキーの重みのうち最も大きいものを選ぶ。同じ重みなら中立、次に先のキー。つまり隣り合うキーの中点で切り替わる。
+- 同じ適用先（Renderer・slot・プロパティ）に texture トラックは 1 本まで。
+- `textures` の各要素は v0.1 と同じ（JSON からの相対 `uri` か `bufferView`）。Unity では Player・Compiler に画像のアセットを割り当てる（§8.6）。
+- 再現度: CPU Runtime は `switch` をそのまま、`crossfade` を切り替えで近似（MaterialPropertyBlock では色を混ぜられないため）。
+  GPU Runtime（Kakudoll の Shader）は両方（[APPEARANCE_RUNTIME_DESIGN.md](APPEARANCE_RUNTIME_DESIGN.md)）。
+
+### 8.3 renderQueue トラック（`kind: "renderQueue"`）
+
+- Material slot ごとに 1 本まで。`property`・`semantic`・`blend` は持たない。キーの値は `[オフセット]`（整数、絶対値 5000 以下）。中立は 0。
+- 補間せず、texture と同じ規則で切り替える。最終値は `clamp(元のRender Queue + オフセット, 0, 5000)`。
+- **Render Queue は描画の順番だけを変える**。不透明（ZWrite あり）の Material では、深度テストが前後を決めるので見た目はほとんど変わらない。
+  半透明の重なり順や、ZTest・ステンシルを使う Material（目を前髪の上に描くなど）で効く。深度テストの結果を変えたいときは §8.4 の `render.depthOffset`。
+- CPU Runtime だけが対応する（Material の複製を切り替える。per-camera mode では Camera ごと）。GPU Runtime・VRChat では視点ごとに変えられない。
+
+### 8.4 semantic（Shader に依存しない意味）
+
+トラックは `property` の代わりに `semantic` を持てる（同時には持てない）。実際のプロパティと効き方は Runtime の Shader プロファイルが決め、
+プロファイルのない Shader では「未対応」として報告する（名前に Outline を含むだけでは対応とみなさない）。
+
+| semantic | kind | 意味 |
+|---|---|---|
+| `outline` | visibility | 輪郭線だけを表示・非表示（slot の表示とは別の適用先。描画は両方の AND） |
+| `outline.width` | float | 輪郭線の幅（override・multiply は 0 以上） |
+| `outline.color` | color | 輪郭線の色 |
+| `shading.shadowColor` | color | 影の色 |
+| `shading.threshold` | float | 明暗の境界の位置 |
+| `shading.softness` | float | 明暗の境界のぼかし |
+| `shading.lightDirection` | vector | 陰影に使う光の向きの上書き |
+| `render.depthOffset` | float | 深度オフセット（m、視点へ近づける向きが正、絶対値 1 以下）。描画順序ではなく深度テストの結果を変える |
+| `texture.main`・`texture.shadow`・`texture.emission`・`texture.normal` | texture | 主・影・発光・法線マップのテクスチャ |
+
+### 8.5 Keyform の法線差分
+
+- 0.4.0 の Keyform のキーは `delta.normals`（v0.1 の vertexDelta と同じ accessor、`indices` と同じ数の FLOAT32 × 3）を持てる。
+  bind-mesh-local の法線への加算量で、位置と同じ重みで補間する。適用後の法線は正規化する。接線は法線に直交するように直す（`tangent.w` は保つ）。
+- 「形状を視点で変えるために法線・接線を使うこと」（GPU の S1 で σ = ‖normalOS‖）と「法線そのものを編集すること」は別。GPU では σ を編集前の法線から取る
+  （[GPU_RUNTIME_DESIGN.md](GPU_RUNTIME_DESIGN.md)）。
+
+### 8.6 外部アセットの扱い
+
+- 文書の `textures[].uri` は v0.1 と同じ規則（JSON のフォルダの中だけ、相対 URI）。Editor はテクスチャを選ぶと、JSON のフォルダの中にあればその相対パスを、
+  外にあれば `textures/` へのコピーを提案する（元のファイルは変えない）。
+- Unity の Player（`KakudollViewDependentPlayer`）と Compiler は、`textures` と同じ順の Texture アセットの配列を持つ。ビルドに含めるため、
+  実行時にファイルを読む代わりにこの配列を使う。割り当てがない番号は元のテクスチャのまま（未対応として報告）。
+
+### 8.7 v0.1 からの移行（変換しない）
+
+v0.4 では、v0.3 で「表せない」だった項目の多くが表せる（自動変換はしない。`VlatMigrationReport` の表示だけ）。
+
+| v0.1 | v0.4 | 再現度 |
+|---|---|---|
+| 帯のピッチ範囲 | Pitch の段 2 つ（範囲の両端、同じ値）の格子 | 近い |
+| vertexDelta の法線差分 | Keyform の法線差分 | 近い |
+| textureIndex | texture トラック（switch） | 近い |
+| renderQueue | renderQueue トラック（CPU Runtime だけ） | 近い |
+| ヒステリシス・全周の帯・priority の競合 | なし | 違う（v0.3 と同じ） |
