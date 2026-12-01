@@ -206,4 +206,4 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   Generic platform では Player の指定で CPU のまま／GPU へ焼き込み、VRChat platform では Kakudoll の実行時コンポーネントをすべて外して
   「効果を含めない」と報告する（C# なしの VRChat 向け Runtime は実機検証まで正式な方式にしない）。Transforming phase で Modular Avatar の後に動く。
 - K-061: Recovery manifest を v5 にする（v0.4 のフィールドを旧実装が黙って落とさない）。v1〜v4 は読める。
-- K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b に Compiler が入っていなかった。この folder だけを例外にする。
+- K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b（main では f982766）に Compiler が入っていなかった。この folder だけを例外にする。
