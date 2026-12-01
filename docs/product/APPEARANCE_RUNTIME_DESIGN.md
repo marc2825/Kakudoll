@@ -1,13 +1,13 @@
 # 外観・形状 Runtime の設計（一般 Unity / VRChat 向けの切り分け）
 
-2026-11-26。状態は「Unity で実装・試験済み」「未実装」「VRChat 未確認」で書く。VRChat での動作は確認していない。
+2026-11-26（2026-12-01 に v0.4 を追記）。状態は「Unity で実装・試験済み」「未実装」「VRChat 未確認」で書く。VRChat での動作は確認していない。
 データの意味: [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md)。形状の GPU 方式: [GPU_RUNTIME_DESIGN.md](GPU_RUNTIME_DESIGN.md)。
 検証: [APPEARANCE_GPU_VALIDATION.md](../experiments/APPEARANCE_GPU_VALIDATION.md)。
 
 ## 1. 流れ
 
 ```
-Authoring（.vlat.json / .bin、v0.3）  ← Editor（モジュール、Undo、Recovery v4）
+Authoring（.vlat.json / .bin、v0.3・v0.4）  ← Editor（モジュール、Undo、Recovery v5）
   │  CPU 参照: AppearanceEvaluator（外観）、KeyformReferenceEvaluator / YawKeyformEvaluator（形状）
   ├─ CPU Runtime（一般 Unity、実行時 C#）: KakudollViewDependentPlayer
   │     形状 = BlendShape（DynamicBlendShapeBinder）、外観 = VlatAppearanceBinder
@@ -61,25 +61,46 @@ Runtime の生成物（texture、Material、Mesh）は .vlat に保存せず、�
 
 ## 5. 対応表
 
-| 属性 | Editor | CPU Runtime（一般 Unity） | GPU Runtime（一般 Unity） | VRChat PC | 備考 |
-|---|---|---|---|---|---|
-| 形状 | ○ 編集・3 ビュー | ○ BlendShape | ○ S1+S5（頭部剛体の頂点のみ） | 未確認 | GPU の対象外の頂点数をビルド報告に出す |
-| 可視性 | ○ | ○ enabled / Material 差し替え | ○ LUT（最近傍）、全 pass | 未確認 | 切り替え角度の誤差は標本間隔の半分 |
-| 透明度 | ○ | △ 半透明は同じ、Cutout は近似、不透明は変わらない | △ 半透明は同じ、不透明はディザ | 未確認 | 描画順（透明化）は変えない |
-| 色 | ○ | ○ MaterialPropertyBlock | ○ LUT（_Color・_ShadeColor・_EmissionColor・_OutlineColor） | 未確認 | GPU は参照 Shader のフックのみ |
-| マテリアル（数値・ベクトル） | ○ | ○ | △ _OutlineWidth のみ | 未確認 | 他は未対応と報告 |
-| テクスチャ | × 未対応 | × | × | — | v0.1 の textureIndex は v0.1 で使う |
-| 法線・接線 | × 未対応 | × 元の法線のまま | × 元の法線のまま | — | 形状の法線補正は研究課題 |
-| 輪郭線 | △ Experimental | ○ プロパティとして | ○ 参照 Shader の幅・色 | 未確認 | Shader ごとにプロパティ名が違う |
-| 描画順序 | × 未対応 | ×（v0.1 は VlatApplier で可） | × | — | |
+v0.4 で表が大きくなったため、機能 × 環境（Editor・CPU・GPU・lilToon・VRChat・NDMF）の一覧は [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) に移した。
+ここには v0.4 で増えた種類の Runtime での扱いだけを書く（意味は [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md) §8）。
+
+| 種類 | CPU Runtime | GPU Runtime（参照 Shader・lilToon の拡張版） |
+|---|---|---|
+| Pitch の格子 | 評価器が Yaw と Pitch の 2 軸の重みを作る（`Evaluate(yaw, pitch)`） | delta texture を格子に並べ、LUT を Yaw 256 × Pitch 91 標本にする |
+| 法線差分 | BlendShape の法線差分。接線は新しい法線に直交化（`OrthogonalizeTangents`） | 法線差分の texture（σ は編集前の法線から）、接線は Gram-Schmidt |
+| テクスチャ（switch・crossfade） | MaterialPropertyBlock に最も重い画像を書く（crossfade は切り替えで近似）。元が null なら Shader の既定 | 差し替え 3 枚まで + 元を、LUT の 1 行の 4 成分の重みで混ぜる（switch は最近傍、crossfade は bilinear）。参照 Shader は主・影・発光、lilToon の拡張版は主だけ |
+| Render Queue | Queue だけを変えた Material の複製に差し替える（元の Material は変えない） | 未対応（Material の描画順は視点ごとに変えられない。報告する） |
+| 深度オフセット | Kakudoll の Shader のプロパティ（`_KdDepthOffset`）を書く | 視点への線の上で positionWS を近づける（ShadowCaster・Meta では行わない） |
+| 輪郭線・陰影の semantic | Shader プロファイルでプロパティ名に解決する（[KakudollShaderProfiles.cs](../../Packages/jp.vlat.core/Runtime/Runtime/KakudollShaderProfiles.cs)） | 参照 Shader・lilToon の拡張版のフック |
+
+### 5.1 テクスチャの GPU 方式の比較（K-056）
+
+| 方式 | 長所 | 短所 | 判断 |
+|---|---|---|---|
+| Texture2DArray | 枚数が多くても 1 つのサンプラー | 全画像の大きさ・形式をそろえる必要（アバターの画像はそろっていない）、lilToon の取得と別の経路 | 不採用 |
+| Atlas（1 枚にまとめる） | サンプラー 1 つ | UV の書き換え・にじみ・解像度の低下、mipmap の境界 | 不採用 |
+| Shader の分岐で選ぶ | 単純 | crossfade ができない | 不採用 |
+| **差し替え 3 枚 + 元を重みで混ぜる** | 画像をそのまま使える。switch も crossfade も同じ経路。LUT の 1 行で重みが決まる | 差し替えは 3 枚まで（超えると報告）。サンプラーが増える | **採用** |
+
+種類ごと: 主テクスチャ（参照 Shader・lilToon の拡張版）、影・発光（参照 Shader）、法線マップ（CPU の切り替えだけ。GPU で混ぜると法線の正規化が要るため未対応と報告）。
+
+### 5.2 視点ごとの描画順序（K-057）
+
+Render Queue は Material の値で、同じ Material を別の Camera から見ても 1 つしかない。GPU Runtime と VRChat では、次の代わりの方法を検討している（ROADMAP）。
+
+| 方法 | 状態 |
+|---|---|
+| 深度オフセット（視点へ向かって近づける） | 実装済み（GPU・lilToon の拡張版）。前後の入れ替えに使える |
+| ステンシル（目を前髪の上に描く層の可視性を視点で切り替える） | 未実装（検討） |
+| 同じ Mesh を別の Queue の Material で 2 回描き、可視性で選ぶ | 未実装（描画コストが 2 倍） |
 
 ## 6. VRChat 向け（未実装、分けておくこと）
 
 VRChat のアバターでは実行時 C# が使えない。必要になるもの: 頭部の行列と Q を C# なしで得る（S1 の静的校正と Head 子 Proxy、K-038〜K-039）、
-LUT と Material を NDMF の非破壊 pass で作る、lilToon の公式カスタム Shader 機構（`LIL_CUSTOM_VERTEX_OS` など）にフックを載せる、
-Head Chop・Mirror・ステレオ・スケールでの確認（P2・V1〜V10、[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)）。
-いずれも未実施。lilToon（2.3.2・2.3.4 がローカルにある）での最小実験と、補正ゼロで元の lilToon と同じ画素になることの確認は NOT RUN。
-NDMF は未導入で、UV チャンネルの取り合い（固定の UV7 を上書きしない、空きを探して報告する）は Compiler 側だけ実装した。
+Head Chop・Mirror・ステレオ・スケールでの確認（P2・V1〜V10、[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)）。いずれも未実施。
+
+v0.4 で一般 Unity までできたこと: lilToon の公式カスタム Shader 機構の拡張版（[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)、効果なしで元の lilToon と同じ画素）、
+NDMF の非破壊ビルド（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)、VRChat の platform では Kakudoll を外す）、UV チャンネルの空きを探す処理。
 
 ## 7. デモ
 

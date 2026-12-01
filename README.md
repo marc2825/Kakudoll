@@ -10,23 +10,30 @@
 Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作るためのツールです。
 元の VRM やメッシュ、マテリアルは書き換えません。
 
-> 開発中（Pre-beta）です。今は Unity エディタの中でしか動かず、VRChat では使えません。
+> 開発中（Pre-beta）です。一般の Unity（エディタとゲーム実行中）では動きますが、**VRChat ではまだ使えません**（VRChat で確かめた機能はありません）。
 
 [English](#english)
 
 ## できること
 
-- 顔などのメッシュに、左右の向き（Yaw）ごとのキーを作る
-- 頂点を選んでドラッグし、その角度での形を作る（ソフト選択あり）
-- 3 つのビューで、角度による形の変化を見る
-- 既存の BlendShape をキーの形として取り込む
+一般の Unity で使えます。機能ごと・環境ごとの対応状況は [Capability Matrix](docs/product/CAPABILITY_MATRIX.md) にまとめています。
+
+- 顔などのメッシュに、左右の向き（Yaw）ごと、上下の向き（Pitch）も含めた格子のキーを作る
+- 頂点を選んでドラッグし、その角度での形を作る（ソフト選択あり）。法線（陰影の向き）を形に合わせる・球状にする
+- 角度ごとに、見える・見えない、透明度、色、テクスチャの差し替え、輪郭線（表示・幅・色）、陰影（影色・境界・ぼかし・光の向き）、描画順（Render Queue・深度オフセット）を変える
+- 3 つのビューで、角度による変化を見る。既存の BlendShape をキーの形として取り込む
 - 元に戻す・やり直しと、Unity が落ちたときの復元
+- ゲーム実行中の再生（CPU の `View-Dependent Player`、または GPU。GPU は頭部だけに付く頂点が対象）
+- lilToon 2.x のアバター（lilToon 2.3.4 で確認）。GPU では lilToon の公式の拡張機構で作った Shader を使い、lilToon 本体は変えません
+- NDMF でのアバタービルド（元のアバターを変えずに、ビルド用の複製にだけ適用します）
 
 ## まだできないこと
 
-- VRChat での表示
-- ゲーム実行中の再生（古い v0.1 形式だけは `VlatApplier` で再生できます）
-- 複数メッシュの同時編集、法線の再計算、上下の向き（Pitch）による切り替え
+- **VRChat での表示**。VRChat 向けのビルドでは Kakudoll の部品を外し、元の見た目のままにします
+- GPU での、首の境界や揺れる髪（PhysBone）の頂点の変形、視点ごとの描画順（Render Queue）
+- lilToon の GPU での影・発光・法線マップのテクスチャの差し替え、lilToon 1.x・他の 2.x・URP/HDRP での動作（未確認）
+- MToon・Poiyomi などのプロファイルの確認、Modular Avatar・Avatar Optimizer との組み合わせ（未確認）
+- 複数メッシュの同時編集
 
 13 万頂点ほどの大きなメッシュでは、確定や元に戻すのに 0.2〜0.3 秒かかります。
 今後の予定は [ROADMAP](docs/product/ROADMAP.md) にまとめています。
@@ -73,6 +80,13 @@ clone したリポジトリを使う場合は、3 行目を `"jp.vlat.core": "fi
 
 保存すると `.vlat.json` と `.vlat.bin` の 2 つのファイルができます。
 
+ゲーム実行中に再生するには:
+
+- アバターに `Kakudoll > View-Dependent Player (CPU)` を付け、保存した `.vlat.json` を指定して Play します。
+  まず試すなら **Kakudoll > Demo > 視点依存デモの場面を作る** で、第三者の素材を使わないデモの場面ができます。
+- lilToon のアバターを GPU で動かすときは、先に **Kakudoll > lilToon > 拡張Shaderを準備する** を実行します（`Assets/Kakudoll/lilToon/` に Shader ができます）。
+- NDMF を入れていれば、Player の「ビルドで使う Runtime」を GPU にすると、NDMF のビルドで複製に GPU の生成物が付きます（[NDMF 統合](docs/product/NDMF_INTEGRATION.md)）。
+
 ## ファイルの扱い
 
 - 保存は上書きで、前の状態には戻せません。大事なファイルはバックアップを取るか、Git で管理してください。
@@ -102,7 +116,7 @@ python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 
-2026-11-22 時点（コミット `20a9449`）で、Unity のテスト（EditMode 413 件、PlayMode 4 件）は Windows 11 / Unity 2022.3.62f3 の手元環境で通っています。
+2026-12-01 時点で、Unity のテスト（EditMode 506 件、lilToon 2.3.4・NDMF 1.15.1 を入れた環境では 520 件）は Windows 11 / Unity 2022.3.62f3 の手元環境で通っています。
 GitHub Actions では Unity のライセンスを設定していないため、まだ実行していません。
 テストの詳しい内容と結果は [docs/TESTING.md](docs/TESTING.md) にあります。
 
@@ -135,7 +149,10 @@ Kakudoll は「角度（kakudo）」と「doll」を合わせた名前です。
 Kakudoll is a Unity editor extension that lets a VRM avatar change shape with the viewing angle, the way anime artists
 redraw bangs or a jawline between front and side views. It never modifies the original VRM, meshes or materials.
 
-It is in pre-beta and runs only inside the Unity Editor. It does not work in VRChat yet.
+It is in pre-beta. It works in regular Unity (the Editor and Play mode, with a CPU or GPU runtime, lilToon 2.x and NDMF builds),
+but **not in VRChat yet**: nothing has been verified in the VRChat client, and VRChat builds strip Kakudoll and keep the original look.
+Keys can use yaw and pitch, and can change shape, normals, visibility, opacity, colors, textures, outlines, shading and draw order.
+See the [capability matrix](docs/product/CAPABILITY_MATRIX.md) for what works where.
 
 **Requirements:** Unity 2022.3.62f3 (Built-in Render Pipeline), UniVRM v0.128.3 and Git. Tested on Windows 11 only.
 
