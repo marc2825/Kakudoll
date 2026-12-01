@@ -1,6 +1,6 @@
 # 外観・形状 GPU Runtime の検証（一般 Unity）
 
-状態: **測定済み**（事前登録は 2026-11-26 の測定前にコミット: 37f422a。結果は §5）。VRChat クライアントでの結果ではない。
+状態: **測定済み**（事前登録は 2026-11-26 の測定前にコミット: 37f422a（main では 5296d59。[対応表](COMMIT_MAP.md)）。結果は §5）。VRChat クライアントでの結果ではない。
 
 - 対象コード: `Packages/jp.vlat.core/Runtime/Shaders/KakudollViewDependent.cginc`（形状 S1 + S5、外観 LUT）、
   `KakudollViewDependentToon.shader`、`Runtime/KakudollGpuRenderer.cs`（毎フレームの頭部行列と Q）、

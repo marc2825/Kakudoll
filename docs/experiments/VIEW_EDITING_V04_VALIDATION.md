@@ -7,7 +7,7 @@
 
 ## 1. 判定の基準
 
-閾値は試験コード（`KakudollGpuV04ValidationTests`・`KakudollLilToonTests`）の定数として、最初の測定の前に書いた（commit 9f02116 に含まれる）。
+閾値は試験コード（`KakudollGpuV04ValidationTests`・`KakudollLilToonTests`）の定数として、最初の測定の前に書いた（commit 9f02116 に含まれる。main では 1ef949d、[対応表](COMMIT_MAP.md)）。
 測定のあとで閾値は変えていない。§3 に、測定の途中で直したこと（試験の不備と製品の不具合）を残す。
 
 | ID | 問い | 判定 | 根拠 |

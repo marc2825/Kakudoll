@@ -53,6 +53,8 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 ## 最新の結果
 
+表のコミットはブランチ上の SHA。2026-12-01 の統合（PR #17、rebase merge）で main では別の SHA になった。対応は [COMMIT_MAP.md](experiments/COMMIT_MAP.md)。
+
 | テスト | 実行した場所 | 結果 | 日付・コミット・環境 |
 |---|---|---|---|
 | Unity 不要のテスト | 手元 | 合格 24 件（v0.4 Schema と、v0.4・lilToon の検証結果の再判定を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-01、`87c8727`（ブランチ `feature/v0.4-editing-and-integrations`）、WSL2、.NET SDK 10、Python 3.12 |
