@@ -9,6 +9,14 @@
 
 ### 追加
 
+- 形式 v0.4.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §8）: 上下の向き（Pitch）の格子、テクスチャの差し替え（switch・crossfade）、
+  Render Queue、Shader に依存しない意味（輪郭線・陰影・深度オフセット・テクスチャの種類）、Keyform の法線差分。v0.4 の機能を使う文書だけが 0.4.0 で保存され、
+  v0.1〜v0.3 の文書はそのまま読めます（自動では変換しません）。
+- Kakudoll Editor のモジュール（テクスチャ・描画順・陰影・輪郭線・法線）と Pitch の段の操作。Recovery manifest v5（v1〜v4 も読めます）。
+- 一般 Unity の Runtime: CPU の `KakudollViewDependentPlayer`、GPU の Compiler（`KakudollGpuCompiler`）と `KakudollGpuRenderer`。
+- lilToon 2.x の拡張 Shader（lilToon 公式のカスタム Shader 機構。`Kakudoll > lilToon > 拡張Shaderを準備する`）。lilToon 2.3.4 で確認。
+- NDMF の plugin（NDMF があるときだけコンパイル）。Generic platform では複製に適用し、VRChat platform では Kakudoll の部品を外します。NDMF 1.15.1 で確認。
+- VRChat クライアントでの動作は確認していません（[Capability Matrix](../../docs/product/CAPABILITY_MATRIX.md)）。
 - 外部ファイルを読める範囲（`VlatFileAccessPolicy`）と、読み込むサイズの上限（`VlatReadLimits`）。
   `VlatSerializer.Load` / `Save` と `VlatApplier.InitializeFromFile` に、これを渡せるようにしました。
 - 画像をデコードする前に、ヘッダーで形式と大きさを確かめる処理（`VlatImageHeader`、`VlatTextureBudget`）。

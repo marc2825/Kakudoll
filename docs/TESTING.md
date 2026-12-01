@@ -55,6 +55,13 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 | テスト | 実行した場所 | 結果 | 日付・コミット・環境 |
 |---|---|---|---|
+| Unity 不要のテスト | 手元 | 合格 24 件（v0.4 Schema と、v0.4・lilToon の検証結果の再判定を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-01、`87c8727`（ブランチ `feature/v0.4-editing-and-integrations`）、WSL2、.NET SDK 10、Python 3.12 |
+| Core .NET（NUnit） | 手元 | 185 件すべて合格（v0.4 の形式・Pitch の格子・移行の見通しを含む） | 同上 |
+| Unity EditMode | 手元 | 506 件すべて合格（lilToon・NDMF のない環境。lilToon・NDMF の試験はコンパイルされない） | 2026-12-01、`87c8727`、Windows、Unity 2022.3.62f3、D3D11 |
+| Unity EditMode（lilToon 2.3.4・NDMF 1.15.1 あり） | 手元 | 520 件すべて合格（lilToon の L0〜L5 13 件、NDMF の Generic platform 1 件を含む） | 同上 |
+| Unity PlayMode | 手元 | 5 件すべて合格（v0.1 Runtime 4 件と、`KakudollViewDependentPlayer` を実フレームで Pitch の格子・Pitch の texture トラックで動かす 1 件）。lilToon・NDMF ありの環境でも 5 件合格 | 同上 |
+| Unity EditMode・PlayMode | GitHub Actions | NOT RUN（Unity のライセンスを設定していない） | — |
+| VRChat クライアント・Modular Avatar・Avatar Optimizer・lilToon 1.x・URP | — | NOT RUN | [ROADMAP](product/ROADMAP.md)、[Capability Matrix](product/CAPABILITY_MATRIX.md) |
 | Unity 不要のテスト | 手元 | 合格 22 件（v0.3 Schema、外観 GPU 検証 2 回分の再判定を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-11-26、`feature/view-dependent-runtime-and-tracks`、WSL2、.NET SDK 10、Python 3.12 |
 | Core .NET（NUnit） | 手元 | 164 件すべて合格（外観トラック 15 件、移行の見通し 2 件を含む） | 同上 |
 | Unity EditMode | 手元 | 461 件すべて合格（外観トラック・モジュール画面・CPU 適用器・GPU 検証・デモを含む）。この回はカバレッジを測っていない | 2026-11-26、`f8482f2`、Windows、Unity 2022.3.62f3、D3D11 |
