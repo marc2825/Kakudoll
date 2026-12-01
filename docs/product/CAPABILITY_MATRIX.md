@@ -45,5 +45,9 @@
   Kakudoll のコンポーネントを外して、元の見た目のままビルドする。VRChat での動作は [ROADMAP](ROADMAP.md) の「VRChat Runtime」。
 - GPU Runtime の「頭部剛体」: 頭部の Bone（と頭部に静的な子）だけに weight を持つ頂点。首の境界・揺れる髪は対象外（K-042）。CPU Runtime は全頂点。
 - lilToon の「Supported」は lilToon 2.3.4・Built-in RP・Unity 2022.3.62f3 で確かめた範囲（[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)）。
+  合成の試験体では効果なしの描画が元の lilToon と完全一致。商用アバター 2 体では、重なった層（髪と顔など）の境で点状の差が残る（平均 0.06/255、最大 39/255。
+  [REAL_AVATAR_V04.md](../experiments/REAL_AVATAR_V04.md)）。lilToon 1.x・他の 2.x・URP/HDRP・lilToon のシェーダー設定の最適化は Not Verified。
+- 輪郭線・陰影の semantic は Shader プロファイル（Kakudoll Toon・lilToon 2.x・MToon 1.0・MToon 0.x・Standard）で解決する。プロパティ名に Outline を含むだけの Shader は
+  対象にしない（プロファイルのない Shader は「未対応」と報告）。MToon は公開仕様のプロパティ名で実装したが試験していない（Not Verified）。
 - NDMF の「Supported」は NDMF 1.15.1 の Generic platform（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。Modular Avatar・Avatar Optimizer との組み合わせは Not Verified。
 - 測定値: [VIEW_EDITING_V04_VALIDATION.md](../experiments/VIEW_EDITING_V04_VALIDATION.md)、[APPEARANCE_GPU_VALIDATION.md](../experiments/APPEARANCE_GPU_VALIDATION.md)。

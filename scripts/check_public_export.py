@@ -63,6 +63,7 @@ MODEL_NAME_REVIEWED = {
     "docs/PUBLIC_DISTRIBUTION.md",
     "docs/PUBLIC_EXPORT_LEDGER.json",
     "docs/experiments/REAL_AVATAR_VALIDATION_SUMMARY.md",
+    "docs/experiments/REAL_AVATAR_V04.md",
     "docs/experiments/VRC_P0_S1_HEAD_FRAME.md",
     "docs/experiments/VRC_P0_S1_IMAGE_DIFFERENCE_INVESTIGATION.md",
     "docs/experiments/VRC_P0_S2_VIEW_CONTEXT.md",
