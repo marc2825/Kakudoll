@@ -13,3 +13,13 @@ condition = "AND"
 paths = ['''^experiments/VRCImageDifference/Overlay/Editor/ImageDifferenceSweep\.cs$''']
 regexTarget = "secret"
 regexes = ['''^NegativeMeshShift1mm$''']
+
+[[allowlists]]
+# generic-api-key の誤検出: E1/E2 の実験入力の記録で、ソースfile名（Keyform・Key を含む）に対応づけた SHA-256 の値（64桁の16進）。
+# 認証情報ではない。この2 fileは SHA256SUMS で凍結した実験の記録なので書き換えない。
+description = "SHA-256 digests of source files in frozen KeyformGpuMin experiment inputs, not credentials"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^experiments/KeyformGpuMin/results/2026-11-26-unity2022\.3\.22f1(-player-e1)?/kf-experiment-inputs\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
