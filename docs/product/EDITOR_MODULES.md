@@ -1,6 +1,6 @@
 # 編集モジュール（統合 View-Dependent Editor）
 
-2026-11-26。実装: `Editor/UI/VlatEditorWindow.Modules.cs`、`Editor/Session/VlatEditorAppearanceController.cs`、
+2026-11-26（2026-12-01 に v0.4 のモジュールを追記）。実装: `Editor/UI/VlatEditorWindow.Modules.cs`、`Editor/Session/VlatEditorAppearanceController.cs`、
 `Editor/Authoring/VlatAuthoringAppearance*.cs`。データの意味は [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md)。
 
 ## 1. 方針
@@ -19,10 +19,11 @@
 | 可視性 | `visibility`（パーツ全体 / Material slot） | 使える |
 | 透明度 | `opacity` | 使える（半透明 Material で効く。不透明では CPU は「見た目が変わらない」、GPU はディザ） |
 | 色・マテリアル | `color` / `float` / `vector`（影色・発光など、Shader のプロパティ） | 使える |
-| 輪郭線 | 名前に Outline を含むプロパティの `float` / `color` | **Experimental**（Shader ごとのプロパティ名に依存） |
-| テクスチャ | — | 未対応。追加メニューで選べない（灰色） |
-| 法線・陰影 | — | 未対応（形状の法線は元のまま） |
-| 描画順序 | — | 未対応（v0.1 形式では使える） |
+| 輪郭線 | semantic `outline`（表示）・`outline.width`・`outline.color` | 使える（v0.4）。Shader プロファイル（Kakudoll Toon・lilToon 2.x・MToon）で解決し、プロファイルのない Shader では「未対応」と出す。名前に Outline を含むだけのプロパティは対象にしない |
+| テクスチャ | `texture`（semantic `texture.main`・`.shadow`・`.emission`・`.normal`、switch・crossfade） | 使える（v0.4）。画像は文書の `textures/` に写して登録する。値 -1 は元の画像 |
+| 法線・陰影 | 形状のキーの法線差分（形に合わせる・球状・消去・表示）、semantic `shading.*`（影色・境界・ぼかし・光の向き） | 使える（v0.4） |
+| 描画順序 | `renderQueue`（整数のずれ）、semantic `render.depthOffset` | 使える（v0.4）。Render Queue は CPU Runtime だけ（GPU は「未対応」と出す）、深度オフセットは GPU と Kakudoll の Shader |
+| Pitch（上下） | 全モジュール共通の「段」（Pitch のキー × Yaw の列の格子） | 使える（v0.4）。トラック・形状のグループごとに有効にする |
 
 ## 3. 4 つの操作を分ける
 
@@ -51,5 +52,6 @@
 ## 6. 試験
 
 `VlatEditorModuleWindowTests`（形状だけのとき画面が増えない、外観だけで始める、有効・比較・削除の区別、表示から外してもデータが残る、
-未対応モジュールを選べない）、`VlatAppearanceTrackEditorTests`（Undo、保存往復、拒否、Recovery v3/v4、版の切り替え、3 ビューの角度ごとの表示）。
+全モジュールが実装済みで輪郭線が正式）、`VlatAppearanceTrackEditorTests`（Undo、保存往復、拒否、Recovery v3〜v5、版の切り替え、3 ビューの角度ごとの表示）、
+`VlatViewEditingEditorTests`（v0.4: semantic のトラック、Render Queue、画像の登録、Pitch の段の追加・削除、法線の道具、元に戻すと元の版（0.2.0 など）に戻る）。
 既存の Editor 試験（形状の編集・ドラッグ・Recovery・UI）は全件そのまま通る。

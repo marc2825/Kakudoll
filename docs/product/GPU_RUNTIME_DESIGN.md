@@ -67,16 +67,17 @@ Yaw の計算は影響頂点の判定より後に置かれている（今の実�
 
 | 項目 | 方針 | 未確認のこと |
 |---|---|---|
-| lilToon | 公式のカスタムシェーダー機構（頂点フック `LIL_CUSTOM_VERTEX_OS`）に S1 を載せる。fork しない | lilToon が normalOS を正規化せずに使う箇所（輪郭線の幅など）が ×100 のリグでどうなっているか。頂点フックが全 pass に入るか |
-| NDMF | 非破壊の Compiler として、最適化ツールの後に最終 pass を置く | 版の固定、他ツールとの順序 |
+| lilToon | 公式のカスタムシェーダー機構（頂点フック `LIL_CUSTOM_VERTEX_OS`）に S1 を載せる。fork しない。**一般 Unity で実装済み**（2026-12-01、[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)。フックは全 pass に入ることを lilToon 2.3.4 のソースで確認） | VRChat クライアントで、lilToon が normalOS を正規化せずに使う箇所（輪郭線の幅など）が ×100 のリグでどうなっているか |
+| NDMF | 非破壊の Compiler として置く。**一般 Unity（Generic platform）で実装済み**（NDMF 1.15.1、Transforming の Modular Avatar の後、[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)） | 最適化ツールとの順序（Avatar Optimizer は未導入・未検証）、VRChat platform 用の C# なしの生成物 |
 | Avatar Optimizer | 頂点の並べ替え・結合の後で焼く。元の頂点との対応は永続 ID（S7）で取る。頂点 ID を使う Shader であることを登録する | UV チャンネルの空き、ID の保持率 |
 | 旧 Layer / Modifier（v0.1） | 削除しない。GPU 経路では、競合解決をビルド時に角度で標本化した LUT にする（S10）。ヒステリシスは再現できない | LUT の解像度 |
 | マルチトラック編集 | 角度レールを共有し、Shape（頂点差分）・Scalar（不透明度・レイヤー強度）・Switch（可視性）をトラックにする | UI の設計は別 Issue |
 | 表情・法線・可視性・透明度 | 表情は頂点差分と加法で可換（E0）。法線差分・可視性は A チャンネルか別 texture | 法線差分の作り方（変形勾配で回す案）は未検証 |
 
-## 6. lilToon 統合へ進む条件（未達）
+## 6. VRChat 向けの lilToon・GPU Runtime へ進む条件（未達）
 
-次の実機結果がそろうまで、lilToon 統合と「VRChat 対応」の表示は行わない。
+一般 Unity の lilToon 統合は 2026-12-01 に実装した（C# が毎フレーム頭部の行列を渡す方式）。
+次の実機結果がそろうまで、C# なしの VRChat 向けの方式の実装と「VRChat 対応」の表示は行わない。
 
 1. P2-1〜P2-4（[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)）: VRChat クライアントで model 行列が単位スケール、
    ‖normalOS‖ がアバタースケールと Renderer スケールに比例する。
