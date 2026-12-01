@@ -8,14 +8,39 @@ namespace VLat.Editor.Authoring
     // 外観トラックの編集command。どれも1回のUndoで戻る。トラックの削除はenabled=falseとは別の操作。
     internal static partial class VlatAuthoringCommands
     {
-        // 版は中身から決める: 外観トラックあり→0.3.0、Keyformだけ→0.2.0、どちらもなし→v0.1（旧形式の版はそのまま）。
-        internal static void NormalizeFormatVersion(VlatAuthoringDocument document)
+        // 版は中身から決める（表せる最も古い版）: v0.4の機能あり→0.4.0、外観トラックあり→0.3.0、Keyformだけ→0.2.0、
+        // どちらもなし→v0.1（旧形式の版はそのまま）。
+        internal static void NormalizeFormatVersion(VlatAuthoringDocument document) =>
+            document.Metadata.Version = ContentVersion(document);
+
+        internal static string ContentVersion(VlatAuthoringDocument document)
         {
             var version = document.Metadata.Version;
-            if (document.AppearanceTracks.Count != 0) version = VlatValidator.TracksVersion;
-            else if (document.KeyformGroups.Count != 0) version = VlatValidator.KeyformVersion;
-            else if (VlatValidator.IsKeyformCapableVersion(version)) version = VlatValidator.SupportedVersion;
-            document.Metadata.Version = version;
+            if (UsesViewEditingFeatures(document)) return VlatValidator.ViewEditingVersion;
+            if (document.AppearanceTracks.Count != 0) return VlatValidator.TracksVersion;
+            if (document.KeyformGroups.Count != 0) return VlatValidator.KeyformVersion;
+            return VlatValidator.IsKeyformCapableVersion(version) ? VlatValidator.SupportedVersion : version;
+        }
+
+        // v0.4の機能（Pitch、texture・renderQueue・semantic、Keyformの法線差分、textures）を使っているか。v0.1文書は対象外。
+        internal static bool UsesViewEditingFeatures(VlatAuthoringDocument document)
+        {
+            if (document.Layers.Count != 0 || document.Bands.Count != 0) return false;
+            foreach (var group in document.KeyformGroups)
+            {
+                if (group == null) continue;
+                if (group.UsesPitch || group.PitchSupportStart.HasValue) return true;
+                foreach (var key in group.Keys)
+                    if (key != null && (key.Pitch.HasValue || VlatAuthoringPersistence.KeyHasNormals(key))) return true;
+            }
+            foreach (var track in document.AppearanceTracks)
+            {
+                if (track == null) continue;
+                if (AppearanceTrackKinds.IsV04Kind(track.Kind) || !string.IsNullOrEmpty(track.Semantic) || track.UsesPitch ||
+                    track.PitchSupportStart.HasValue) return true;
+                foreach (var key in track.Keys) if (key != null && key.Pitch.HasValue) return true;
+            }
+            return (document.KeyformGroups.Count != 0 || document.AppearanceTracks.Count != 0) && document.Textures.Count != 0;
         }
 
         // bindingを渡すと、同じ1回のUndoで対象Rendererのmesh bindingも用意する（nullならtrack.MeshBindingのまま）。
@@ -104,7 +129,7 @@ namespace VLat.Editor.Authoring
             var key = new VlatAuthoringAppearanceKey { Yaw = yaw };
             key.Value.AddRange(value);
             track.Keys.Add(key);
-            track.Keys.Sort((a, b) => a.Yaw.CompareTo(b.Yaw));
+            track.SortKeys();
             Finish(document);
             return track.Keys.IndexOf(key);
         }
@@ -128,7 +153,7 @@ namespace VLat.Editor.Authoring
             key.Yaw = yaw;
             key.Value.Clear();
             key.Value.AddRange(value);
-            track.Keys.Sort((a, b) => a.Yaw.CompareTo(b.Yaw));
+            track.SortKeys();
             Finish(document);
             return track.Keys.IndexOf(key);
         }

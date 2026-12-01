@@ -10,11 +10,12 @@ namespace VLat.Editor.Authoring
         private static void ValidateAppearanceStructure(VlatAuthoringDocument source, List<VlatDiagnostic> diagnostics)
         {
             if (source.AppearanceTracks.Count == 0) return;
-            if (source.Layers.Count != 0 || source.Bands.Count != 0 || source.Textures.Count != 0)
+            var expected = VlatAuthoringCommands.ContentVersion(source);
+            if (source.Layers.Count != 0 || source.Bands.Count != 0 || (source.Textures.Count != 0 && expected != VlatValidator.ViewEditingVersion))
                 diagnostics.Add(VlatAuthoringResultUtility.Error("$.appearanceTracks",
                     "外観トラックは旧形式（v0.1）のLayer/AngleBandと同じファイルに入れられません。"));
-            if (source.Metadata.Version != VlatValidator.TracksVersion)
-                diagnostics.Add(VlatAuthoringResultUtility.Error("$.vlat.version", "外観トラックを含むファイルはversion 0.3.0です。"));
+            if (source.Metadata.Version != expected)
+                diagnostics.Add(VlatAuthoringResultUtility.Error("$.vlat.version", "外観トラックを含むこのファイルはversion " + expected + "です（版は中身から決まります）。"));
             for (var t = 0; t < source.AppearanceTracks.Count; t++)
             {
                 var track = source.AppearanceTracks[t];

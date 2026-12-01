@@ -54,11 +54,11 @@ namespace VLat.Editor.Authoring
             new ModuleInfo(VlatEditorModule.Geometry, "形状", "頂点の位置を角度ごとに直します。", true),
             new ModuleInfo(VlatEditorModule.Visibility, "可視性", "角度によってパーツ（Renderer・Material slot）を隠します。", true),
             new ModuleInfo(VlatEditorModule.Opacity, "透明度", "角度によって不透明度を変えます（半透明Materialで効きます）。", true),
-            new ModuleInfo(VlatEditorModule.Material, "色・マテリアル", "角度によってMaterialの色・数値・ベクトルを変えます（影色・発光など）。", true),
-            new ModuleInfo(VlatEditorModule.Outline, "輪郭線", "輪郭線の幅・色のプロパティを角度で変えます。Shaderごとのプロパティ名に依存します。", true, experimental: true),
-            new ModuleInfo(VlatEditorModule.Texture, "テクスチャ", "角度による画像の切り替え。未対応です。", false),
-            new ModuleInfo(VlatEditorModule.Surface, "法線・陰影", "法線・接線の補正。未対応です（形状の法線は元のまま）。", false),
-            new ModuleInfo(VlatEditorModule.RenderState, "描画順序", "Render Queue・描画状態の切り替え。未対応です（v0.1形式では使えます）。", false),
+            new ModuleInfo(VlatEditorModule.Material, "色・マテリアル", "角度によってMaterialの色・数値・ベクトルのプロパティを、名前を指定して変えます。", true),
+            new ModuleInfo(VlatEditorModule.Outline, "輪郭線", "角度によって輪郭線の表示・幅・色を変えます。対応するShader（Kakudoll Toon・lilToon・MToon）ごとに決めたプロパティを使い、未対応のShaderでは警告します。", true),
+            new ModuleInfo(VlatEditorModule.Texture, "テクスチャ", "角度によって主・影・発光などの画像を切り替えます（混ぜることもできます）。", true),
+            new ModuleInfo(VlatEditorModule.Surface, "法線・陰影", "角度によって影の色・境界・ぼかし・光の向きを変え、形状のキーに法線差分（法線の向きそのもの）を作ります。", true),
+            new ModuleInfo(VlatEditorModule.RenderState, "描画順序", "角度によってRender Queue（CPU Runtimeだけ）と深度オフセット（GPU Runtime）を変えます。", true),
         };
 
         [SerializeField] private List<VlatEditorModule> _shownModules = new List<VlatEditorModule> { VlatEditorModule.Geometry };
@@ -124,13 +124,19 @@ namespace VLat.Editor.Authoring
 
         internal static VlatEditorModule ModuleOf(VlatAuthoringAppearanceTrack track)
         {
+            var semantic = track.Semantic ?? string.Empty;
+            if (semantic.StartsWith("outline", StringComparison.Ordinal)) return VlatEditorModule.Outline;
+            if (semantic.StartsWith("shading.", StringComparison.Ordinal)) return VlatEditorModule.Surface;
+            if (semantic == AppearanceSemantics.DepthOffset) return VlatEditorModule.RenderState;
             switch (track.Kind)
             {
                 case AppearanceTrackKinds.Visibility: return VlatEditorModule.Visibility;
                 case AppearanceTrackKinds.Opacity: return VlatEditorModule.Opacity;
+                case AppearanceTrackKinds.Texture: return VlatEditorModule.Texture;
+                case AppearanceTrackKinds.RenderQueue: return VlatEditorModule.RenderState;
                 default:
-                    return track.Property.IndexOf("outline", StringComparison.OrdinalIgnoreCase) >= 0
-                        ? VlatEditorModule.Outline : VlatEditorModule.Material;
+                    // v0.3のExperimentalの輪郭線（名前にOutlineを含む生のプロパティ）は、プロパティを名前で操作する「色・マテリアル」で編集する。
+                    return VlatEditorModule.Material;
             }
         }
 
@@ -264,8 +270,7 @@ namespace VLat.Editor.Authoring
             var info = FindModule(_activeModule);
             AddHeading(info.Label + (info.Experimental ? "（Experimental）" : string.Empty));
             AddNote(info.Description);
-            if (info.Experimental)
-                AddNote("Experimental: Shaderのプロパティ名（_OutlineWidthなど）をそのまま操作します。Shaderによって効き方が違います。");
+            AddModuleScopeNote(_activeModule);
             var list = new VisualElement { name = "appearance-track-list" };
             _buildTarget.Add(list);
             var any = false;
@@ -275,6 +280,7 @@ namespace VLat.Editor.Authoring
                 list.Add(BuildTrackRow(index));
             }
             if (!any) AddNote("まだトラックがありません。下で対象を選んで足します。");
+            if (_activeModule == VlatEditorModule.Surface) BuildNormalSection();
             BuildNewTrackSection();
             var selected = SelectedTrackIndex();
             if (selected >= 0 && ModuleOf(_controller.Document.AppearanceTracks[selected]) == _activeModule)
@@ -356,15 +362,19 @@ namespace VLat.Editor.Authoring
             slot.RegisterValueChangedCallback(_ => { _newTargetSlot = slot.index - offset; _newProperty = string.Empty; RefreshAll(); });
             _buildTarget.Add(slot);
             var kind = KindFor(_activeModule);
-            if (_activeModule == VlatEditorModule.Material || _activeModule == VlatEditorModule.Outline)
+            if (IsSemanticModule(_activeModule))
             {
                 var material = _newTargetSlot >= 0 && _newTargetSlot < materials.Length ? materials[_newTargetSlot] : null;
-                var properties = PropertyChoices(material, _activeModule == VlatEditorModule.Outline);
+                BuildSemanticNewTrack(material, targets[_newTargetIndex]);
+                return;
+            }
+            if (_activeModule == VlatEditorModule.Material)
+            {
+                var material = _newTargetSlot >= 0 && _newTargetSlot < materials.Length ? materials[_newTargetSlot] : null;
+                var properties = PropertyChoices(material, false);
                 if (properties.Count == 0)
                 {
-                    AddNote(_activeModule == VlatEditorModule.Outline
-                        ? "このMaterialには輪郭線のプロパティ（名前にOutlineを含むもの）が見つかりません。"
-                        : "このMaterialには操作できる色・数値・ベクトルのプロパティがありません。");
+                    AddNote("このMaterialには操作できる色・数値・ベクトルのプロパティがありません。");
                     return;
                 }
                 if (!properties.Exists(p => p.Name == _newProperty)) _newProperty = properties[0].Name;
@@ -404,6 +414,7 @@ namespace VLat.Editor.Authoring
             AddHeading("「" + VlatEditorDocumentController.DisplayName(track) + "」");
             AddDelayedText("名前", track.Name, value => ApplyChange(() => _controller.UpdateAppearanceTrack(index, value, track.SupportStart, track.SupportEnd)));
             AddNote("対象: " + TargetLabel(track) + (AppearanceTrackKinds.HasProperty(track.Kind) ? " / " + BlendLabel(track.Blend) : string.Empty));
+            AddTrackRuntimeNote(track);
             var support = SupportFor(index);
             if (support != null)
             {
@@ -413,10 +424,13 @@ namespace VLat.Editor.Authoring
             }
             AddDelayedDouble("効き始め", track.SupportStart, value => ApplyChange(() => _controller.UpdateAppearanceTrack(index, track.Name, value, track.SupportEnd)));
             AddDelayedDouble("効き終わり", track.SupportEnd, value => ApplyChange(() => _controller.UpdateAppearanceTrack(index, track.Name, track.SupportStart, value)));
-            var caption = new Label("キー（レールのひし形でも選べます）");
+            BuildAppearancePitchSection(index, track);
+            var caption = new Label(track.UsesPitch ? "キー（この段: " + VlatEditorDocumentController.FormatPitch(LevelPitch(track, ActiveAppearanceLevel(track))) + "。レールのひし形でも選べます）"
+                : "キー（レールのひし形でも選べます）");
             caption.AddToClassList("vlat-row-caption");
             _buildTarget.Add(caption);
-            for (var k = 0; k < track.Keys.Count; k++) _buildTarget.Add(BuildKeyRow(index, track, k));
+            for (var k = 0; k < track.Keys.Count; k++)
+                if (!track.UsesPitch || k / VlatEditorDocumentController.Columns(track) == ActiveAppearanceLevel(track)) _buildTarget.Add(BuildKeyRow(index, track, k));
         }
 
         private VisualElement BuildKeyRow(int index, VlatAuthoringAppearanceTrack track, int k)
@@ -429,9 +443,10 @@ namespace VLat.Editor.Authoring
             yaw.RegisterValueChangedCallback(evt => ApplyChange(() => _controller.UpdateAppearanceKey(index, k, evt.newValue, key.Value) >= 0));
             row.Add(yaw);
             row.Add(BuildValueField(track, key, value => ApplyChange(() => _controller.UpdateAppearanceKey(index, k, key.Yaw, value) >= 0)));
+            if (key.Pitch.HasValue) row.Add(new Label("高さ: " + VlatEditorDocumentController.FormatPitch(key.Pitch.Value)) { name = "appearance-key-pitch-" + k });
             var buttons = new VisualElement();
             buttons.AddToClassList("vlat-row");
-            var view = new Button(() => { _selectedTrackKey = k; _preview.SetAngles(VlatPreviewView.Main, (float)key.Yaw, _previewPitch.value); RefreshAll(); })
+            var view = new Button(() => { _selectedTrackKey = k; _preview.SetAngles(VlatPreviewView.Main, (float)key.Yaw, key.Pitch.HasValue ? (float)key.Pitch.Value : _previewPitch.value); RefreshAll(); })
                 { text = "この角度で見る", name = "appearance-key-view-" + k };
             buttons.Add(view);
             var remove = new Button(() => ApplyChange(() => _controller.RemoveAppearanceKey(index, k))) { text = "キーを消す", name = "appearance-key-remove-" + k };
@@ -441,11 +456,20 @@ namespace VLat.Editor.Authoring
             return row;
         }
 
-        private static VisualElement BuildValueField(VlatAuthoringAppearanceTrack track, VlatAuthoringAppearanceKey key, Action<double[]> changed)
+        private VisualElement BuildValueField(VlatAuthoringAppearanceTrack track, VlatAuthoringAppearanceKey key, Action<double[]> changed)
         {
             var v = key.Value;
             switch (track.Kind)
             {
+                case AppearanceTrackKinds.Texture:
+                    return BuildTextureValueField(track, key, changed);
+                case AppearanceTrackKinds.RenderQueue:
+                {
+                    var field = new IntegerField("Render Queueに足す数") { value = v.Count > 0 ? (int)Math.Round(v[0]) : 0, isDelayed = true, name = "appearance-key-value",
+                        tooltip = "元のRender Queueに足す整数（−5000〜5000）。不透明のMaterialでは前後は深度テストで決まるため、見た目はほとんど変わりません。" };
+                    field.RegisterValueChangedCallback(evt => changed(new[] { (double)evt.newValue }));
+                    return field;
+                }
                 case AppearanceTrackKinds.Visibility:
                 {
                     var field = new Toggle("表示する") { value = v.Count > 0 && v[0] >= 0.5, name = "appearance-key-value" };
@@ -492,7 +516,7 @@ namespace VLat.Editor.Authoring
             if (track != null)
             {
                 var neutral = VlatAuthoringAppearanceTrack.NeutralValue(track.Kind, track.Blend);
-                foreach (var key in track.Keys)
+                foreach (var key in RailKeys(track))
                 {
                     _railKeys.Add(key.Yaw);
                     var changed = key.Value.Count != neutral.Length;
@@ -503,8 +527,8 @@ namespace VLat.Editor.Authoring
             var main = _preview == null ? 0f : _preview.GetViewState(VlatPreviewView.Main).Yaw;
             var a = _preview == null ? 45f : _preview.GetViewState(VlatPreviewView.SubA).Yaw;
             var b = _preview == null ? 90f : _preview.GetViewState(VlatPreviewView.SubB).Yaw;
-            _rail.SetState(_railKeys, _railShapes, _selectedTrackKey, track != null, track?.SupportStart ?? 0, track?.SupportEnd ?? 0,
-                main, a, b, CompareViewsVisible, track != null);
+            _rail.SetState(_railKeys, _railShapes, track == null ? -1 : AppearanceKeyToRail(track, _selectedTrackKey), track != null,
+                track?.SupportStart ?? 0, track?.SupportEnd ?? 0, main, a, b, CompareViewsVisible, track != null);
             var display = track != null ? DisplayStyle.Flex : DisplayStyle.None;
             _addKeyButton.style.display = display;
             _removeKeyButton.style.display = display;
@@ -512,7 +536,8 @@ namespace VLat.Editor.Authoring
             var yaw = Math.Round(main);
             var inside = yaw > track.SupportStart && yaw < track.SupportEnd;
             foreach (var key in track.Keys) if (Math.Abs(key.Yaw - yaw) < 0.5) inside = false;
-            _addKeyButton.SetEnabled(inside && track.Keys.Count < VLat.Core.Validation.VlatValidator.MaximumKeyformKeys);
+            var levels = track.UsesPitch ? track.Keys.Count / VlatEditorDocumentController.Columns(track) : 1;
+            _addKeyButton.SetEnabled(inside && track.Keys.Count + levels <= VLat.Core.Validation.VlatValidator.MaximumKeyformKeys);
             _addKeyButton.text = "＋ " + FormatYaw(yaw) + " にキーを足す";
             _addKeyButton.tooltip = inside ? "今の角度に、今の見た目と同じ値のキーを足します。" : "効く範囲の内側で、キーのない角度にしてください。";
             _removeKeyButton.SetEnabled(_selectedTrackKey >= 0 && track.Keys.Count > 1);
@@ -526,9 +551,11 @@ namespace VLat.Editor.Authoring
             var index = SelectedTrackIndex();
             if (index < 0) return true;
             var track = _controller.Document.AppearanceTracks[index];
+            key = RailToAppearanceKey(track, key);
             if (key < 0 || key >= track.Keys.Count) return true;
             _selectedTrackKey = key;
-            if (moveCamera && _preview != null) _preview.SetAngles(VlatPreviewView.Main, (float)track.Keys[key].Yaw, _previewPitch.value);
+            if (moveCamera && _preview != null)
+                _preview.SetAngles(VlatPreviewView.Main, (float)track.Keys[key].Yaw, track.Keys[key].Pitch.HasValue ? (float)track.Keys[key].Pitch.Value : _previewPitch.value);
             RefreshAll();
             return true;
         }
@@ -539,6 +566,8 @@ namespace VLat.Editor.Authoring
             var index = SelectedTrackIndex();
             if (index < 0) return true;
             var track = _controller.Document.AppearanceTracks[index];
+            key = RailToAppearanceKey(track, key);
+            if (key < 0) return true;
             var moved = -1;
             ApplyChange(() => (moved = _controller.UpdateAppearanceKey(index, key, yaw, track.Keys[key].Value)) >= 0);
             if (moved >= 0) _selectedTrackKey = moved;
@@ -552,8 +581,10 @@ namespace VLat.Editor.Authoring
             if (index < 0) return true;
             var yaw = Math.Round(_preview.GetViewState(VlatPreviewView.Main).Yaw);
             var value = CurrentTrackValue(index, yaw);
+            var track = _controller.Document.AppearanceTracks[index];
+            var overrideBase = track.Blend == AppearanceBlendModes.Override ? MaterialBase(track) : null;
             var added = -1;
-            ApplyChange(() => (added = _controller.AddAppearanceKey(index, yaw, value)) >= 0);
+            ApplyChange(() => (added = _controller.AddAppearanceKey(index, yaw, value, overrideBase)) >= 0);
             if (added >= 0) { _selectedTrackKey = added; RefreshAll(); }
             return true;
         }
@@ -571,9 +602,11 @@ namespace VLat.Editor.Authoring
             if (!IsAppearanceContext) return false;
             var index = SelectedTrackIndex();
             if (index < 0) return true;
-            var count = _controller.Document.AppearanceTracks[index].Keys.Count;
+            var track = _controller.Document.AppearanceTracks[index];
+            var count = RailKeys(track).Count;
             if (count == 0) return true;
-            AppearanceKeyClicked(Mathf.Clamp(_selectedTrackKey < 0 ? 0 : _selectedTrackKey + direction, 0, count - 1), true);
+            var current = AppearanceKeyToRail(track, _selectedTrackKey);
+            AppearanceKeyClicked(Mathf.Clamp(current < 0 ? 0 : current + direction, 0, count - 1), true);
             return true;
         }
 
@@ -583,7 +616,7 @@ namespace VLat.Editor.Authoring
             var track = _controller.Document.AppearanceTracks[index];
             var immutable = track.ToImmutable();
             var evaluator = new VLat.Core.Evaluation.AppearanceEvaluator(new[] { immutable });
-            evaluator.Evaluate(yaw);
+            evaluator.Evaluate(yaw, track.UsesPitch ? LevelPitch(track, ActiveAppearanceLevel(track)) : 0);
             var value = new double[Math.Max(1, AppearanceTrackKinds.Components(track.Kind))];
             var baseValue = VlatAuthoringAppearanceTrack.NeutralValue(track.Kind, track.Blend);
             if (track.Blend == AppearanceBlendModes.Override) baseValue = MaterialBase(track) ?? baseValue;
@@ -600,12 +633,15 @@ namespace VLat.Editor.Authoring
             var materials = OriginalMaterials(renderer);
             if (track.MaterialSlot < 0 || track.MaterialSlot >= materials.Length || materials[track.MaterialSlot] == null) return null;
             var material = materials[track.MaterialSlot];
-            if (!material.HasProperty(track.Property)) return null;
+            var property = track.Property;
+            if (!string.IsNullOrEmpty(track.Semantic))
+                property = KakudollShaderProfiles.Resolve(material, track.Semantic, out var binding, out _) ? binding.Property : null;
+            if (string.IsNullOrEmpty(property) || !material.HasProperty(property) || track.Kind == AppearanceTrackKinds.Texture) return null;
             switch (track.Kind)
             {
-                case AppearanceTrackKinds.Color: { var c = material.GetColor(track.Property); return new double[] { c.r, c.g, c.b, c.a }; }
-                case AppearanceTrackKinds.Vector: { var v = material.GetVector(track.Property); return new double[] { v.x, v.y, v.z, v.w }; }
-                default: return new double[] { material.GetFloat(track.Property) };
+                case AppearanceTrackKinds.Color: { var c = material.GetColor(property); return new double[] { c.r, c.g, c.b, c.a }; }
+                case AppearanceTrackKinds.Vector: { var v = material.GetVector(property); return new double[] { v.x, v.y, v.z, v.w }; }
+                default: return new double[] { material.GetFloat(property) };
             }
         }
 
@@ -654,11 +690,13 @@ namespace VLat.Editor.Authoring
             var name = track.MeshBinding >= 0 && track.MeshBinding < bindings.Count && bindings[track.MeshBinding] != null
                 ? bindings[track.MeshBinding].HierarchyPath : "(未設定)";
             var slot = track.MaterialSlot < 0 ? "全体" : "slot " + track.MaterialSlot;
-            return name + " / " + slot + (string.IsNullOrEmpty(track.Property) ? string.Empty : " / " + track.Property);
+            return name + " / " + slot + (string.IsNullOrEmpty(track.Semantic) ? string.Empty : " / " + SemanticLabel(track.Semantic)) +
+                (string.IsNullOrEmpty(track.Property) ? string.Empty : " / " + track.Property);
         }
 
         private static string BlendLabel(string blend) =>
-            blend == AppearanceBlendModes.Override ? "置き換える" : blend == AppearanceBlendModes.Add ? "足す" : "掛ける";
+            blend == AppearanceBlendModes.Override ? "置き換える" : blend == AppearanceBlendModes.Add ? "足す" :
+            blend == AppearanceBlendModes.Switch ? "切り替える" : blend == AppearanceBlendModes.Crossfade ? "混ぜる" : "掛ける";
 
         private static string SupportLabel(AppearanceSupportLevel level)
         {
@@ -677,6 +715,8 @@ namespace VLat.Editor.Authoring
             {
                 case VlatEditorModule.Visibility: return AppearanceTrackKinds.Visibility;
                 case VlatEditorModule.Opacity: return AppearanceTrackKinds.Opacity;
+                case VlatEditorModule.Texture: return AppearanceTrackKinds.Texture;
+                case VlatEditorModule.RenderState: return AppearanceTrackKinds.RenderQueue;
                 default: return AppearanceTrackKinds.Float;
             }
         }
@@ -697,8 +737,7 @@ namespace VLat.Editor.Authoring
             {
                 if ((shader.GetPropertyFlags(i) & ShaderPropertyFlags.HideInInspector) != 0) continue;
                 var name = shader.GetPropertyName(i);
-                var outline = name.IndexOf("outline", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (outline != outlineOnly) continue;
+                if (outlineOnly && name.IndexOf("outline", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 string kind;
                 switch (shader.GetPropertyType(i))
                 {

@@ -46,18 +46,19 @@ namespace VLat.Editor.Authoring
             // 引き終えた角度がキーと重なったら、そのキーを選ぶ（引いている途中は選択を変えない）。
             _rail.ScrubEnded = key =>
             {
-                if (key >= 0 && !AppearanceKeyClicked(key, false)) SelectKey(key, false);
+                if (key >= 0 && !AppearanceKeyClicked(key, false)) SelectKey(RailToGroupKey(key), false);
             };
             _rail.KeyClicked = key =>
             {
-                if (!AppearanceKeyClicked(key, true)) SelectKey(key, true);
+                if (!AppearanceKeyClicked(key, true)) SelectKey(RailToGroupKey(key), true);
             };
             _rail.KeyMoved = (key, yaw) =>
             {
                 if (AppearanceKeyMoved(key, yaw)) return;
                 var g = DisplayGroupIndex();
                 if (g < 0) return;
-                ApplyChange(() => _controller.UpdateKeyformYaw(g, key, yaw));
+                var keyIndex = RailToGroupKey(key);
+                ApplyChange(() => _controller.UpdateKeyformYaw(g, keyIndex, yaw));
                 var selected = _controller.Selection.FindKeyformIndex(_controller.Document);
                 if (selected >= 0) MoveMainCameraToKey(selected);
             };
@@ -109,6 +110,13 @@ namespace VLat.Editor.Authoring
             if (_preview.MoveCameraToKeyform(VlatPreviewView.Main, keyIndex)) RenderAndRefreshPreview();
         }
 
+        // レールのひし形の番号（格子なら編集中の段の列）→ グループのキーの番号。
+        private int RailToGroupKey(int railIndex)
+        {
+            var g = DisplayGroupIndex();
+            return g < 0 ? railIndex : RailToKeyformKey(_controller.Document.KeyformGroups[g], railIndex);
+        }
+
         // グループは1つだけ。ファイル全体を選んでいるときもそのグループを表示に使う。
         private int DisplayGroupIndex()
         {
@@ -143,7 +151,8 @@ namespace VLat.Editor.Authoring
             yaw = 0;
             atCurrentAngle = false;
             var group = _controller.Document.KeyformGroups[g];
-            if (group.Keys.Count >= VlatValidator.MaximumKeyformKeys) return false;
+            var levels = group.UsesPitch ? group.Keys.Count / VlatEditorDocumentController.KeyformColumns(group) : 1;
+            if (group.Keys.Count + levels > VlatValidator.MaximumKeyformKeys) return false;
             var current = _preview == null ? 0d : Math.Round(_preview.GetViewState(VlatPreviewView.Main).Yaw);
             var free = current > group.SupportStart && current < group.SupportEnd;
             foreach (var key in group.Keys)
@@ -181,7 +190,7 @@ namespace VLat.Editor.Authoring
             if (g >= 0)
             {
                 group = document.KeyformGroups[g];
-                foreach (var key in group.Keys)
+                foreach (var key in KeyformRailKeys(group))
                 {
                     _railKeys.Add(key.Yaw);
                     _railShapes.Add(key.Deltas.Count != 0);
@@ -191,7 +200,7 @@ namespace VLat.Editor.Authoring
             var main = _preview == null ? 0f : _preview.GetViewState(VlatPreviewView.Main).Yaw;
             var a = _preview == null ? 45f : _preview.GetViewState(VlatPreviewView.SubA).Yaw;
             var b = _preview == null ? 90f : _preview.GetViewState(VlatPreviewView.SubB).Yaw;
-            _rail.SetState(_railKeys, _railShapes, k, group != null,
+            _rail.SetState(_railKeys, _railShapes, group == null ? -1 : KeyformKeyToRail(group, k), group != null,
                 group?.SupportStart ?? 0, group?.SupportEnd ?? 0, main, a, b,
                 CompareViewsVisible, group != null);
 
@@ -215,7 +224,7 @@ namespace VLat.Editor.Authoring
                 _addKeyButton.tooltip = "キーは " + VlatValidator.MaximumKeyformKeys + " 個までです。";
             }
 
-            var canRemove = k >= 0 && group.Keys.Count > 1;
+            var canRemove = k >= 0 && (group.UsesPitch ? VlatEditorDocumentController.KeyformColumns(group) > 1 : group.Keys.Count > 1);
             _removeKeyButton.SetEnabled(canRemove);
             _removeKeyButton.tooltip = k < 0
                 ? "キーを選ぶと消せます。"
@@ -243,12 +252,13 @@ namespace VLat.Editor.Authoring
             }
 
             BuildPartSection(g, group);
+            if (IsGroupBound(g)) BuildKeyformPitchSection(g, group);
         }
 
         private void BuildKeySection(int g, VlatAuthoringKeyformGroup group, int k)
         {
             var key = group.Keys[k];
-            AddHeading(FormatYaw(key.Yaw) + " のキー");
+            AddHeading(FormatYaw(key.Yaw) + (key.Pitch.HasValue ? " / " + VlatEditorDocumentController.FormatPitch(key.Pitch.Value) : string.Empty) + " のキー");
             AddKeyformDouble("角度", "keyform-yaw", key.Yaw, value => _controller.UpdateKeyformYaw(g, k, value));
             var state = new Label(key.Deltas.Count == 0
                 ? "まだ形を変えていません（元の形のままです）。"

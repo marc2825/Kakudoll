@@ -219,9 +219,9 @@ namespace VLat.Tests.Edit
             var manifest = Path.Combine(directory, "editor-session.json");
             if (mode == "version")
             {
-                // 現行manifest版(v4)に依存せず、未知版を確実に書き込む。
+                // 現行manifest版(v5)に依存せず、未知版を確実に書き込む。
                 var json = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(manifest));
-                Assert.That((int)json["version"], Is.EqualTo(4));
+                Assert.That((int)json["version"], Is.EqualTo(5));
                 json["version"] = 99;
                 File.WriteAllText(manifest, json.ToString());
             }

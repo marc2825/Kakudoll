@@ -245,9 +245,10 @@ namespace VLat.Editor.Authoring
             if (StepAppearanceKey(direction)) return;
             var g = DisplayGroupIndex();
             if (g < 0) return;
-            var keys = _controller.Document.KeyformGroups[g].Keys;
+            var group = _controller.Document.KeyformGroups[g];
+            var keys = KeyformRailKeys(group);
             if (keys.Count == 0) return;
-            var current = _controller.Selection.FindKeyformIndex(_controller.Document);
+            var current = KeyformKeyToRail(group, _controller.Selection.FindKeyformIndex(_controller.Document));
             int next;
             if (current >= 0)
             {
@@ -268,7 +269,7 @@ namespace VLat.Editor.Authoring
                 }
             }
 
-            SelectKey(next, true);
+            SelectKey(RailToKeyformKey(group, next), true);
         }
 
         private void AdjustBrush(float factor)

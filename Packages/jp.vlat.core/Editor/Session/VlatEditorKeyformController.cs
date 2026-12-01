@@ -11,8 +11,7 @@ namespace VLat.Editor.Authoring
         internal bool AddKeyformGroup()
         {
             RequireDocument();
-            if (Document.KeyformGroups.Count != 0 || Document.Bands.Count != 0 ||
-                Document.Layers.Count != 0 || Document.Textures.Count != 0)
+            if (Document.KeyformGroups.Count != 0 || Document.Bands.Count != 0 || Document.Layers.Count != 0)
                 return RejectKeyform("$.keyformGroups", "グループは 1 つだけ作れます。新しいファイルで作ってください。");
             var group = new VlatAuthoringKeyformGroup();
             group.Keys.Add(new VlatAuthoringKeyform { Yaw = 0 });
@@ -56,6 +55,7 @@ namespace VLat.Editor.Authoring
         internal bool AddKeyform(int groupIndex, double yaw)
         {
             var group = GetKeyformGroup(groupIndex);
+            if (group.UsesPitch) return AddKeyformGridColumn(groupIndex, yaw);
             var yaws = KeyformYaws(group);
             yaws.Add(yaw);
             if (!ValidateKeyformAngles(group, group.Id, group.SupportStart, group.SupportEnd, yaws)) return false;
@@ -71,6 +71,7 @@ namespace VLat.Editor.Authoring
             var group = GetKeyformGroup(groupIndex);
             if (keyIndex < 0 || keyIndex >= group.Keys.Count)
                 return RejectKeyform("$.keyformGroups[0].keys", "選択キーが存在しません。");
+            if (group.UsesPitch) return RemoveKeyformGridColumn(groupIndex, keyIndex);
             if (group.Keys.Count <= 1)
                 return RejectKeyform("$.keyformGroups[0].keys", "最後のキーは消せません。はじめからやり直すときは、グループを消します。");
             var removedYaw = group.Keys[keyIndex].Yaw;
@@ -83,6 +84,7 @@ namespace VLat.Editor.Authoring
         internal bool UpdateKeyformYaw(int groupIndex, int keyIndex, double yaw)
         {
             var group = GetKeyformGroup(groupIndex);
+            if (group.UsesPitch) return MoveKeyformGridColumn(groupIndex, keyIndex, yaw);
             var yaws = KeyformYaws(group);
             yaws[keyIndex] = yaw;
             if (!ValidateKeyformAngles(group, group.Id, group.SupportStart, group.SupportEnd, yaws, keyIndex)) return false;

@@ -29,10 +29,10 @@ namespace VLat.Editor.Authoring
 
         // 現在の角度にキーを1つ持つトラックを作る。キーの値は中立（見た目は変わらない）から始める。
         internal int AddAppearanceTrack(string kind, GameObject avatarRoot, Renderer renderer, int materialSlot,
-            string property, string blend, double keyYaw, Mesh sourceMesh = null)
+            string property, string blend, double keyYaw, Mesh sourceMesh = null, string semantic = null)
         {
             RequireDocument();
-            if (Document.Bands.Count != 0 || Document.Layers.Count != 0 || Document.Textures.Count != 0)
+            if (Document.Bands.Count != 0 || Document.Layers.Count != 0)
                 return RejectAppearanceIndex("$.appearanceTracks", "旧形式（v0.1）のファイルには外観トラックを足せません。新しいファイルで作ってください。");
             if (Document.AppearanceTracks.Count >= VlatValidator.MaximumAppearanceTracks)
                 return RejectAppearanceIndex("$.appearanceTracks", "外観トラックは64本までです。");
@@ -42,9 +42,10 @@ namespace VLat.Editor.Authoring
             var track = new VlatAuthoringAppearanceTrack
             {
                 Kind = kind, MaterialSlot = materialSlot,
-                Property = AppearanceTrackKinds.HasProperty(kind) ? property : string.Empty,
+                Property = AppearanceTrackKinds.HasProperty(kind) && string.IsNullOrEmpty(semantic) ? property : string.Empty,
                 Blend = AppearanceTrackKinds.HasProperty(kind) ? blend : string.Empty,
-                Name = DefaultTrackName(kind, property),
+                Semantic = semantic,
+                Name = DefaultTrackName(kind, string.IsNullOrEmpty(semantic) ? property : semantic),
             };
             var start = WrapStart(keyYaw - 45);
             track.SupportStart = start;
@@ -120,9 +121,10 @@ namespace VLat.Editor.Authoring
             return true;
         }
 
-        internal int AddAppearanceKey(int index, double yaw, IReadOnlyList<double> value)
+        internal int AddAppearanceKey(int index, double yaw, IReadOnlyList<double> value, IReadOnlyList<double> overrideBase = null)
         {
             var track = GetAppearanceTrack(index);
+            if (track.UsesPitch) return AddAppearanceGridColumn(index, yaw, overrideBase);
             var candidate = Clone(track);
             var key = new VlatAuthoringAppearanceKey { Yaw = yaw };
             key.Value.AddRange(value);
@@ -144,6 +146,7 @@ namespace VLat.Editor.Authoring
             }
             var current = track.Keys[keyIndex];
             if (current.Yaw == yaw && SameValues(current.Value, value)) { CompleteUnchanged(); return keyIndex; }
+            if (track.UsesPitch) return UpdateAppearanceGridKey(index, keyIndex, yaw, value);
             var candidate = Clone(track);
             candidate.Keys[keyIndex].Yaw = yaw;
             candidate.Keys[keyIndex].Value.Clear();
@@ -160,6 +163,7 @@ namespace VLat.Editor.Authoring
             var track = GetAppearanceTrack(index);
             if (keyIndex < 0 || keyIndex >= track.Keys.Count)
                 return RejectAppearance("$.appearanceTracks[" + index + "].keys", "選択キーが存在しません。");
+            if (track.UsesPitch) return RemoveAppearanceGridColumn(index, keyIndex);
             if (track.Keys.Count <= 1)
                 return RejectAppearance("$.appearanceTracks[" + index + "].keys", "最後のキーは消せません。要らなければトラックを削除してください。");
             VlatAuthoringCommands.RemoveAppearanceKey(Document, index, keyIndex);
@@ -185,13 +189,23 @@ namespace VLat.Editor.Authoring
                 foreach (var slot in binding.Materials) if (slot != null && slot.Slot == candidate.MaterialSlot) found = true;
                 if (!found) return RejectAppearance(path + ".target.materialSlot", "このRendererにないMaterial slotです。");
             }
+            for (var i = 0; i < Document.AppearanceTracks.Count; i++)
+            {
+                var other = Document.AppearanceTracks[i];
+                if (i == replacing || other == null || other.MeshBinding != candidate.MeshBinding || other.MaterialSlot != candidate.MaterialSlot) continue;
+                if (AppearanceTrackKinds.IsDiscrete(candidate.Kind) && other.Kind == candidate.Kind &&
+                    other.Property == candidate.Property && other.Semantic == candidate.Semantic)
+                    return RejectAppearance(path, candidate.Kind == AppearanceTrackKinds.Texture
+                        ? "同じテクスチャを切り替えるトラックは1本までです。既存のトラックにキーを足してください。"
+                        : "同じMaterialのRender Queueのトラックは1本までです。");
+            }
             if (!AppearanceTrackKinds.HasProperty(candidate.Kind)) return true;
             for (var i = 0; i < Document.AppearanceTracks.Count; i++)
             {
                 var other = Document.AppearanceTracks[i];
                 if (i == replacing || other == null || !AppearanceTrackKinds.HasProperty(other.Kind)) continue;
                 if (other.MeshBinding != candidate.MeshBinding || other.MaterialSlot != candidate.MaterialSlot ||
-                    other.Property != candidate.Property) continue;
+                    other.Property != candidate.Property || other.Semantic != candidate.Semantic) continue;
                 if (other.Kind != candidate.Kind)
                     return RejectAppearance(path + ".kind", "同じプロパティを別の種類（色・数値・ベクトル）で操作するトラックがあります。");
                 if (other.Blend == AppearanceBlendModes.Override && candidate.Blend == AppearanceBlendModes.Override)
@@ -214,7 +228,8 @@ namespace VLat.Editor.Authoring
             var copy = VlatAuthoringAppearanceTrack.FromImmutable(new AppearanceTrack(
                 string.IsNullOrEmpty(track.Id) ? "candidate" : track.Id, null, track.Kind, track.Enabled,
                 new AppearanceTarget(track.MeshBinding, track.MaterialSlot), track.Property, track.Blend,
-                track.Interpolation, track.SupportStart, track.SupportEnd, Array.Empty<AppearanceKey>()));
+                track.Interpolation, track.SupportStart, track.SupportEnd, Array.Empty<AppearanceKey>(),
+                string.IsNullOrEmpty(track.Semantic) ? null : track.Semantic, track.PitchSupportStart, track.PitchSupportEnd));
             copy.Name = track.Name;
             foreach (var key in track.Keys) copy.Keys.Add(key?.Copy());
             return copy;
@@ -240,10 +255,26 @@ namespace VLat.Editor.Authoring
 
         private static string DefaultTrackName(string kind, string property)
         {
+            switch (property)
+            {
+                case AppearanceSemantics.Outline: return "輪郭線の表示";
+                case AppearanceSemantics.OutlineWidth: return "輪郭線の幅";
+                case AppearanceSemantics.OutlineColor: return "輪郭線の色";
+                case AppearanceSemantics.ShadowColor: return "影の色";
+                case AppearanceSemantics.ShadingThreshold: return "陰影の境界";
+                case AppearanceSemantics.ShadingSoftness: return "陰影のぼかし";
+                case AppearanceSemantics.LightDirection: return "光の向き";
+                case AppearanceSemantics.DepthOffset: return "深度オフセット";
+                case AppearanceSemantics.MainTexture: return "主テクスチャ";
+                case AppearanceSemantics.ShadowTexture: return "影テクスチャ";
+                case AppearanceSemantics.EmissionTexture: return "発光テクスチャ";
+                case AppearanceSemantics.NormalTexture: return "法線マップ";
+            }
             switch (kind)
             {
                 case AppearanceTrackKinds.Visibility: return "表示";
                 case AppearanceTrackKinds.Opacity: return "不透明度";
+                case AppearanceTrackKinds.RenderQueue: return "Render Queue";
                 default: return property;
             }
         }

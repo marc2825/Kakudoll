@@ -11,6 +11,9 @@ namespace VLat.Editor.Authoring
     {
         [SerializeField, HideInInspector] private string _editorIdentity = VlatAuthoringIdentity.NewIdentity();
         [SerializeField] private double _yaw;
+        // v0.4のPitchの格子（_hasPitchがfalseならYawだけ）。
+        [SerializeField] private bool _hasPitch;
+        [SerializeField] private double _pitch;
         // Recovery manifest v1/v2の旧snapshotを読むための旧表現。直列化時は常に空にする。
         [SerializeField, HideInInspector] private List<VlatAuthoringVertexDelta> _deltas = new List<VlatAuthoringVertexDelta>();
         // v3の表現。VlatAuthoringDeltaPackingのbase64。空文字列は差分なし。
@@ -20,7 +23,12 @@ namespace VLat.Editor.Authoring
 
         internal string EditorIdentity => VlatAuthoringIdentity.Ensure(ref _editorIdentity);
         internal double Yaw { get => _yaw; set => _yaw = value; }
-        // 空列は明示的中立キー。法線はv0.2では使用しない。
+        internal double? Pitch
+        {
+            get => _hasPitch ? _pitch : (double?)null;
+            set { _hasPitch = value.HasValue; _pitch = value ?? 0; }
+        }
+        // 空列は明示的中立キー。法線差分はv0.4（0.2.0・0.3.0の文書では保存時に拒否する）。
         internal List<VlatAuthoringVertexDelta> Deltas => _runtimeDeltas ??= new List<VlatAuthoringVertexDelta>();
         // pack済み差分を復元できなかった場合の理由。正常時はnull。保存・Recovery復元はこれを拒否する。
         internal string SerializationError => _serializationError;
@@ -91,6 +99,9 @@ namespace VLat.Editor.Authoring
         [SerializeField] private string _interpolation = "yaw-smoothstep";
         [SerializeField] private double _supportStart = -120;
         [SerializeField] private double _supportEnd = 120;
+        [SerializeField] private bool _hasPitchSupport;
+        [SerializeField] private double _pitchSupportStart = -60;
+        [SerializeField] private double _pitchSupportEnd = 60;
         [SerializeField] private List<VlatAuthoringKeyform> _keys = new List<VlatAuthoringKeyform>();
 
         internal string EditorIdentity => VlatAuthoringIdentity.Ensure(ref _editorIdentity);
@@ -101,6 +112,24 @@ namespace VLat.Editor.Authoring
         internal string Interpolation { get => _interpolation; set => _interpolation = value; }
         internal double SupportStart { get => _supportStart; set => _supportStart = value; }
         internal double SupportEnd { get => _supportEnd; set => _supportEnd = value; }
+        internal double? PitchSupportStart
+        {
+            get => _hasPitchSupport ? _pitchSupportStart : (double?)null;
+            set { _hasPitchSupport = value.HasValue; if (value.HasValue) _pitchSupportStart = value.Value; }
+        }
+        internal double? PitchSupportEnd
+        {
+            get => _hasPitchSupport ? _pitchSupportEnd : (double?)null;
+            set { _hasPitchSupport = value.HasValue; if (value.HasValue) _pitchSupportEnd = value.Value; }
+        }
+        internal bool UsesPitch => _interpolation == VLat.Core.Model.ViewInterpolations.YawPitch;
         internal List<VlatAuthoringKeyform> Keys => _keys;
+
+        // 格子のキーはPitchの段ごと（Pitch昇順）にYaw昇順。Yawだけならyaw昇順（従来どおり）。
+        internal void SortKeys() => _keys.Sort((a, b) =>
+        {
+            var pitch = (a.Pitch ?? 0).CompareTo(b.Pitch ?? 0);
+            return pitch != 0 ? pitch : a.Yaw.CompareTo(b.Yaw);
+        });
     }
 }
