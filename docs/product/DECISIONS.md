@@ -179,3 +179,31 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   実行中に他の仕組みが同じプロパティを変えると反映しない。
 - K-052: v0.1 から v0.3 へは自動変換しない。`VlatMigrationReport` が項目ごとの再現度（同じ / 近い / 違う / 表せない）を示すだけにする。
   smootherstep と smoothstep の重みの差は最大 0.054、Pitch・ヒステリシス・textureIndex・renderQueue は表せないか結果が違う。
+
+## 2026-12-01 — v0.4（編集機能の拡充・Shader統合・NDMF）
+
+根拠と検証: [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md) §8、[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)、[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)、
+[VIEW_EDITING_V04_VALIDATION.md](../experiments/VIEW_EDITING_V04_VALIDATION.md)。VRChat クライアントでは未確認。
+
+- K-053: 形式 v0.4.0 を足す。Pitch、texture・renderQueue トラック、semantic、Keyform の法線差分、textures は 0.4.0 の文書でだけ使える。
+  版は中身から決め、表せる最も古い版にする（Yaw だけの文書は今までどおり 0.2.0・0.3.0）。古い実装は 0.4.0 を strict JSON で拒否する。
+- K-054: Pitch は「段（Pitch）× 列（Yaw）」の格子にする。重みは軸ごとの smoothstep の積で、Yaw だけの配置は従来とビット単位で同じ重み。
+  Pitch の支持区間は ±90° の内側なので、格子のトラックは極で必ず中立になる。別トラックの積・散布補間・球面パラメータ化は採らない（§8.1 の比較）。
+- K-055: Shader に依存しない「意味（semantic）」をトラックに持たせ、実際のプロパティは Runtime の Shader プロファイル（Kakudoll Toon・lilToon 2.x・
+  MToon 1.0/0.x・Standard）で決める。プロファイルのない Shader は未対応と報告し、名前に Outline を含むだけのプロパティを対応とみなさない。
+  v0.3 の Experimental の輪郭線（生のプロパティ名）は「色・マテリアル」モジュールで編集できるまま残す（データは変えない）。
+- K-056: texture トラックは switch と crossfade。CPU Runtime は MaterialPropertyBlock で切り替え（crossfade は切り替えで近似と報告）、
+  GPU Runtime は「元 + 差し替え 3 枚」の重みを LUT に焼き、Shader で混ぜる（重みは LUT の 4 成分。Texture2DArray・Atlas は採らない）。
+- K-057: renderQueue トラックは CPU Runtime だけ（Render Queue だけを変えた Material の複製に差し替える。per-camera mode では Camera ごと）。
+  GPU Runtime・VRChat では視点ごとに Render Queue を変えられないので未対応と報告し、代わりに深度オフセット（`render.depthOffset`、視点へ向かう線の上で
+  World 位置を近づける）を GPU の Shader に入れる。Render Queue・深度テスト・描画順序は別の仕組みとして文書と UI で区別する。
+- K-058: Keyform の法線差分は bind-mesh-local の加算量。CPU は BlendShape の法線差分と、接線を新しい法線に直交させる接線差分（tangent.w は保つ）、
+  GPU は同じ delta texture の配置の別 texture で `n += σ Q Δn/‖n_bind‖`、σ は編集前の法線（または接線）から取る。v0.1 の `VlatApplier` は接線を変えない（従来どおり）。
+- K-059: lilToon は公式のカスタム Shader 機構（`.lilcontainer`、公式テンプレート）で拡張し、lilToon 本体を変えない。プロパティは custom_insert.hlsl で
+  マクロとして包み直し、LUT の行がなければ元の値を返す。ソースはパッケージの `lilToon~`（Unity が読まない）に置き、Editor の操作で
+  `Assets/Kakudoll/lilToon/` へ写す（lilToon の取り込み処理がファイルとして読むため、`file:`・Git の導入でも動く）。
+- K-060: NDMF は別 asmdef（NDMF があるときだけコンパイル）にし、処理の中身は NDMF なしで試せる `KakudollAvatarBuild` に置く。
+  Generic platform では Player の指定で CPU のまま／GPU へ焼き込み、VRChat platform では Kakudoll の実行時コンポーネントをすべて外して
+  「効果を含めない」と報告する（C# なしの VRChat 向け Runtime は実機検証まで正式な方式にしない）。Transforming phase で Modular Avatar の後に動く。
+- K-061: Recovery manifest を v5 にする（v0.4 のフィールドを旧実装が黙って落とさない）。v1〜v4 は読める。
+- K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b に Compiler が入っていなかった。この folder だけを例外にする。

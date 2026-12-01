@@ -59,13 +59,20 @@ namespace VLat.Tests.Edit
                     var referenceNormals = rig.ReferenceNormals(headYaw, headPitch);
                     var bindTangents = rig.SkinnedTangentLengths();
                     double max = 0, nmax = 0, dmax = 0, lmax = 0;
+                    var bindNormals = rig.Mesh.normals;
+                    var bindTangentVectors = rig.Mesh.tangents;
                     for (var i = 0; i < rig.Mesh.vertexCount; i++)
                     {
-                        if (!rig.Rigid[i]) continue;
+                        // 法線の長さが0の頂点（球の極）はCompilerが対象外にし、法線の向きも定まらないので比べない（ビルド報告の数で確かめる）。
+                        if (!rig.Rigid[i] || bindNormals[i].sqrMagnitude < 1e-12f) continue;
                         max = Math.Max(max, (gpu[i] - reference[i]).magnitude);
-                        var n = gpu.Length > 0 ? normals[i] : default;
+                        var n = normals[i];
                         var cos = Dot(Normalize(n), referenceNormals[i]);
                         nmax = Math.Max(nmax, Math.Acos(Math.Min(1, Math.Max(-1, cos))) * 180 / Math.PI);
+                        // N2は、bind時に正しい接線の枠（法線と直交、長さあり）を持ち、この視点で法線差分が効いている頂点で見る。
+                        var t0 = new Vector3(bindTangentVectors[i].x, bindTangentVectors[i].y, bindTangentVectors[i].z);
+                        var validFrame = t0.sqrMagnitude > 1e-8f && Mathf.Abs(Vector3.Dot(bindNormals[i].normalized, t0.normalized)) < 1e-3f;
+                        if (!validFrame || !rig.NormalChanged(i, headYaw, headPitch)) continue;
                         dmax = Math.Max(dmax, Math.Abs(Dot(Normalize(n), Normalize(tangents[i]))));
                         lmax = Math.Max(lmax, Math.Abs(tangents[i].magnitude / bindTangents[i] - 1));
                     }
@@ -76,6 +83,9 @@ namespace VLat.Tests.Edit
             Write("v04-geometry.csv", csv.ToString());
             Write("v04-build-report.json", JsonUtility.ToJson(build.Report, true));
             Debug.Log($"[KakudollGpuV04] G1-P {worst * 1000:F5} mm, N1 {normalWorst:F4} deg, N2 dot {dotWorst:E2} length {lengthWorst:E2}");
+            // NUnitの比較はNaNを全ての数より小さいとみなすため、NaNを先に拒否する（1回目の測定でNaNが閾値を通った）。
+            Assert.That(double.IsNaN(worst) || double.IsNaN(normalWorst) || double.IsNaN(dotWorst) || double.IsNaN(lengthWorst), Is.False,
+                $"NaN: G1-P {worst} N1 {normalWorst} N2 {dotWorst}/{lengthWorst}");
             Assert.That(worst, Is.LessThanOrEqualTo(GeometryThreshold), "G1-P");
             Assert.That(normalWorst, Is.LessThanOrEqualTo(NormalAngleThresholdDegrees), "N1");
             Assert.That(dotWorst, Is.LessThanOrEqualTo(TangentDotThreshold), "N2: 法線と接線の直交");
@@ -129,6 +139,7 @@ namespace VLat.Tests.Edit
             Write("v04-lut.csv", csv.ToString());
             Write("v04-lut-report.json", JsonUtility.ToJson(build.Report, true));
             Debug.Log($"[KakudollGpuV04] A1-P/T1/D1 max {valueWorst:E3}, A2-P nearest mismatches {nearestMismatch}");
+            Assert.That(double.IsNaN(valueWorst), Is.False, "NaN");
             Assert.That(valueWorst, Is.LessThanOrEqualTo(PitchLutThreshold), "A1-P・T1・D1");
             Assert.That(nearestMismatch, Is.Zero, "A2-P");
         }
@@ -197,7 +208,7 @@ namespace VLat.Tests.Edit
                 Face = faceObject.AddComponent<SkinnedMeshRenderer>();
                 const int segments = 48;
                 var rings = segments * 3 / 4;
-                var vertices = new List<Vector3>(); var weights = new List<BoneWeight>();
+                var vertices = new List<Vector3>(); var weights = new List<BoneWeight>(); var uvs = new List<Vector2>();
                 var center = Head.position + new Vector3(0, 0.08f, 0.02f);
                 for (var r = 0; r <= rings; r++)
                     for (var s = 0; s <= segments; s++)
@@ -205,6 +216,7 @@ namespace VLat.Tests.Edit
                         var theta = Math.PI * r / rings; var phi = 2 * Math.PI * s / segments;
                         var v = new Vector3((float)(Math.Sin(theta) * Math.Sin(phi)), (float)Math.Cos(theta), (float)(Math.Sin(theta) * Math.Cos(phi)));
                         vertices.Add(center + new Vector3(v.x * 0.09f, v.y * 0.11f, v.z * 0.1f));
+                        uvs.Add(new Vector2((float)s / segments, (float)r / rings));
                         weights.Add(v.y < -0.55f
                             ? new BoneWeight { boneIndex0 = 3, weight0 = 0.6f, boneIndex1 = 2, weight1 = 0.4f }
                             : new BoneWeight { boneIndex0 = 3, weight0 = 1f });
@@ -219,6 +231,7 @@ namespace VLat.Tests.Edit
                     }
                 Mesh = new Mesh { name = "GridFace", indexFormat = IndexFormat.UInt32 };
                 Mesh.SetVertices(vertices);
+                Mesh.SetUVs(0, uvs);
                 Mesh.subMeshCount = 2;
                 Mesh.SetTriangles(front, 0); Mesh.SetTriangles(back, 1);
                 Mesh.boneWeights = weights.ToArray();
@@ -396,6 +409,23 @@ namespace VLat.Tests.Edit
                 }
                 return result;
             }
+
+            // この視点で法線差分が0でない頂点か。
+            internal bool NormalChanged(int i, double yaw, double pitch)
+            {
+                if (!_reference.HasNormals) return false;
+                if (_normalCache == null || _normalCacheYaw != yaw || _normalCachePitch != pitch)
+                {
+                    _normalCache = new Float3[Mesh.vertexCount];
+                    _reference.EvaluateNormals(yaw, pitch, _normalCache);
+                    _normalCacheYaw = yaw; _normalCachePitch = pitch;
+                }
+                var d = _normalCache[i];
+                return d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-10;
+            }
+
+            private Float3[] _normalCache;
+            private double _normalCacheYaw = double.NaN, _normalCachePitch = double.NaN;
 
             // 頭部剛体の頂点の、skinning後の接線の長さ（接線を直交させても保つべき長さ）。
             internal double[] SkinnedTangentLengths()

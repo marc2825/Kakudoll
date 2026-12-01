@@ -1,0 +1,13 @@
+G1-P PASS max=0.00400965 threshold=0.1
+N1 PASS max=0.00737109 threshold=0.5
+N2-dot PASS max=9.42132e-08 threshold=0.002
+N2-length PASS max=2.14554e-07 threshold=0.002
+A1-P PASS max=0.000951574 threshold=0.005
+A2-P PASS max=0 threshold=0.001
+R1 PASS renderQueue reported unsupported on GPU
+L1 PASS max=0 threshold=0
+L2 PASS max=0 threshold=1
+L3-L5 yaw=-60 PASS mean=0 p99=0 effect_mean=7.65492
+L3-L5 yaw=0 PASS mean=0 p99=0 effect_mean=21.9894
+L3-L5 yaw=45 PASS mean=0 p99=0 effect_mean=18.1139
+L3-L5 yaw=90 PASS mean=0.000786675 p99=0 effect_mean=20.5121

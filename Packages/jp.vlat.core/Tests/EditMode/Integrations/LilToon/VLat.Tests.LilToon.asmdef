@@ -1,0 +1,32 @@
+{
+  "name": "VLat.Tests.LilToon",
+  "rootNamespace": "VLat.Tests.LilToon",
+  "references": [
+    "VLat.Core",
+    "VLat.Runtime",
+    "VLat.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "KAKUDOLL_LILTOON"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.lilxyzw.liltoon",
+      "expression": "2.0.0",
+      "define": "KAKUDOLL_LILTOON"
+    }
+  ],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

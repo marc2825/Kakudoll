@@ -84,9 +84,14 @@ namespace VLat.Runtime
             set => _documentPath = value ?? string.Empty;
         }
 
-        internal Vrm10Instance VrmInstance => _vrmInstance;
-        internal Transform AvatarRootOverride => _avatarRoot;
-        internal Transform HeadOverride => _headOverride;
+        /// <summary>VRM 1.0のアバター（設定されていれば）。</summary>
+        public Vrm10Instance VrmInstance => _vrmInstance;
+
+        /// <summary>VRMでないアバターのときのmeshBindingsの基準（設定されていれば）。</summary>
+        public Transform AvatarRootOverride => _avatarRoot;
+
+        /// <summary>VRMでないアバターのときの頭部（設定されていれば）。</summary>
+        public Transform HeadOverride => _headOverride;
 
         /// <summary>最後に評価したPitch（度、視点が上が正）。</summary>
         public float CurrentPitch => _currentPitch;

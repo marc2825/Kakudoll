@@ -1,0 +1,40 @@
+{
+    "keyformVertices": 1226,
+    "affectedVertices": 794,
+    "excludedNonRigidVertices": 431,
+    "tangentSigmaVertices": 0,
+    "excludedExpressionVertices": 0,
+    "normalDeltaVertices": 794,
+    "excludedDegenerateVertices": 1,
+    "pitchLevels": 2,
+    "indexChannel": "uv4",
+    "deltaTextureWidth": 794,
+    "deltaTextureHeight": 10,
+    "deltaTextureBytes": 127040,
+    "lutSamples": 256,
+    "lutPitchSamples": 91,
+    "lutRows": 7,
+    "lutBytes": 1304576,
+    "materialsCreated": 2,
+    "materials": [
+        "FaceMat (Kakudoll GPU) ← Kakudoll/View-Dependent Toon → Kakudoll/View-Dependent Toon",
+        "BangsMat (Kakudoll GPU) ← Kakudoll/View-Dependent Toon → Kakudoll/View-Dependent Toon"
+    ],
+    "channels": [
+        "float mesh 0 slot 0 _ShadeShift → LUT行 0（_ShadeShift）",
+        "color mesh 0 slot 0 _Color → LUT行 1（_Color）",
+        "texture mesh 0 slot 0 [texture.main] → LUT行 2（crossfade、差し替え 2 枚）",
+        "texture mesh 0 slot 0 [texture.shadow] → LUT行 3（switch、差し替え 1 枚）",
+        "float mesh 0 slot 0 [render.depthOffset] → LUT行 4（_KdDepthOffset）",
+        "visibility mesh 0 slot 0 [outline] → LUT行 5（輪郭線の表示）",
+        "visibility mesh 0 slot 1 → LUT行 6"
+    ],
+    "unsupported": [
+        "renderQueue mesh 0 slot 1: GPU RuntimeではRender Queueを視点ごとに変えられません（CPU Runtimeで使えます。代わりにrender.depthOffsetを検討してください）。"
+    ],
+    "warnings": [
+        "431 頂点は頭部以外のBoneにもweightがあるため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。",
+        "1 頂点は法線の長さが0のため、GPUでは形状を適用しません（面積0の三角形だけに接する頂点など）。",
+        "texture mesh 0 slot 0 [texture.main]: Pitchを使う文書のcrossfadeは、標本の間で重みを線形に補間します。"
+    ]
+}
