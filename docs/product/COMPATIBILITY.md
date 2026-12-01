@@ -12,8 +12,9 @@
 | .NET補助試験 | SDK 10.0.112、NUnit 3.13.3、Newtonsoft.Json 13.0.2 | Coreソースのみ。Unity試験とは別の証拠 |
 | VRChat SDK base/avatars | 3.10.5 | 保存済み診断TEMPの実package.jsonとAPI sourceを確認。今回導入・ビルド・uploadなし |
 | VRChat診断Unity | 2022.3.22f1 | 既存S1/S2証拠の版。今回VLat baselineをこれへ変更しない |
-| lilToon | 2.3.4 | ローカルsourceおよび調査対象VCCプロジェクトのpackage.json。VLat製品統合なし |
-| NDMF / Modular Avatar / Avatar Optimizer | 調査対象VCCプロジェクトに未導入 | 実版・実API互換性NOT RUN。将来導入時に固定・再監査 |
+| lilToon | 2.3.4 | 2026-12-01: 一般 Unity で拡張 Shader を検証（[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)）。2.3.2・1.x・他の 2.x は未検証 |
+| NDMF | 1.15.1 | 2026-12-01: Generic platform の手動焼き込みで検証（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。`nadena.dev.ndmf` 1.10.0 以上でコンパイル（versionDefines）。VRChat platform は NOT RUN |
+| Modular Avatar / Avatar Optimizer | 未導入 | 組み合わせは NOT RUN。将来導入時に固定・再監査 |
 
 API照合:
 
