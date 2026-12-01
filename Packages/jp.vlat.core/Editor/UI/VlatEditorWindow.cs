@@ -555,6 +555,7 @@ namespace VLat.Editor.Authoring
                 UpdateStatus();
                 UpdateCommandAvailability();
                 _preview.CancelKeyformDrag();
+                SyncPreviewTextures();
                 _preview.SetDocument(_controller.Document);
                 _preview.SetKeyformEditingSelection(_controller);
                 // グループは1つだけなので、ファイル全体を選んでいるときもそのグループの補正を表示する。

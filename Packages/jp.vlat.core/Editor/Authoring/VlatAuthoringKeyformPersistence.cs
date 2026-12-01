@@ -11,11 +11,11 @@ namespace VLat.Editor.Authoring
         private static void ValidateKeyformStructure(VlatAuthoringDocument source, List<VlatDiagnostic> diagnostics)
         {
             if (source.KeyformGroups.Count == 0) return;
-            var expectedVersion = source.AppearanceTracks.Count != 0 ? VlatValidator.TracksVersion : VlatValidator.KeyformVersion;
+            var expectedVersion = VlatAuthoringCommands.ContentVersion(source);
             if (source.KeyformGroups.Count != 1 || source.Layers.Count != 0 || source.Bands.Count != 0 ||
-                source.Textures.Count != 0 || source.Metadata.Version != expectedVersion)
+                (source.Textures.Count != 0 && expectedVersion != VlatValidator.ViewEditingVersion) || source.Metadata.Version != expectedVersion)
                 diagnostics.Add(VlatAuthoringResultUtility.Error("$.keyformGroups",
-                    "Keyformは単独1グループのみです（外観トラックとは併用可、v0.3.0）。Layer/AngleBand/Textureとの混在は未対応です。"));
+                    "Keyformは単独1グループのみです（外観トラックとは併用可）。Layer/AngleBandとの混在は未対応です。版は中身から決まります（" + expectedVersion + "）。"));
             long bytes = 0;
             for (var g = 0; g < source.KeyformGroups.Count; g++)
             {
@@ -28,9 +28,10 @@ namespace VLat.Editor.Authoring
                 }
                 var keys = new YawKeyform[group.Keys.Count];
                 for (var k = 0; k < keys.Length; k++)
-                    if (group.Keys[k] != null) keys[k] = new YawKeyform(group.Keys[k].Yaw, null);
+                    if (group.Keys[k] != null) keys[k] = new YawKeyform(group.Keys[k].Yaw, null, group.Keys[k].Pitch);
                 var definition = new KeyformGroup(group.Id, group.MeshBinding, group.TopologyHash,
-                    group.CoordinateSpace, group.Interpolation, group.SupportStart, group.SupportEnd, keys);
+                    group.CoordinateSpace, group.Interpolation, group.SupportStart, group.SupportEnd, keys,
+                    group.PitchSupportStart, group.PitchSupportEnd);
                 diagnostics.AddRange(VlatValidator.ValidateKeyformDefinition(definition));
                 if (group.MeshBinding < 0 || group.MeshBinding >= source.Metadata.MeshBindings.Count ||
                     source.Metadata.MeshBindings[group.MeshBinding] == null)
@@ -46,14 +47,14 @@ namespace VLat.Editor.Authoring
                     if (key.SerializationError != null)
                         diagnostics.Add(VlatAuthoringResultUtility.Error(keyPath,
                             "キーの位置差分データを復元できません（" + key.SerializationError + "）。"));
-                    bytes += (long)key.Deltas.Count * 16;
+                    var hasNormals = KeyHasNormals(key);
+                    bytes += (long)key.Deltas.Count * (hasNormals ? 28 : 16);
                     if (key.Deltas.Count == 0) continue;
-                    var vertex = new VlatAuthoringVertexDeltaModifier { MeshBinding = group.MeshBinding };
+                    var vertex = new VlatAuthoringVertexDeltaModifier { MeshBinding = group.MeshBinding, HasNormals = hasNormals };
                     vertex.Deltas.AddRange(key.Deltas);
                     ValidateModifier(source, vertex, keyPath, diagnostics);
-                    for (var v = 0; v < key.Deltas.Count; v++)
-                        if (key.Deltas[v] != null && !key.Deltas[v].NormalDelta.Equals(Vector3.zero))
-                            diagnostics.Add(VlatAuthoringResultUtility.Error(keyPath, "Keyformの法線差分は未対応です。"));
+                    if (hasNormals && expectedVersion != VlatValidator.ViewEditingVersion)
+                        diagnostics.Add(VlatAuthoringResultUtility.Error(keyPath, "Keyformの法線差分にはversion 0.4.0が必要です。"));
                 }
             }
             if (bytes > VlatValidator.MaximumKeyformBufferBytes)
@@ -72,11 +73,13 @@ namespace VLat.Editor.Authoring
                     // planはこのPack呼出の中だけで使い、結果（immutable document/buffer）へ参照を残さない。
                     // 同期処理中にAuthoring deltaは変更されないため、要素の複製は行わない。
                     var keyDeltas = group.Keys[k].Deltas;
+                    var hasNormals = KeyHasNormals(group.Keys[k]);
                     var deltas = new List<VlatAuthoringVertexDelta>(keyDeltas.Count);
                     for (var d = 0; d < keyDeltas.Count; d++)
-                        if (!keyDeltas[d].PositionDelta.Equals(Vector3.zero)) deltas.Add(keyDeltas[d]);
+                        if (!keyDeltas[d].PositionDelta.Equals(Vector3.zero) || (hasNormals && !keyDeltas[d].NormalDelta.Equals(Vector3.zero)))
+                            deltas.Add(keyDeltas[d]);
                     SortByVertexIndex(deltas);
-                    if (deltas.Count != 0) plans[k] = plan.AddVertexDelta(deltas, false);
+                    if (deltas.Count != 0) plans[k] = plan.AddVertexDelta(deltas, hasNormals);
                 }
             }
         }
@@ -94,12 +97,22 @@ namespace VLat.Editor.Authoring
                     keys[k] = new YawKeyform(group.Keys[k].Yaw, vertex == null ? null :
                         new VertexDeltaModifier(group.MeshBinding,
                             new VlatAccessor(vertex.IndicesView, "UINT32"),
-                            new VlatAccessor(vertex.PositionsView, "FLOAT32"), null));
+                            new VlatAccessor(vertex.PositionsView, "FLOAT32"),
+                            vertex.HasNormals ? new VlatAccessor(vertex.NormalsView, "FLOAT32") : null), group.Keys[k].Pitch);
                 }
                 groups[g] = new KeyformGroup(group.Id, group.MeshBinding, group.TopologyHash,
-                    group.CoordinateSpace, group.Interpolation, group.SupportStart, group.SupportEnd, keys);
+                    group.CoordinateSpace, group.Interpolation, group.SupportStart, group.SupportEnd, keys,
+                    group.PitchSupportStart, group.PitchSupportEnd);
             }
             return groups;
+        }
+    
+        // キーに法線差分（0でない）があるか（v0.4）。
+        internal static bool KeyHasNormals(VlatAuthoringKeyform key)
+        {
+            foreach (var delta in key.Deltas)
+                if (delta != null && !delta.NormalDelta.Equals(Vector3.zero)) return true;
+            return false;
         }
     }
 }

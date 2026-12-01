@@ -27,6 +27,16 @@ namespace VLat.Runtime
     /// 一般Unity向けのCPU Runtimeです。v0.2/v0.3文書のKeyform（BlendShapeとして適用）と外観トラックを再生します。
     /// VRChatでは動きません（実行時C#が必要）。v0.1文書は<see cref="VlatApplier"/>を使います。
     /// </summary>
+    /// <summary>NDMFのビルドで、このPlayerの文書をどのRuntimeで再生するか（一般Unity。VRChat向けのビルドではKakudollを含めません）。</summary>
+    public enum KakudollBuildRuntime
+    {
+        /// <summary>このPlayer（CPU Runtime、BlendShapeとMaterialPropertyBlock）のまま。</summary>
+        Cpu,
+
+        /// <summary>GPU Runtime（Compilerの生成物とKakudollGpuRenderer）に置き換えます。</summary>
+        Gpu,
+    }
+
     [AddComponentMenu("Kakudoll/View-Dependent Player (CPU)")]
     [DisallowMultipleComponent]
     public sealed class KakudollViewDependentPlayer : MonoBehaviour
@@ -40,7 +50,11 @@ namespace VLat.Runtime
         [SerializeField] private KakudollViewMode _viewMode = KakudollViewMode.SingleCamera;
         [SerializeField] private bool _applicationEnabled = true;
         [SerializeField, Tooltip("slotを隠すShader。ビルドに含めるため参照しておきます。")] private Shader _hiddenShader;
+        [SerializeField, Tooltip("文書のtexturesと同じ順のTexture（textureトラック、v0.4）。ビルドに含めるため、実行時にファイルを読む代わりに使います。")]
+        private Texture[] _textures = Array.Empty<Texture>();
+        [SerializeField, Tooltip("NDMFのビルド（一般Unity）で使うRuntime")] private KakudollBuildRuntime _buildRuntime = KakudollBuildRuntime.Cpu;
         [SerializeField] private float _currentYaw;
+        [SerializeField] private float _currentPitch;
 
         private Transform _head;
         private VlatDocument _document;
@@ -55,6 +69,34 @@ namespace VLat.Runtime
 
         /// <summary>直近の評価Yaw（度）。</summary>
         public float CurrentYaw => _currentYaw;
+
+        /// <summary>NDMFのビルド（一般Unity）で使うRuntime。</summary>
+        public KakudollBuildRuntime BuildRuntime
+        {
+            get => _buildRuntime;
+            set => _buildRuntime = value;
+        }
+
+        /// <summary>文書のパス（絶対、StreamingAssetsからの相対、Editorでは Assets/ から始まるプロジェクトのパスも使えます）。</summary>
+        public string DocumentPath
+        {
+            get => _documentPath;
+            set => _documentPath = value ?? string.Empty;
+        }
+
+        internal Vrm10Instance VrmInstance => _vrmInstance;
+        internal Transform AvatarRootOverride => _avatarRoot;
+        internal Transform HeadOverride => _headOverride;
+
+        /// <summary>最後に評価したPitch（度、視点が上が正）。</summary>
+        public float CurrentPitch => _currentPitch;
+
+        /// <summary>文書のtexturesと同じ順のTexture。Initializeの前に設定します（v0.4のtextureトラック）。</summary>
+        public Texture[] Textures
+        {
+            get => _textures;
+            set => _textures = value ?? Array.Empty<Texture>();
+        }
 
         /// <summary>初期化時の診断。</summary>
         public IReadOnlyList<VlatRuntimeDiagnostic> Diagnostics => _diagnostics;
@@ -140,10 +182,11 @@ namespace VLat.Runtime
         public bool EvaluateNow()
         {
             if (!_initialized || !_applicationEnabled || !IsLive || _evaluationCamera == null) return false;
-            if (!TryYaw(_evaluationCamera, out var yaw)) { ResetToBase(); return false; }
+            if (!TryAngles(_evaluationCamera, out var yaw, out var pitch)) { ResetToBase(); return false; }
             _currentYaw = (float)yaw;
-            _keyform?.Apply(yaw);
-            _appearance?.Apply(yaw);
+            _currentPitch = (float)pitch;
+            _keyform?.Apply(yaw, pitch);
+            _appearance?.Apply(yaw, pitch);
             return true;
         }
 
@@ -153,8 +196,8 @@ namespace VLat.Runtime
         public bool ApplyAppearanceFor(Camera camera)
         {
             if (!_initialized || !_applicationEnabled || _appearance == null || camera == null) return false;
-            if (!TryYaw(camera, out var yaw)) return false;
-            _appearance.Apply(yaw);
+            if (!TryAngles(camera, out var yaw, out var pitch)) return false;
+            _appearance.Apply(yaw, pitch);
             return true;
         }
 
@@ -180,7 +223,7 @@ namespace VLat.Runtime
                     var renderers = new Renderer[report.Count];
                     for (var i = 0; i < renderers.Length; i++) renderers[i] = report[i].IsSuccess ? report[i].Renderer : null;
                     _appearance = new VlatAppearanceBinder();
-                    _appearance.Initialize(document.AppearanceTracks, renderers, _hiddenShader);
+                    _appearance.Initialize(document.AppearanceTracks, renderers, _hiddenShader, _textures);
                     diagnostics.AddRange(_appearance.Diagnostics);
                 }
             }
@@ -199,13 +242,15 @@ namespace VLat.Runtime
         // isActiveAndEnabledはEdit Mode（OnEnable前）でfalseになるため、明示的な初期化・評価の判定には使わない。
         private bool IsLive => enabled && gameObject.activeInHierarchy;
 
-        private bool TryYaw(Camera camera, out double yaw)
+        private bool TryAngles(Camera camera, out double yaw, out double pitch)
         {
             yaw = 0;
+            pitch = 0;
             if (_head == null) return false;
             var local = _head.InverseTransformPoint(camera.transform.position);
             if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles)) return false;
             yaw = angles.Yaw;
+            pitch = angles.Pitch;
             return true;
         }
 
@@ -311,8 +356,10 @@ namespace VLat.Runtime
             if (!resolved.IsSuccess || !(resolved.Renderer is SkinnedMeshRenderer skinned))
                 throw new ArgumentException("Keyformの対象SkinnedMeshRendererを解決できません: " + resolved.Message);
             diagnostics.Add(new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Information, "$.keyformGroups[0]",
-                "CPU Runtime: 位置差分をBlendShapeとして適用します（法線・接線は変えません）。Topology指紋はEditorとCompilerで確認し、実行時は階層パス・頂点数・位置指紋で照合します。"));
+                "CPU Runtime: 差分をBlendShapeとして適用します（法線差分があれば法線も変え、接線は新しい法線に直交させます。法線差分がなければ法線・接線は元のまま）。" +
+                "Topology指紋はEditorとCompilerで確認し、実行時は階層パス・頂点数・位置指紋で照合します。"));
             _renderer = skinned;
+            _binder.OrthogonalizeTangents = true;
             _evaluator = new YawKeyformEvaluator(group);
             _weights = new double[group.Keys.Count];
             _shapes = new int[group.Keys.Count];
@@ -343,10 +390,10 @@ namespace VLat.Runtime
             catch { _binder.Dispose(); throw; }
         }
 
-        internal void Apply(double yaw)
+        internal void Apply(double yaw, double pitch)
         {
             if (_disposed || _renderer == null) return;
-            _evaluator.Evaluate(yaw, _weights);
+            _evaluator.Evaluate(yaw, pitch, _weights);
             for (var k = 0; k < _weights.Length; k++)
                 if (_shapes[k] >= 0) _renderer.SetBlendShapeWeight(_shapes[k], (float)(_weights[k] * 100d));
         }

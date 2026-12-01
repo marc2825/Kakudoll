@@ -105,6 +105,32 @@ namespace VLat.Runtime
         private bool _disposed;
 
         /// <summary>
+        /// 法線差分を持つ差分を登録するとき、接線を新しい法線に直交するように直す差分（tangent.wは変えない）も作るかどうか。
+        /// v0.4のKeyform（Player・Editor Preview）で使います。v0.1のVlatApplierは従来どおり接線を変えません（既定false）。
+        /// </summary>
+        public bool OrthogonalizeTangents { get; set; }
+
+        // 法線を n + Δn に変えた頂点で、接線を Gram-Schmidt で新しい法線に直交させ、元の長さを保つ差分を書く。
+        // BlendShapeの接線差分はxyzだけなので、tangent.w（従法線の向き）は元のまま保たれる。
+        private static void OrthogonalizeTangentDeltas(Mesh mesh, DenseBlendShapeData data)
+        {
+            var normals = mesh.normals;
+            var tangents = mesh.tangents;
+            if (normals.Length != data.Normals.Length || tangents.Length != data.Normals.Length) return;
+            for (var v = 0; v < data.Normals.Length; v++)
+            {
+                var dn = data.Normals[v];
+                if (dn == Vector3.zero) continue;
+                var n = (normals[v] + dn).normalized;
+                var t = new Vector3(tangents[v].x, tangents[v].y, tangents[v].z);
+                var length = t.magnitude;
+                var orthogonal = t - n * Vector3.Dot(n, t);
+                if (length == 0 || orthogonal.sqrMagnitude < 1e-12f) continue;
+                data.Tangents[v] = orthogonal.normalized * length - t;
+            }
+        }
+
+        /// <summary>
         /// vertexDeltaを対象Rendererへ登録します。入力不正時は例外を送出せず失敗結果を返します。
         /// </summary>
         /// <param name="renderer">対象のSkinnedMeshRenderer。</param>
@@ -231,6 +257,8 @@ namespace VLat.Runtime
             {
                 return bindingFailure;
             }
+
+            if (OrthogonalizeTangents && modifier.Normals != null) OrthogonalizeTangentDeltas(sourceMesh, denseData);
 
             Mesh generatedMesh = null;
             var createdMesh = false;

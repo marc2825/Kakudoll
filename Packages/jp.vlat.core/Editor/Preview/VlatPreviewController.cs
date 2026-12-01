@@ -68,6 +68,8 @@ namespace VLat.Editor.Authoring
         private Transform _head;
         private int _selectedKeyformGroup = 0;
         private readonly double[] _evaluatedYaws = new double[ViewCount];
+        private readonly double[] _evaluatedPitches = new double[ViewCount];
+        private Texture[] _documentTextures = Array.Empty<Texture>();
         private readonly double[,] _keyformWeights = new double[ViewCount, VlatValidator.MaximumKeyformKeys];
         private Matrix4x4 _observedRootMatrix;
         private Matrix4x4 _observedHeadMatrix;
@@ -185,6 +187,109 @@ namespace VLat.Editor.Authoring
         }
 
         internal double GetEvaluatedYaw(VlatPreviewView view) => _evaluatedYaws[(int)view];
+
+        /// <summary>頂点の選択で選んでいる元の頂点番号（v0.4の法線の道具が使う）。</summary>
+        internal List<int> SelectedVertexIndices()
+        {
+            var list = new List<int>();
+            for (var i = 0; i < _vertexSelection.VertexCount; i++) if (_vertexSelection.IsSelected(i)) list.Add(i);
+            return list;
+        }
+
+        // ---- 法線の表示（v0.4） ----
+        private GameObject _normalOverlay;
+        private Mesh _normalOverlayMesh;
+        private Mesh _normalOverlayBaked;
+        private Material _normalOverlayMaterial;
+        private SkinnedMeshRenderer _normalOverlayRenderer;
+        private int[] _normalOverlayVertices = Array.Empty<int>();
+        private float _normalOverlayLength = 0.01f;
+
+        /// <summary>
+        /// 指定した頂点の、今の形での法線を線で表示します（Preview Sceneの中だけ。保存・Runtimeには影響しません）。
+        /// verticesが空かrendererがnullなら表示を消します。
+        /// </summary>
+        internal void SetNormalOverlay(Renderer renderer, IReadOnlyList<int> vertices, float length)
+        {
+            _normalOverlayRenderer = renderer as SkinnedMeshRenderer;
+            _normalOverlayVertices = vertices == null ? Array.Empty<int>() : new List<int>(vertices).ToArray();
+            _normalOverlayLength = Mathf.Max(1e-4f, length);
+            _renderDirty = true;
+        }
+
+        internal bool NormalOverlayVisible => _normalOverlay != null && _normalOverlay.activeSelf;
+
+        private void UpdateNormalOverlay()
+        {
+            if (_normalOverlayRenderer == null || _normalOverlayVertices.Length == 0)
+            {
+                if (_normalOverlay != null) _normalOverlay.SetActive(false);
+                return;
+            }
+            if (_normalOverlay == null)
+            {
+                _normalOverlay = new GameObject("Kakudoll Normal Overlay") { hideFlags = HideFlags.HideAndDontSave };
+                SceneManager.MoveGameObjectToScene(_normalOverlay, _previewScene);
+                _normalOverlayMesh = new Mesh { name = "Kakudoll Normal Overlay", hideFlags = HideFlags.HideAndDontSave };
+                _normalOverlayBaked = new Mesh { name = "Kakudoll Normal Overlay Baked", hideFlags = HideFlags.HideAndDontSave };
+                _normalOverlayMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave, color = new Color(1f, 0.85f, 0.1f, 1f) };
+                _normalOverlayMaterial.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+                _normalOverlay.AddComponent<MeshFilter>().sharedMesh = _normalOverlayMesh;
+                _normalOverlay.AddComponent<MeshRenderer>().sharedMaterial = _normalOverlayMaterial;
+            }
+            _normalOverlay.SetActive(true);
+            _normalOverlayRenderer.BakeMesh(_normalOverlayBaked, true);
+            var positions = _normalOverlayBaked.vertices;
+            var normals = _normalOverlayBaked.normals;
+            var lines = new List<Vector3>(_normalOverlayVertices.Length * 2);
+            foreach (var v in _normalOverlayVertices)
+            {
+                if (v < 0 || v >= positions.Length || v >= normals.Length) continue;
+                lines.Add(positions[v]);
+                lines.Add(positions[v] + normals[v].normalized * _normalOverlayLength);
+            }
+            var indices = new int[lines.Count];
+            for (var i = 0; i < indices.Length; i++) indices[i] = i;
+            _normalOverlayMesh.Clear();
+            _normalOverlayMesh.indexFormat = lines.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            _normalOverlayMesh.SetVertices(lines);
+            _normalOverlayMesh.SetIndices(indices, MeshTopology.Lines, 0);
+            var t = _normalOverlayRenderer.transform;
+            _normalOverlay.transform.SetPositionAndRotation(t.position, t.rotation);
+            _normalOverlay.transform.localScale = Vector3.one;
+        }
+
+        private void ReleaseNormalOverlay()
+        {
+            if (_normalOverlay != null) UnityEngine.Object.DestroyImmediate(_normalOverlay);
+            if (_normalOverlayMesh != null) UnityEngine.Object.DestroyImmediate(_normalOverlayMesh);
+            if (_normalOverlayBaked != null) UnityEngine.Object.DestroyImmediate(_normalOverlayBaked);
+            if (_normalOverlayMaterial != null) UnityEngine.Object.DestroyImmediate(_normalOverlayMaterial);
+            _normalOverlay = null;
+        }
+
+        /// <summary>直前に評価したPitch（度、視点が上が正）。</summary>
+        internal double GetEvaluatedPitch(VlatPreviewView view) => _evaluatedPitches[(int)view];
+
+        /// <summary>
+        /// 文書のtexturesと同じ順のTexture（textureトラックのPreview用、v0.4）。変えると外観Previewを作り直します。
+        /// </summary>
+        internal void SetDocumentTextures(IReadOnlyList<Texture> textures)
+        {
+            var next = textures == null ? Array.Empty<Texture>() : new List<Texture>(textures).ToArray();
+            var same = next.Length == _documentTextures.Length;
+            for (var i = 0; same && i < next.Length; i++) same = next[i] == _documentTextures[i];
+            if (same) return;
+            _documentTextures = next;
+            _renderDirty = true;
+            _documentTexturesChanged = true;
+        }
+
+        private bool _documentTexturesChanged;
+        internal bool DocumentTexturesChanged
+        {
+            get { var changed = _documentTexturesChanged; _documentTexturesChanged = false; return changed; }
+        }
         internal double GetKeyformWeight(VlatPreviewView view, int key) => _keyformWeights[(int)view, key];
         internal Camera GetCamera(VlatPreviewView view) => _cameras[(int)view];
 
@@ -196,7 +301,7 @@ namespace VLat.Editor.Authoring
             if (keyIndex < 0 || keyIndex >= keys.Count) return false;
             // panを残すと観測Yawがキーからずれる。distanceだけを維持する。
             _views[(int)view].ClearPan();
-            SetAngles(view, (float)keys[keyIndex].Yaw, 0f);
+            SetAngles(view, (float)keys[keyIndex].Yaw, (float)(keys[keyIndex].Pitch ?? 0));
             return true;
         }
 
@@ -623,6 +728,7 @@ namespace VLat.Editor.Authoring
                     ConfigureCamera(index);
                     var evaluationStart = Stopwatch.GetTimestamp();
                     ApplyVlatAngle(index);
+                    UpdateNormalOverlay();
                     evaluationTicks += Stopwatch.GetTimestamp() - evaluationStart;
                     var renderStart = Stopwatch.GetTimestamp();
                     _cameras[index].Render();
@@ -694,6 +800,7 @@ namespace VLat.Editor.Authoring
 
             _disposed = true;
             CancelPendingLoad();
+            ReleaseNormalOverlay();
             ReleaseAvatar();
             _vertexSelection.Dispose();
             for (var index = 0; index < ViewCount; index++)
@@ -1069,7 +1176,7 @@ namespace VLat.Editor.Authoring
             try
             {
                 using (VlatEditorProfiling.Measure(VlatEditorPhase.PreviewKeyformBuild))
-                    _appearancePreview.Initialize(pack.Document.AppearanceTracks, renderers);
+                    _appearancePreview.Initialize(pack.Document.AppearanceTracks, renderers, null, _documentTextures);
             }
             catch (ArgumentException exception)
             {
@@ -1122,6 +1229,7 @@ namespace VLat.Editor.Authoring
                 if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles))
                     throw new InvalidOperationException("カメラのHead-local方向を評価できません。");
                 _evaluatedYaws[index] = angles.Yaw;
+                _evaluatedPitches[index] = angles.Pitch;
             }
             if (_keyformPreview != null)
             {
@@ -1130,15 +1238,16 @@ namespace VLat.Editor.Authoring
                 if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles))
                     throw new InvalidOperationException("カメラのHead-local方向を評価できません。");
                 _evaluatedYaws[index] = angles.Yaw;
+                _evaluatedPitches[index] = angles.Pitch;
                 if (KeyformDragEnabled && _geometrySelectionEnabled && index == 0 && _editingKey >= 0)
                     _keyformPreview.ApplyKey(_editingKey);
-                else _keyformPreview.Apply(angles.Yaw, _applicationEnabled || KeyformDragEnabled);
+                else _keyformPreview.Apply(angles.Yaw, angles.Pitch, _applicationEnabled || KeyformDragEnabled);
                 for (var key = 0; key < _keyformPreview.KeyCount; key++)
                     _keyformWeights[index, key] = _keyformPreview.GetWeight(key);
             }
             if (_appearancePreview != null)
             {
-                if (_applicationEnabled) _appearancePreview.Apply(_evaluatedYaws[index]);
+                if (_applicationEnabled) _appearancePreview.Apply(_evaluatedYaws[index], _evaluatedPitches[index]);
                 else _appearancePreview.ResetToBase();
             }
             if (_applier == null || !_applier.IsInitialized) return;
@@ -1194,6 +1303,7 @@ namespace VLat.Editor.Authoring
             _appearancePreview = null;
             Array.Clear(_keyformWeights, 0, _keyformWeights.Length);
             Array.Clear(_evaluatedYaws, 0, _evaluatedYaws.Length);
+            Array.Clear(_evaluatedPitches, 0, _evaluatedPitches.Length);
             if (_applier != null)
             {
                 DestroyObject(_applier);

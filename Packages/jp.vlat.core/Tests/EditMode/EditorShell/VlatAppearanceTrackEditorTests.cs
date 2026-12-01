@@ -147,16 +147,20 @@ namespace VLat.Tests.Edit
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(path));
         }
 
-        /// <summary>外観トラック導入前のmanifest v3（Keyformだけのsnapshot）も、これまでどおり復元できることを検証します。</summary>
-        [Test]
-        public void Recovery_ReadsPreTrackManifestV3()
+        /// <summary>
+        /// 外観トラック導入前のmanifest v3（Keyformだけのsnapshot）と、v0.4導入前のv4も、これまでどおり復元できることを検証します。
+        /// 今のmanifestはv5（v0.4のPitch・semantic・textures・法線差分を含む）。
+        /// </summary>
+        [TestCase(3)]
+        [TestCase(4)]
+        public void Recovery_ReadsOlderManifests(int older)
         {
             Assert.That(_controller.AddKeyformGroup(), Is.True);
             _controller.PrepareForDomainReload();
             var manifestPath = Path.Combine(_directory, "recovery", "editor-session.json");
             var manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(manifestPath));
-            Assert.That((int)manifest["version"], Is.EqualTo(4));
-            manifest["version"] = 3;
+            Assert.That((int)manifest["version"], Is.EqualTo(5));
+            manifest["version"] = older;
             File.WriteAllText(manifestPath, manifest.ToString());
             Assert.That(_controller.TryRestore(), Is.True, _controller.LastMessage);
             Assert.That(_controller.Document.KeyformGroups.Count, Is.EqualTo(1));

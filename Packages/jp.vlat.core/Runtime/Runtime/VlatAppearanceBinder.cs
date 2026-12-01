@@ -13,13 +13,13 @@ namespace VLat.Runtime
         /// <summary>CPU参照評価と同じ値を書き込みます。</summary>
         Exact,
 
-        /// <summary>値は書き込みますが、見た目は近似です（Cutoutの閾値など）。</summary>
+        /// <summary>値は書き込みますが、見た目は近似です（Cutoutの閾値、crossfadeの切り替えなど）。</summary>
         Approximate,
 
         /// <summary>値は書き込みますが、このMaterialでは見た目が変わりません（不透明Materialの不透明度など）。</summary>
         Different,
 
-        /// <summary>適用できません（プロパティがない、Rendererが見つからないなど）。</summary>
+        /// <summary>適用できません（プロパティがない、Rendererが見つからない、Shaderが意味に未対応など）。</summary>
         Unsupported,
     }
 
@@ -44,13 +44,15 @@ namespace VLat.Runtime
     }
 
     /// <summary>
-    /// 外観トラック（v0.3）をCPUでRendererへ適用します。元のMaterial・Meshは変更しません。
-    /// visibility（Renderer全体はenabled、slotは描画しないMaterialへの差し替え）、opacity（主色のalphaへ掛ける）、
-    /// Color・Float・VectorはslotごとのMaterialPropertyBlockで書き込みます。
+    /// 外観トラック（v0.3・v0.4）をCPUでRendererへ適用します。元のMaterial・Meshは変更しません。
+    /// visibility（Renderer全体はenabled、slotは描画しないMaterialへの差し替え、輪郭線だけは輪郭線の幅に0か1を掛ける）、
+    /// opacity（主色のalphaへ掛ける）、Color・Float・Vector・TextureはslotごとのMaterialPropertyBlock、
+    /// renderQueueはRender Queueだけを変えたMaterialの複製への差し替えで書き込みます。意味（semantic）はShaderプロファイルで
+    /// プロパティへ対応づけます（<see cref="KakudollShaderProfiles"/>）。
     /// </summary>
     /// <remarks>
-    /// 初期化・適用・復元はメインスレッドから呼びます。初期化後の<see cref="Apply"/>は管理ヒープを割り当てません。
-    /// 1回の<see cref="Apply"/>は呼んだ時点の1視点の値を書きます。複数Cameraで別々の値にするには、
+    /// 初期化・適用・復元はメインスレッドから呼びます。初期化後の<see cref="Apply(double, double)"/>は、renderQueueの複製を初めて使うときを除き
+    /// 管理ヒープを割り当てません。1回の適用は呼んだ時点の1視点の値を書きます。複数Cameraで別々の値にするには、
     /// 各Cameraの描画直前に呼びます（<see cref="KakudollViewDependentPlayer"/>のper-camera mode）。
     /// v0.1文書の<see cref="MaterialOverrideBinder"/>と違い、不透明Materialを透明へ自動変換しません（中立で見た目が変わるため）。
     /// </remarks>
@@ -69,6 +71,7 @@ namespace VLat.Runtime
         private ChannelState[] _channels = Array.Empty<ChannelState>();
         private AppearanceChannelSupport[] _support = Array.Empty<AppearanceChannelSupport>();
         private VlatRuntimeDiagnostic[] _diagnostics = Array.Empty<VlatRuntimeDiagnostic>();
+        private Texture[] _textures = Array.Empty<Texture>();
         private Material _hiddenMaterial;
         private double[] _scratch = new double[4];
         private bool _applied;
@@ -91,14 +94,19 @@ namespace VLat.Runtime
         /// <param name="tracks">検証済みドキュメントの外観トラック。</param>
         /// <param name="renderers">meshBindingsと同じ順序のRenderer。</param>
         /// <param name="hiddenShader">slotを描画しないShader。nullなら<see cref="HiddenShaderName"/>を探します。</param>
+        /// <param name="textures">文書のtexturesと同じ順のTexture（textureトラック用、v0.4）。足りない番号は未対応として報告します。</param>
         /// <returns>エラーなしで結び付けられたかどうか（未対応の適用先は警告として<see cref="Support"/>に残ります）。</returns>
-        public bool Initialize(IReadOnlyList<AppearanceTrack> tracks, IReadOnlyList<Renderer> renderers, Shader hiddenShader = null)
+        public bool Initialize(IReadOnlyList<AppearanceTrack> tracks, IReadOnlyList<Renderer> renderers, Shader hiddenShader = null,
+            IReadOnlyList<Texture> textures = null)
         {
             if (tracks == null) throw new ArgumentNullException(nameof(tracks));
             if (renderers == null) throw new ArgumentNullException(nameof(renderers));
             Dispose();
+            _pendingTracks = tracks;
             var diagnostics = new List<VlatRuntimeDiagnostic>();
             var evaluator = new AppearanceEvaluator(tracks);
+            _textures = new Texture[textures?.Count ?? 0];
+            for (var i = 0; i < _textures.Length; i++) _textures[i] = textures[i];
             var rendererStates = new List<RendererState>();
             var slotStates = new List<SlotState>();
             var channels = new ChannelState[evaluator.Channels.Count];
@@ -131,8 +139,16 @@ namespace VLat.Runtime
                 }
                 state.Slot = FindOrAddSlot(slotStates, rendererStates, state.Renderer, channel.MaterialSlot);
                 var slot = slotStates[state.Slot];
-                support[c] = BindChannel(state, slot, rendererStates[state.Renderer], hiddenShader, diagnostics, path);
+                support[c] = BindChannel(state, slot, hiddenShader, diagnostics, path);
                 if (support[c].Level == AppearanceSupportLevel.Unsupported) { state.Renderer = -1; state.Slot = -1; }
+            }
+            // 輪郭線の表示（幅に0か1を掛ける）を持つslotでは、同じ幅のプロパティを書く適用先の値をslotで合成する。
+            foreach (var state in channels)
+            {
+                if (state.Slot < 0 || state.PropertyId == 0) continue;
+                var slot = slotStates[state.Slot];
+                if (slot.OutlineGateId != 0 && state.PropertyId == slot.OutlineGateId && state.PropertyType == ShaderPropertyType.Float)
+                    state.RouteToOutlineGate = true;
             }
 
             _evaluator = evaluator;
@@ -149,12 +165,16 @@ namespace VLat.Runtime
         /// <summary>Editorの比較などで一部のトラックを一時的に外します（保存データのenabledとAND）。nullで解除します。</summary>
         public void SetMask(IReadOnlyList<bool> include) => _evaluator?.SetMask(include);
 
-        /// <summary>指定Yawで評価し、変わった値だけをRenderer・Material・MaterialPropertyBlockへ書きます。</summary>
+        /// <summary>指定Yawで評価し、変わった値だけを書きます（Pitchは0。Yawだけのトラックでは使いません）。</summary>
         /// <returns>実際に書き込んだ回数。</returns>
-        public int Apply(double yaw)
+        public int Apply(double yaw) => Apply(yaw, 0);
+
+        /// <summary>指定Yaw・Pitchで評価し、変わった値だけをRenderer・Material・MaterialPropertyBlockへ書きます。</summary>
+        /// <returns>実際に書き込んだ回数。</returns>
+        public int Apply(double yaw, double pitch)
         {
             if (_evaluator == null) throw new InvalidOperationException("VlatAppearanceBinderは初期化されていません。");
-            _evaluator.Evaluate(yaw);
+            _evaluator.Evaluate(yaw, pitch);
             for (var r = 0; r < _renderers.Length; r++) _renderers[r].DesiredVisible = true;
             for (var s = 0; s < _slots.Length; s++)
             {
@@ -162,6 +182,9 @@ namespace VLat.Runtime
                 slot.DesiredHidden = false;
                 slot.Opacity = 1d;
                 slot.MainColorOverridden = false;
+                slot.OutlineHidden = false;
+                slot.OutlineWidthOverridden = false;
+                slot.QueueOffset = 0;
             }
 
             for (var c = 0; c < _channels.Length; c++)
@@ -173,7 +196,8 @@ namespace VLat.Runtime
                 {
                     _evaluator.Resolve(c, null, _scratch);
                     if (_scratch[0] >= 0.5) continue;
-                    if (channel.Slot < 0) _renderers[channel.Renderer].DesiredVisible = false;
+                    if (channel.OutlineOnly) _slots[channel.Slot].OutlineHidden = true;
+                    else if (channel.Slot < 0) _renderers[channel.Renderer].DesiredVisible = false;
                     else _slots[channel.Slot].DesiredHidden = true;
                     continue;
                 }
@@ -184,11 +208,35 @@ namespace VLat.Runtime
                     slot.Opacity *= _scratch[0];
                     continue;
                 }
+                if (kind == AppearanceTrackKinds.RenderQueue)
+                {
+                    _evaluator.Resolve(c, null, _scratch);
+                    slot.QueueOffset = (int)Math.Round(_scratch[0]);
+                    continue;
+                }
+                if (kind == AppearanceTrackKinds.Texture)
+                {
+                    _evaluator.Resolve(c, null, _scratch);
+                    var index = (int)Math.Round(_scratch[0]);
+                    var texture = index < 0 || index >= _textures.Length || _textures[index] == null ? channel.BaseTexture : _textures[index];
+                    if (channel.TextureWrittenValid && channel.TextureWritten == texture) continue;
+                    slot.WorkingBlock.SetTexture(channel.PropertyId, texture != null ? texture : channel.DefaultTexture);
+                    channel.TextureWritten = texture;
+                    channel.TextureWrittenValid = true;
+                    slot.BlockDirty = true;
+                    continue;
+                }
                 _evaluator.Resolve(c, channel.BaseValue, channel.Value);
                 if (channel.PropertyId == slot.MainColorId)
                 {
                     slot.MainColorOverridden = true;
                     for (var i = 0; i < 4; i++) slot.MainColor[i] = channel.Value[i];
+                    continue;
+                }
+                if (channel.RouteToOutlineGate)
+                {
+                    slot.OutlineWidthOverridden = true;
+                    slot.OutlineWidth = channel.Value[0];
                     continue;
                 }
                 if (!channel.ValueDiffersFromWritten()) continue;
@@ -204,7 +252,7 @@ namespace VLat.Runtime
             return writes;
         }
 
-        /// <summary>元のenabled・Material配列・MaterialPropertyBlockへ戻します。再び<see cref="Apply"/>できます。</summary>
+        /// <summary>元のenabled・Material配列・MaterialPropertyBlockへ戻します。再び<see cref="Apply(double, double)"/>できます。</summary>
         public void ResetToBase()
         {
             if (!_applied) return;
@@ -224,6 +272,7 @@ namespace VLat.Runtime
                     renderer.SetPropertyBlock(slot.OriginalBlockWasEmpty ? null : slot.OriginalBlock, slot.MaterialSlot);
                 slot.BlockTouched = false;
                 slot.LastHidden = false;
+                slot.LastQueueOffset = 0;
                 slot.ResetWorkingBlock(renderer);
             }
             foreach (var channel in _channels) channel.ForgetWritten();
@@ -234,27 +283,38 @@ namespace VLat.Runtime
         public void Dispose()
         {
             if (_evaluator != null) ResetToBase();
-            if (_hiddenMaterial != null)
-            {
-                if (Application.isPlaying) UnityEngine.Object.Destroy(_hiddenMaterial);
-                else UnityEngine.Object.DestroyImmediate(_hiddenMaterial);
-            }
+            DestroyMaterial(_hiddenMaterial);
             _hiddenMaterial = null;
+            foreach (var slot in _slots)
+                foreach (var clone in slot.QueueClones.Values) DestroyMaterial(clone);
             _evaluator = null;
             _renderers = Array.Empty<RendererState>();
             _slots = Array.Empty<SlotState>();
             _channels = Array.Empty<ChannelState>();
             _support = Array.Empty<AppearanceChannelSupport>();
+            _textures = Array.Empty<Texture>();
+            _pendingTracks = null;
         }
 
-        private AppearanceChannelSupport BindChannel(ChannelState state, SlotState slot, RendererState renderer,
-            Shader hiddenShader, List<VlatRuntimeDiagnostic> diagnostics, string path)
+        private AppearanceChannelSupport BindChannel(ChannelState state, SlotState slot, Shader hiddenShader,
+            List<VlatRuntimeDiagnostic> diagnostics, string path)
         {
             var channel = state.Channel;
             var material = slot.OriginalMaterial;
             switch (channel.Kind)
             {
                 case AppearanceTrackKinds.Visibility:
+                {
+                    if (channel.Semantic == AppearanceSemantics.Outline)
+                    {
+                        if (!KakudollShaderProfiles.Resolve(material, AppearanceSemantics.Outline, out var gate, out var reason))
+                            return Unsupported(state.Index, diagnostics, path, "輪郭線の表示: " + reason);
+                        slot.OutlineGateId = Shader.PropertyToID(gate.Property);
+                        slot.OutlineBase = ReadFloat(slot, slot.OutlineGateId);
+                        state.OutlineOnly = true;
+                        return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Exact,
+                            "輪郭線の幅（" + gate.Property + "）に0か1を掛けます");
+                    }
                     if (_hiddenMaterial == null)
                     {
                         var shader = hiddenShader != null ? hiddenShader : Shader.Find(HiddenShaderName);
@@ -266,6 +326,7 @@ namespace VLat.Runtime
                     slot.UsesVisibility = true;
                     return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Exact,
                         "描画しないMaterialへの差し替え（影・輪郭線・深度も消えます）");
+                }
                 case AppearanceTrackKinds.Opacity:
                 {
                     if (slot.MainColorId == 0)
@@ -279,17 +340,51 @@ namespace VLat.Runtime
                     return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Different,
                         "不透明Materialでは見た目が変わりません（透明への切り替えは未対応）");
                 }
+                case AppearanceTrackKinds.RenderQueue:
+                {
+                    slot.UsesQueue = true;
+                    var transparent = material.renderQueue >= (int)RenderQueue.Transparent;
+                    return new AppearanceChannelSupport(state.Index, transparent ? AppearanceSupportLevel.Exact : AppearanceSupportLevel.Approximate,
+                        "Render Queueだけを変えたMaterialの複製に差し替えます" + (transparent ? "（半透明: 重なりの順が変わります）"
+                            : "（不透明: 深度テストが前後を決めるため、ZTest・ステンシルを使う場合のほかは見た目がほとんど変わりません）"));
+                }
                 default:
                 {
-                    var id = Shader.PropertyToID(channel.Property);
-                    if (!TryGetPropertyType(material, channel.Property, out var type))
-                        return Unsupported(state.Index, diagnostics, path, "Material「" + material.name + "」に " + channel.Property + " がありません。");
+                    var name = channel.Property;
+                    var note = "MaterialPropertyBlock";
+                    if (channel.Semantic != null)
+                    {
+                        if (!KakudollShaderProfiles.Resolve(material, channel.Semantic, out var binding, out var reason))
+                            return Unsupported(state.Index, diagnostics, path, reason);
+                        name = binding.Property;
+                        note = "意味「" + channel.Semantic + "」→ " + binding.Property + (binding.Note.Length == 0 ? string.Empty : "（" + binding.Note + "）");
+                    }
+                    var id = Shader.PropertyToID(name);
+                    if (!TryGetPropertyType(material, name, out var type))
+                        return Unsupported(state.Index, diagnostics, path, "Material「" + material.name + "」に " + name + " がありません。");
                     var expected = channel.Kind == AppearanceTrackKinds.Color ? ShaderPropertyType.Color :
-                        channel.Kind == AppearanceTrackKinds.Vector ? ShaderPropertyType.Vector : ShaderPropertyType.Float;
+                        channel.Kind == AppearanceTrackKinds.Vector ? ShaderPropertyType.Vector :
+                        channel.Kind == AppearanceTrackKinds.Texture ? ShaderPropertyType.Texture : ShaderPropertyType.Float;
                     if (!(type == expected || (expected == ShaderPropertyType.Float && type == ShaderPropertyType.Range)))
-                        return Unsupported(state.Index, diagnostics, path, channel.Property + " は " + type + " 型で、" + channel.Kind + " では書けません。");
+                        return Unsupported(state.Index, diagnostics, path, name + " は " + type + " 型で、" + channel.Kind + " では書けません。");
                     state.PropertyId = id;
                     state.PropertyType = expected;
+                    if (expected == ShaderPropertyType.Texture)
+                    {
+                        state.BaseTexture = slot.OriginalBlockWasEmpty || slot.OriginalBlock.GetTexture(id) == null
+                            ? material.GetTexture(id) : slot.OriginalBlock.GetTexture(id);
+                        state.DefaultTexture = DefaultTexture(material.shader, name);
+                        slot.UsesBlock = true;
+                        var missing = 0;
+                        foreach (var key in TrackKeysOf(state)) if (key >= 0 && (key >= _textures.Length || _textures[key] == null)) missing++;
+                        if (missing > 0)
+                            diagnostics.Add(new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Warning, path,
+                                "textureトラックの画像 " + missing + " 件が割り当てられていません（元のテクスチャのまま）。"));
+                        if (channel.Blend == AppearanceBlendModes.Crossfade)
+                            return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Approximate,
+                                note + "。CPU Runtimeでは色を混ぜられないため、重みの最も大きい画像への切り替えで近似します（GPU Runtimeは混ぜます）");
+                        return new AppearanceChannelSupport(state.Index, missing > 0 ? AppearanceSupportLevel.Approximate : AppearanceSupportLevel.Exact, note);
+                    }
                     ReadBase(slot, state);
                     if (id == slot.MainColorId)
                     {
@@ -298,8 +393,46 @@ namespace VLat.Runtime
                             return Unsupported(state.Index, diagnostics, path, "主色はcolorトラックで操作してください。");
                     }
                     slot.UsesBlock = true;
-                    return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Exact, "MaterialPropertyBlock");
+                    return new AppearanceChannelSupport(state.Index, AppearanceSupportLevel.Exact, note);
                 }
+            }
+        }
+
+        // このチャンネルのtextureトラックのキーの値（テクスチャ番号）。評価器は1チャンネル1本なので、そのトラックのキーを見る。
+        private IEnumerable<int> TrackKeysOf(ChannelState state)
+        {
+            // Initializeに渡されたトラック一覧から、同じ適用先のtextureトラックを探す。
+            if (_pendingTracks == null) yield break;
+            for (var t = 0; t < _pendingTracks.Count; t++)
+            {
+                var track = _pendingTracks[t];
+                if (track.Kind != AppearanceTrackKinds.Texture || track.Target.MeshBinding != state.Channel.MeshBinding ||
+                    track.Target.MaterialSlot != state.Channel.MaterialSlot || track.Property != state.Channel.Property ||
+                    track.Semantic != state.Channel.Semantic) continue;
+                foreach (var key in track.Keys) yield return (int)Math.Round(key.Value[0]);
+            }
+        }
+
+        private IReadOnlyList<AppearanceTrack> _pendingTracks;
+
+        private static float ReadFloat(SlotState slot, int id) =>
+            !slot.OriginalBlockWasEmpty && slot.OriginalBlock.HasFloat(id) ? slot.OriginalBlock.GetFloat(id) : slot.OriginalMaterial.GetFloat(id);
+
+        // 割り当てのないテクスチャのプロパティを元に戻すときの、Shaderの既定値と同じテクスチャ（white・black・gray・bumpなど）。
+        private static Texture DefaultTexture(Shader shader, string property)
+        {
+            var index = shader.FindPropertyIndex(property);
+            var name = index < 0 ? "white" : shader.GetPropertyTextureDefaultName(index);
+            switch (name)
+            {
+                case "black": return Texture2D.blackTexture;
+                case "gray":
+                case "grey": return Texture2D.grayTexture;
+                case "linearGray":
+                case "linearGrey": return Texture2D.linearGrayTexture;
+                case "bump": return Texture2D.normalTexture;
+                case "red": return Texture2D.redTexture;
+                default: return Texture2D.whiteTexture;
             }
         }
 
@@ -368,6 +501,17 @@ namespace VLat.Runtime
                     slot.BlockDirty = true;
                 }
             }
+            if (slot.OutlineGateId != 0)
+            {
+                var width = (float)((slot.OutlineWidthOverridden ? slot.OutlineWidth : slot.OutlineBase) * (slot.OutlineHidden ? 0 : 1));
+                if (!slot.OutlineWrittenValid || width != slot.OutlineWritten)
+                {
+                    slot.WorkingBlock.SetFloat(slot.OutlineGateId, width);
+                    slot.OutlineWritten = width;
+                    slot.OutlineWrittenValid = true;
+                    slot.BlockDirty = true;
+                }
+            }
             if (slot.BlockDirty && rendererState.Renderer != null)
             {
                 rendererState.Renderer.SetPropertyBlock(slot.WorkingBlock, slot.MaterialSlot);
@@ -375,13 +519,31 @@ namespace VLat.Runtime
                 slot.BlockTouched = true;
                 writes++;
             }
-            if (slot.UsesVisibility && slot.DesiredHidden != slot.LastHidden)
+            var materialChanged = (slot.UsesVisibility && slot.DesiredHidden != slot.LastHidden) ||
+                (slot.UsesQueue && slot.QueueOffset != slot.LastQueueOffset);
+            if (materialChanged)
             {
-                rendererState.WorkingMaterials[slot.MaterialSlot] = slot.DesiredHidden ? _hiddenMaterial : slot.OriginalMaterial;
+                rendererState.WorkingMaterials[slot.MaterialSlot] = slot.DesiredHidden ? _hiddenMaterial : QueueMaterial(slot, slot.QueueOffset);
                 rendererState.MaterialsDirty = true;
                 slot.LastHidden = slot.DesiredHidden;
+                slot.LastQueueOffset = slot.QueueOffset;
             }
             return writes;
+        }
+
+        // Render Queueだけを変えた複製（オフセットごとに1つ、使うときに作って使い回す）。0は元のMaterial。
+        private static Material QueueMaterial(SlotState slot, int offset)
+        {
+            if (offset == 0) return slot.OriginalMaterial;
+            if (slot.QueueClones.TryGetValue(offset, out var clone) && clone != null) return clone;
+            clone = new Material(slot.OriginalMaterial)
+            {
+                name = slot.OriginalMaterial.name + " (Kakudoll queue " + (offset > 0 ? "+" : string.Empty) + offset + ")",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            clone.renderQueue = Mathf.Clamp(slot.OriginalMaterial.renderQueue + offset, 0, 5000);
+            slot.QueueClones[offset] = clone;
+            return clone;
         }
 
         private static int ApplyRenderer(RendererState state)
@@ -420,7 +582,7 @@ namespace VLat.Runtime
         private static bool TryGetPropertyType(Material material, string name, out ShaderPropertyType type)
         {
             type = ShaderPropertyType.Float;
-            if (material == null || material.shader == null) return false;
+            if (material == null || material.shader == null || string.IsNullOrEmpty(name)) return false;
             var index = material.shader.FindPropertyIndex(name);
             if (index < 0) return false;
             type = material.shader.GetPropertyType(index);
@@ -446,6 +608,13 @@ namespace VLat.Runtime
         {
             diagnostics.Add(new VlatRuntimeDiagnostic(VlatRuntimeDiagnosticSeverity.Warning, path, message));
             return new AppearanceChannelSupport(channel, AppearanceSupportLevel.Unsupported, message);
+        }
+
+        private static void DestroyMaterial(Material material)
+        {
+            if (material == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(material);
+            else UnityEngine.Object.DestroyImmediate(material);
         }
 
         private sealed class RendererState
@@ -496,12 +665,20 @@ namespace VLat.Runtime
             internal readonly int MainColorId;
             internal readonly Color MainBase;
             internal readonly double[] MainColor = new double[4];
-            internal bool UsesVisibility, UsesMainColor, UsesBlock;
+            internal readonly Dictionary<int, Material> QueueClones = new Dictionary<int, Material>();
+            internal bool UsesVisibility, UsesMainColor, UsesBlock, UsesQueue;
             internal bool DesiredHidden, LastHidden;
+            internal int QueueOffset, LastQueueOffset;
             internal double Opacity = 1d;
             internal bool MainColorOverridden;
             internal Color MainWritten;
             internal bool MainWrittenValid;
+            internal int OutlineGateId;
+            internal double OutlineBase;
+            internal bool OutlineHidden, OutlineWidthOverridden;
+            internal double OutlineWidth;
+            internal float OutlineWritten;
+            internal bool OutlineWrittenValid;
             internal bool BlockDirty, BlockTouched;
 
             internal void ResetWorkingBlock(Renderer renderer)
@@ -509,6 +686,7 @@ namespace VLat.Runtime
                 WorkingBlock.Clear();
                 if (renderer != null && !OriginalBlockWasEmpty) renderer.GetPropertyBlock(WorkingBlock, MaterialSlot);
                 MainWrittenValid = false;
+                OutlineWrittenValid = false;
             }
         }
 
@@ -533,6 +711,12 @@ namespace VLat.Runtime
             internal int Slot = -1;
             internal int PropertyId;
             internal ShaderPropertyType PropertyType;
+            internal bool OutlineOnly;
+            internal bool RouteToOutlineGate;
+            internal Texture BaseTexture;
+            internal Texture DefaultTexture;
+            internal Texture TextureWritten;
+            internal bool TextureWrittenValid;
 
             internal void SetBase(double a, double b, double c, double d)
             {
@@ -553,7 +737,11 @@ namespace VLat.Runtime
                 _writtenValid = true;
             }
 
-            internal void ForgetWritten() => _writtenValid = false;
+            internal void ForgetWritten()
+            {
+                _writtenValid = false;
+                TextureWrittenValid = false;
+            }
         }
     }
 }

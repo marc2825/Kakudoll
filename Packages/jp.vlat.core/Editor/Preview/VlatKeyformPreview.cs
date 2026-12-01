@@ -39,6 +39,7 @@ namespace VLat.Editor.Authoring
             _originalUpdateWhenOffscreen = skinned.updateWhenOffscreen;
             _originalForceMatrices = skinned.forceMatrixRecalculationPerRender;
             _evaluator = new YawKeyformEvaluator(group);
+            _binder.OrthogonalizeTangents = true;
             _weights = new double[group.Keys.Count];
             _shapeIndices = new int[group.Keys.Count];
             try
@@ -73,10 +74,12 @@ namespace VLat.Editor.Authoring
         internal int KeyCount => _weights.Length;
         internal bool IsAvailable => !_disposed && _renderer != null && _mesh != null && _renderer.sharedMesh == _mesh;
 
-        internal void Apply(double yaw, bool enabled)
+        internal void Apply(double yaw, bool enabled) => Apply(yaw, 0, enabled);
+
+        internal void Apply(double yaw, double pitch, bool enabled)
         {
             if (!IsAvailable) throw new InvalidOperationException("Keyform Previewの対象Renderer/Meshが失われたか変更されました。");
-            _evaluator.Evaluate(yaw, _weights);
+            _evaluator.Evaluate(yaw, pitch, _weights);
             for (var k = 0; k < _weights.Length; k++)
                 if (_shapeIndices[k] >= 0)
                     _renderer.SetBlendShapeWeight(_shapeIndices[k], enabled ? (float)(_weights[k] * 100d) : 0f);

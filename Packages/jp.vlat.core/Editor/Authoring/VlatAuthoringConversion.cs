@@ -38,9 +38,11 @@ namespace VLat.Editor.Authoring
                         Interpolation = original.Interpolation, SupportStart = original.SupportStart,
                         SupportEnd = original.SupportEnd,
                     };
+                    if (original.PitchSupportStart.HasValue) group.PitchSupportStart = original.PitchSupportStart;
+                    if (original.PitchSupportEnd.HasValue) group.PitchSupportEnd = original.PitchSupportEnd;
                     for (var k = 0; k < original.Keys.Count; k++)
                     {
-                        var key = new VlatAuthoringKeyform { Yaw = original.Keys[k].Yaw };
+                        var key = new VlatAuthoringKeyform { Yaw = original.Keys[k].Yaw, Pitch = original.Keys[k].Pitch };
                         if (original.Keys[k].Delta != null)
                             key.Deltas.AddRange(CopyVertexDelta(source, buffers, original.Keys[k].Delta).Deltas);
                         group.Keys.Add(key);

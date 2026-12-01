@@ -116,16 +116,24 @@ namespace VLat.Tests.Edit
             Assert.That(session.Document.AppearanceTracks.Count, Is.EqualTo(1), "削除は元に戻すで戻る");
         }
 
-        /// <summary>未対応のモジュールは追加メニューで選べず、Experimentalは名前で区別します。</summary>
+        /// <summary>
+        /// v0.4では全モジュールを使えます（テクスチャ・法線と陰影・描画順序を実装）。輪郭線はShaderのプロファイルで正式対応にしたため
+        /// Experimentalではありません。生のプロパティ名の輪郭線（v0.3のExperimental）は「色・マテリアル」で編集します。
+        /// </summary>
         [Test]
-        public void UnimplementedModules_AreNotOfferedAsUsable()
+        public void AllModules_AreImplementedAndOutlineIsFormal()
         {
             foreach (var info in VlatEditorWindow.Modules)
             {
-                if (info.Module == VlatEditorModule.Texture || info.Module == VlatEditorModule.Surface || info.Module == VlatEditorModule.RenderState)
-                    Assert.That(info.Implemented, Is.False, info.Label);
-                if (info.Module == VlatEditorModule.Outline) Assert.That(info.Experimental, Is.True);
+                Assert.That(info.Implemented, Is.True, info.Label);
+                Assert.That(info.Experimental, Is.False, info.Label);
             }
+            var legacyOutline = new VlatAuthoringAppearanceTrack { Kind = VLat.Core.Model.AppearanceTrackKinds.Float, Property = "_OutlineWidth" };
+            Assert.That(VlatEditorWindow.ModuleOf(legacyOutline), Is.EqualTo(VlatEditorModule.Material));
+            var formal = new VlatAuthoringAppearanceTrack { Kind = VLat.Core.Model.AppearanceTrackKinds.Float, Semantic = VLat.Core.Model.AppearanceSemantics.OutlineWidth };
+            Assert.That(VlatEditorWindow.ModuleOf(formal), Is.EqualTo(VlatEditorModule.Outline));
+            var queue = new VlatAuthoringAppearanceTrack { Kind = VLat.Core.Model.AppearanceTrackKinds.RenderQueue };
+            Assert.That(VlatEditorWindow.ModuleOf(queue), Is.EqualTo(VlatEditorModule.RenderState));
         }
 
         private IEnumerator Open()

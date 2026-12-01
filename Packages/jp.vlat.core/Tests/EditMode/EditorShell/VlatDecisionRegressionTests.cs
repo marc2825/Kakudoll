@@ -147,7 +147,8 @@ namespace VLat.Tests.Edit
                 store.Write(document, document.Revision, new VlatEditorSelection(), "sha256:saved");
                 var manifestPath = Path.Combine(directory, "editor-session.json");
                 var manifest = JObject.Parse(File.ReadAllText(manifestPath));
-                Assert.That((int)manifest["version"], Is.EqualTo(4));
+                // 今のmanifestはv5（v0.4のPitch・semantic・textures・法線差分を含む）。v4以前も読める。
+                Assert.That((int)manifest["version"], Is.EqualTo(5));
 
                 // 旧実装（v2）が書いた要素ごとの表現へ変換する。値は10進表記で厳密に表せるものだけを使う。
                 var snapshotPath = Path.Combine(directory, (string)manifest["snapshotFile"]);
@@ -175,7 +176,7 @@ namespace VLat.Tests.Edit
                 AssertSameBits(expected, restored.KeyformGroups[0].Keys[0].Deltas);
                 store.Write(restored, restored.Revision, new VlatEditorSelection(), state.SavedContent);
                 var rewritten = JObject.Parse(File.ReadAllText(manifestPath));
-                Assert.That((int)rewritten["version"], Is.EqualTo(4));
+                Assert.That((int)rewritten["version"], Is.EqualTo(5), "書き直すと今の版（v5）になる");
                 var rewrittenSnapshot = File.ReadAllText(Path.Combine(directory, (string)rewritten["snapshotFile"]));
                 Assert.That(rewrittenSnapshot, Does.Contain("\"_packedDeltas\":\"").And.Not.Contain("_vertexIndex"));
             }

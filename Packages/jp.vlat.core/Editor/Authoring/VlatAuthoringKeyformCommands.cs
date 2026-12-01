@@ -52,7 +52,7 @@ namespace VLat.Editor.Authoring
             Record(document, "Add Kakudoll Keyform");
             var keys = document.KeyformGroups[groupIndex].Keys;
             keys.Add(key);
-            keys.Sort((a, b) => a.Yaw.CompareTo(b.Yaw));
+            document.KeyformGroups[groupIndex].SortKeys();
             Finish(document);
         }
 
@@ -68,7 +68,7 @@ namespace VLat.Editor.Authoring
             Record(document, "Edit Kakudoll Keyform Yaw");
             var keys = document.KeyformGroups[groupIndex].Keys;
             keys[keyIndex].Yaw = yaw;
-            keys.Sort((a, b) => a.Yaw.CompareTo(b.Yaw));
+            document.KeyformGroups[groupIndex].SortKeys();
             Finish(document);
         }
 
