@@ -42,6 +42,23 @@ VRChat に向けた実験では、正規に購入したモデルの複製を手�
 | NUnit、NUnit3TestAdapter、Microsoft.NET.Test.Sdk | Core の .NET テスト | MIT License |
 | VRChat SDK 3.10.5 | `experiments/` の検証用プロジェクトだけで使用。同梱せず、各自が VRChat Creator Companion で導入 | [VRChat Materials License Agreement](https://hello.vrchat.com/legal/sdk)。SDK の再配布・改変を認めていないため、このリポジトリには SDK のファイルを含めていません。Kakudoll のライセンスは SDK には及びません |
 
+### 任意の連携先（同梱しない）
+
+Kakudoll はこれらを同梱せず、プロジェクトに入っているときだけ連携します（入っていなくても他の機能は動きます）。
+
+| 名前 | 連携 | ライセンス |
+|---|---|---|
+| [lilToon](https://github.com/lilxyzw/lilToon)（確認した版 2.3.4） | lilToon 公式のカスタム Shader 機構で拡張 Shader を作る | MIT License（Copyright (c) 2020-present lilxyzw） |
+| [NDMF](https://github.com/bdunderscore/ndmf)（確認した版 1.15.1） | 非破壊のアバタービルドの plugin | MIT License（Copyright (c) 2023-2024 bd_ and other contributors） |
+
+### このリポジトリに含めている第三者のファイル
+
+| ファイル | 元 | ライセンス |
+|---|---|---|
+| `Packages/jp.vlat.core/Runtime/Shaders/lilToon~/Shaders/*.lilcontainer`、`lilCustomShaderInsert.lilblock` | lilToon 公式のカスタム Shader テンプレート（[Template.zip](https://github.com/lilxyzw/lilToon/raw/Document/files/Template.zip)、2026-12-01 取得、SHA-256 `618834d9…a43b`）。変更なし | MIT License。全文は同じ folder の `LICENSE-lilToon-template.txt` |
+
+`custom.hlsl`・`custom_insert.hlsl` はテンプレートの構成に従って Kakudoll が書いたもので、Kakudoll のライセンス（PolyForm Strict）です。
+
 ### 開発・CI だけで使うツール（配布物には含まない）
 
 | 名前 | ライセンス |

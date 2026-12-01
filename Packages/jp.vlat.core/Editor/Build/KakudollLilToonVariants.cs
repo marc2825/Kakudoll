@@ -67,12 +67,35 @@ namespace VLat.Editor.Authoring
                 return null;
             }
             var variant = AssetDatabase.LoadAssetAtPath<Shader>(Destination + "/Shaders/" + stem + ".lilcontainer");
-            if (variant != null && variant.isSupported) return variant;
+            if (variant != null && variant.isSupported)
+            {
+                // isSupportedはpassのコンパイルエラーを見ない。拡張版とUsePassの先（ltspass_*）のエラーを確かめ、あれば使わない（参照Shaderで描く）。
+                var problem = CompileProblem();
+                if (problem == null) return variant;
+                reason = "lilToonの拡張Shaderにコンパイルエラーがあります（" + problem + "）。このlilToonの版に未対応の可能性があります。";
+                return null;
+            }
             reason = variant != null
                 ? "lilToonの拡張Shader（" + stem + "）がこの環境でコンパイルできません（Consoleのエラーを確認してください）。"
                 : !IsInstalled()
                     ? "lilToonの拡張Shaderがまだありません（Kakudoll > lilToon > 拡張Shaderを準備する）。"
                     : "lilToonの拡張Shader（" + stem + ".lilcontainer）がありません。このlilToonの種類には未対応です。";
+            return null;
+        }
+
+        /// <summary>写した拡張Shaderのうち、コンパイルエラーのある最初のもののメッセージ（なければnull）。</summary>
+        internal static string CompileProblem()
+        {
+            if (!AssetDatabase.IsValidFolder(Destination + "/Shaders")) return null;
+            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { Destination + "/Shaders" }))
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
+                if (shader == null || !ShaderUtil.ShaderHasError(shader)) continue;
+                foreach (var message in ShaderUtil.GetShaderMessages(shader))
+                    if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        return shader.name + ": " + message.message + " (" + message.file + ":" + message.line + ")";
+                return shader.name;
+            }
             return null;
         }
 

@@ -41,6 +41,7 @@ namespace VLat.Editor.Authoring
         public int tangentSigmaVertices;
         public int excludedExpressionVertices;
         public int normalDeltaVertices;
+        public int excludedDegenerateVertices;
         public int pitchLevels;
         public string indexChannel = string.Empty;
         public int deltaTextureWidth;
@@ -296,6 +297,9 @@ namespace VLat.Editor.Authoring
                     if (tangents.Length == n && !tangentMorph[i] && tangents[i].sqrMagnitude > 0) useTangent = true;
                     else { build.Report.excludedExpressionVertices++; continue; }
                 }
+                // σの基準（bind時の法線・接線の長さ）が0の頂点（球の極など、面積0の三角形だけに接する頂点）は、差分を割れないので対象外にする。
+                var reference = useTangent ? ((Vector3)tangents[i]).magnitude : normals.Length == n ? normals[i].magnitude : 0f;
+                if (!(reference > 1e-6f)) { build.Report.excludedDegenerateVertices++; continue; }
                 compact.Add(i);
                 sigmaTangent.Add(useTangent);
                 if (useTangent) build.Report.tangentSigmaVertices++;
@@ -391,6 +395,8 @@ namespace VLat.Editor.Authoring
                 build.Report.warnings.Add(build.Report.excludedNonRigidVertices + " 頂点は頭部以外のBoneにもweightがあるため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。");
             if (build.Report.excludedExpressionVertices > 0)
                 build.Report.warnings.Add(build.Report.excludedExpressionVertices + " 頂点は表情BlendShapeが法線と接線の両方を変えるため、GPUでは形状を適用しません。");
+            if (build.Report.excludedDegenerateVertices > 0)
+                build.Report.warnings.Add(build.Report.excludedDegenerateVertices + " 頂点は法線の長さが0のため、GPUでは形状を適用しません（面積0の三角形だけに接する頂点など）。");
             if (hasNormals && build.Report.tangentSigmaVertices > 0)
                 build.Report.warnings.Add("表情が法線を変える頂点の法線差分は、表情と同時に効くと向きが近似になります（未検証）。");
         }
