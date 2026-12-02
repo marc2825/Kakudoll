@@ -1,0 +1,540 @@
+{
+  "evidence_source": "UnityEditorPreflight",
+  "unity": "2022.3.22f1",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "graphics_api": "Direct3D11",
+  "utc": "2026-12-02T08:29:29.3741189Z",
+  "p3_prefab": "Assets/VLatClientGenerated/ClientDiagnosticP3.prefab",
+  "shader_messages": [
+    {
+      "message": "loop only executes for 1 iteration(s), consider removing [loop]",
+      "messageDetails": "Compiling Subshader: 0, Pass: <Unnamed Pass 0>, Geometry program with <no keywords>\nPlatform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS\nDisabled keywords: INSTANCING_ON KD_P3_MC SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING",
+      "file": "Assets/HeadFrame/ClientP3Card.cginc",
+      "line": 51,
+      "platform": 4,
+      "severity": 1
+    },
+    {
+      "message": "integer modulus may be much slower, try using uints if possible.",
+      "messageDetails": "Compiling Subshader: 0, Pass: <Unnamed Pass 0>, Fragment program with <no keywords>\nPlatform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS\nDisabled keywords: INSTANCING_ON KD_P3_MC SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING",
+      "file": "Assets/HeadFrame/ClientP3Card.cginc",
+      "line": 248,
+      "platform": 4,
+      "severity": 1
+    }
+  ],
+  "expected": {
+    "card20": {
+      "renderer_scale": 1.0,
+      "bones": "Head 1",
+      "root_bone": "CanonicalHeadProxy",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": false
+    },
+    "card21": {
+      "renderer_scale": 1.0,
+      "bones": "Head 1",
+      "root_bone": "P3HeadProxyUnderScale2",
+      "column_length_H1": 1.0,
+      "column_length_H2": 2.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": false
+    },
+    "card22": {
+      "renderer_scale": 100.0,
+      "bones": "Head 1",
+      "root_bone": "CanonicalHeadProxy",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 100.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": false
+    },
+    "card23": {
+      "renderer_scale": 1.0,
+      "bones": "Head 0.5 + Neck 0.5",
+      "root_bone": "CanonicalHeadProxy",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": false
+    },
+    "card24": {
+      "renderer_scale": 1.0,
+      "bones": "Head 1",
+      "root_bone": "CanonicalHeadProxy",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": true
+    },
+    "card25": {
+      "renderer_scale": 1.0,
+      "bones": "Chest 1",
+      "root_bone": "Chest",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": false,
+      "material_contacts": false
+    },
+    "card29": {
+      "renderer_scale": 1.0,
+      "bones": "Head 1",
+      "root_bone": "CanonicalHeadProxy",
+      "column_length_H1": 1.0,
+      "column_length_H2": 1.0,
+      "normal_length_per_avatar_scale": 1.0,
+      "world_scale_per_avatar_scale": 1.0,
+      "s1_ratio": 1.0,
+      "golden": true,
+      "material_contacts": false
+    },
+    "long_arm": {
+      "delta_world_m": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "pass": "the magenta sphere is centred in the white ring (1 % of scale = 10 mm, about 4.5 px in capture 1)"
+    }
+  },
+  "images": [
+    {
+      "file": "p3card20-scale1-8px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        -0.42,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card20-scale1-3px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        -0.42,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card21-scale1-8px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.0,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        0.0,
+        -8.0783414483323668
+      ]
+    },
+    {
+      "file": "p3card21-scale1-3px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.0,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        0.0,
+        -8.0783414483323668
+      ]
+    },
+    {
+      "file": "p3card22-scale1-8px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.42,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card22-scale1-3px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.42,
+        1.45,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card23-scale1-8px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        -0.42,
+        1.05,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p3card23-scale1-3px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        -0.42,
+        1.05,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p3card25-scale1-8px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.42,
+        1.05,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p3card25-scale1-3px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.42,
+        1.05,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p3card29-scale1-8px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.0,
+        0.62,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        0.0,
+        -34.114473038107462
+      ]
+    },
+    {
+      "file": "p3card29-scale1-3px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.0,
+        0.62,
+        1.55000007
+      ],
+      "head_proxy_view": [
+        0.0,
+        -34.114473038107462
+      ]
+    },
+    {
+      "file": "p3card20-scale2-8px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        -0.84,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card20-scale2-3px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        -0.84,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card21-scale2-8px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.0,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        0.0,
+        -8.0783414483323668
+      ]
+    },
+    {
+      "file": "p3card21-scale2-3px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.0,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        0.0,
+        -8.0783414483323668
+      ]
+    },
+    {
+      "file": "p3card22-scale2-8px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.84,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card22-scale2-3px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.84,
+        2.9,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -7.8006857175938649
+      ]
+    },
+    {
+      "file": "p3card23-scale2-8px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        -0.84,
+        2.1,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p3card23-scale2-3px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        -0.84,
+        2.1,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p3card25-scale2-8px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.84,
+        2.1,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p3card25-scale2-3px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.84,
+        2.1,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p3card29-scale2-8px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "camera_world": [
+        0.0,
+        1.24,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        0.0,
+        -34.114473038107462
+      ]
+    },
+    {
+      "file": "p3card29-scale2-3px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "camera_world": [
+        0.0,
+        1.24,
+        3.10000014
+      ],
+      "head_proxy_view": [
+        0.0,
+        -34.114473038107462
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "file": "p3-longarm-scale1.png",
+      "kind": "long_arm",
+      "avatar_scale": 1.0
+    },
+    {
+      "file": "p3-aim-scale1.png",
+      "kind": "aim",
+      "avatar_scale": 1.0,
+      "head_px": [
+        149.068573,
+        126.044876
+      ]
+    },
+    {
+      "file": "p3-longarm-scale2.png",
+      "kind": "long_arm",
+      "avatar_scale": 2.0
+    },
+    {
+      "file": "p3-aim-scale2.png",
+      "kind": "aim",
+      "avatar_scale": 2.0,
+      "head_px": [
+        149.068573,
+        126.044876
+      ]
+    }
+  ],
+  "unity_player_assetbundle_built": true,
+  "material_contacts_receiver": "NOT RUN (VRChat SDK 3.10.6+ separate project; card 24 has the KD_P3_MC material only)",
+  "sdk_build_and_test": "NOT RUN (human only)",
+  "client_items": "NOT RUN"
+}

@@ -1,0 +1,38 @@
+{
+  "protocol": "VLP3 v1 (experiments/VRCClientValidationP3/CRITERIA.md, frozen 2026-12-02)",
+  "operator": "",
+  "date": "",
+  "client_build": "",
+  "avatar": "ClientDiagnosticP3 (Build & Test only, not uploaded)",
+  "capture1": {
+    "file_sha256": "",
+    "mode": "Desktop",
+    "method": "Windows screen capture (PNG, not the VRChat camera)",
+    "avatar_scale_setting": null,
+    "distance_to_mirror_m": null,
+    "looked_down_deg": null,
+    "material_contacts_receiver": false,
+    "notes": ""
+  },
+  "capture2": {
+    "file_sha256": "",
+    "method": "VRChat handheld camera photo with the mirror in view (PNG)",
+    "vr_or_desktop": "",
+    "notes": ""
+  },
+  "capture3": {
+    "file_sha256": "",
+    "method": "SteamVR mirror view in front of a mirror (PNG)",
+    "headset": "",
+    "notes": ""
+  },
+  "visual": {
+    "long_arm_centred": null,
+    "aiming_rings_concentric": null,
+    "s1_tile_colour": null,
+    "negative_tile_colour": null,
+    "blink_seen": null,
+    "proof_texture_seen": null
+  },
+  "deviations_from_procedure": ""
+}

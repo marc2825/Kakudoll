@@ -31,7 +31,7 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 | 1 | Preview と参照計算を突き合わせる | 完了（2026-10） |
 | 2 | ゲーム実行中に GPU で変形する（一般 Unity） | 完了（0.0036 mm、Pitch の格子 0.004 mm） |
 | 3 | 複数の Camera と、同時に見ている複数の人 | 一般 Unity の複数 Camera は完了（GPU）。VRChat の複数観測者は未確認 |
-| 4 | VRChat の制約を調べる（全 pass、Head Chop、PhysBone、GPU skinning、lilToon・NDMF・Avatar Optimizer） | 一部（P2 の 1 枚目の撮影。lilToon・NDMF は一般 Unity まで） |
+| 4 | VRChat の制約を調べる（全 pass、Head Chop、PhysBone、GPU skinning、lilToon・NDMF・Avatar Optimizer） | 一部（P2 の 1 枚目の撮影。lilToon・NDMF は一般 Unity まで）。次の撮影用に P3 の診断（3 枚・約 1 時間、[手順](../../experiments/VRCClientValidationP3/CAPTURE_PROCEDURE.md)）を用意（撮影は未実施） |
 | 5 | VRChat とヘッドセットで確かめる（[手順](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） | 未実施 |
 
 ## 3. 残っている項目

@@ -38,6 +38,8 @@ PYTHON_CHECKS = [
                                "-s", "experiments/VRCClientValidation", "-p", "test_*.py"], None, ()),
     ("P2 client card decoder tests", [sys.executable, "-B", "-m", "unittest", "discover",
                                       "-s", "experiments/VRCClientValidationP2", "-p", "test_*.py"], None, ()),
+    ("P3 client card (VLP3) tests", [sys.executable, "-B", "-m", "unittest", "discover",
+                                     "-s", "experiments/VRCClientValidationP3", "-p", "test_*.py"], None, ()),
     # 一時Gitリポジトリで、履歴にだけ残る禁止file・秘密情報・作者メールを検出できることを確かめる（-B: 公開版に__pycache__を作らない）。
     ("public export audit tests", [sys.executable, "-B", "-m", "unittest", "discover",
                                    "-s", "scripts/tests", "-p", "test_*.py"], None, ()),
@@ -83,6 +85,9 @@ PYTHON_CHECKS = [
     ("P2 client card preflight (Unity Editor)", [sys.executable, "-B", "scripts/check_client_p2_preflight.py",
                                                  "experiments/VRCClientValidationP2/results/2026-11-26-unity2022.3.22f1-preflight"],
      "experiments/VRCClientValidationP2/results/2026-11-26-unity2022.3.22f1-preflight", ()),
+    ("P3 client card preflight (Unity Editor)", [sys.executable, "-B", "scripts/check_client_p3_preflight.py",
+                                                 "experiments/VRCClientValidationP3/results/2026-12-02-unity2022.3.22f1-preflight-r3"],
+     "experiments/VRCClientValidationP3/results/2026-12-02-unity2022.3.22f1-preflight-r3", ()),
     ("client ledger NOT RUN integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
                                          "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json"],
      "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json", ()),
