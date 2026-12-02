@@ -221,8 +221,17 @@ namespace VLat.Editor.Authoring
             foreach (var t in document.Textures) key += (t == null ? "-" : t.Uri + ";" + t.IsEmbedded + ";" + (t.EmbeddedBytes?.Length ?? 0)) + "|";
             if (key == _documentTexturesKey) return _documentTextures;
             _documentTexturesKey = key;
+            // 前の一時的なTexture（外部の画像・埋め込み画像）を破棄してから読み直す（以前は残り続けた）。
+            VlatAuthoringTextures.ReleaseTemporary(_documentTextures);
             _documentTextures = VlatAuthoringTextures.Resolve(document, _controller.SourcePath);
             return _documentTextures;
+        }
+
+        private void ReleaseDocumentTextures()
+        {
+            VlatAuthoringTextures.ReleaseTemporary(_documentTextures);
+            _documentTextures = Array.Empty<Texture>();
+            _documentTexturesKey = string.Empty;
         }
 
         // RefreshAllの中でPreviewへ文書を渡す前に呼ぶ。

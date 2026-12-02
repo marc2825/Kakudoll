@@ -552,6 +552,12 @@ namespace VLat.Editor.Authoring
                         "にこのプロパティのフックがありません（" + string.Join(", ", target.Hooks.Keys) + " に対応）。");
                     continue;
                 }
+                if (set.Rows.ContainsKey(hook))
+                {
+                    // 同じslotの同じフックを、別の適用先（意味で指定したトラックとプロパティ名で指定したトラック）が両方操作している。
+                    build.Report.unsupported.Add(Describe(channel) + ": 同じプロパティ（" + targetProperty + "）を別のトラックが操作しているため、このトラックは使いません。");
+                    continue;
+                }
                 var row = rowValues.Count;
                 if (channel.Kind == AppearanceTrackKinds.Texture)
                 {

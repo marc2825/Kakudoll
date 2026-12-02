@@ -111,6 +111,7 @@ namespace VLat.Runtime
             var slotStates = new List<SlotState>();
             var channels = new ChannelState[evaluator.Channels.Count];
             var support = new AppearanceChannelSupport[channels.Length];
+            var writtenProperties = new HashSet<(int, int)>();
             for (var c = 0; c < channels.Length; c++)
             {
                 var channel = evaluator.Channels[c];
@@ -140,6 +141,12 @@ namespace VLat.Runtime
                 state.Slot = FindOrAddSlot(slotStates, rendererStates, state.Renderer, channel.MaterialSlot);
                 var slot = slotStates[state.Slot];
                 support[c] = BindChannel(state, slot, hiddenShader, diagnostics, path);
+                // 同じslotの同じプロパティを、別の適用先（意味で指定したトラックと、プロパティ名で指定したトラック）が両方操作すると、
+                // 書く順で結果が変わる。後の適用先を未対応として報告し、使わない。
+                if (support[c].Level != AppearanceSupportLevel.Unsupported && state.PropertyId != 0 &&
+                    !writtenProperties.Add((state.Slot, state.PropertyId)))
+                    support[c] = Unsupported(c, diagnostics, path,
+                        "同じMaterialのプロパティを、別のトラック（意味で指定したものとプロパティ名で指定したもの）が操作しています。このトラックは使いません。");
                 if (support[c].Level == AppearanceSupportLevel.Unsupported) { state.Renderer = -1; state.Slot = -1; }
             }
             // 輪郭線の表示（幅に0か1を掛ける）を持つslotでは、同じ幅のプロパティを書く適用先の値をslotで合成する。
