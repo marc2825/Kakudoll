@@ -26,10 +26,12 @@ namespace VLat.Editor.Authoring
         }
         internal List<double> Value => _value;
 
-        internal VlatAuthoringAppearanceKey Copy()
+        /// <summary>複製します。keepIdentity: 1対1の置き換え（トラックの丸ごとの差し替え）ならEditor内のidentityを引き継ぐ。新しいキーには使わない。</summary>
+        internal VlatAuthoringAppearanceKey Copy(bool keepIdentity = false)
         {
             var copy = new VlatAuthoringAppearanceKey { Yaw = _yaw, Pitch = Pitch };
             copy._value.AddRange(_value);
+            if (keepIdentity) copy._editorIdentity = EditorIdentity;
             return copy;
         }
     }
@@ -57,6 +59,13 @@ namespace VLat.Editor.Authoring
         [SerializeField] private List<VlatAuthoringAppearanceKey> _keys = new List<VlatAuthoringAppearanceKey>();
 
         internal string EditorIdentity => VlatAuthoringIdentity.Ensure(ref _editorIdentity);
+
+        /// <summary>1対1で置き換える複製に、元のEditor内のidentity（Windowの選択の基準）を引き継ぎます。</summary>
+        internal void AdoptIdentity(string identity)
+        {
+            if (!string.IsNullOrEmpty(identity)) _editorIdentity = identity;
+        }
+
         internal string Id { get => _id; set => _id = value; }
         internal string Name { get => _name; set => _name = value; }
         internal string Kind { get => _kind; set => _kind = value; }
