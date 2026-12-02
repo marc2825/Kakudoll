@@ -96,7 +96,9 @@ namespace VLat.Editor.Authoring
                 KakudollGpuBuild build;
                 try
                 {
-                    build = KakudollGpuCompiler.Compile(root, head, load.Document, load.Buffers, null, textures);
+                    // 生成物をアセットとして保存する（NDMFのAssetSaver）ので、textureのCPU側の写しを残す。
+                    build = KakudollGpuCompiler.Compile(root, head, load.Document, load.Buffers,
+                        new KakudollGpuCompileOptions { ReleaseTextureCpuCopy = saveAsset == null }, textures);
                 }
                 catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
                 {

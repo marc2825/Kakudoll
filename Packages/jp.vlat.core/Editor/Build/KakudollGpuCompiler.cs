@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VLat.Core.Evaluation;
@@ -44,6 +45,15 @@ namespace VLat.Editor.Authoring
 
         /// <summary>診断用（試験の負対照）: 表情が法線・接線を変える頂点も局所枠にする。製品では使わない。</summary>
         internal bool ForceLocalFrameForExpressionVertices;
+
+        /// <summary>診断用（試験の比較）: 外観のLUTのPitchを、解析で持てる行も密な標本で持つ。</summary>
+        internal bool ForceDenseLut;
+
+        /// <summary>
+        /// 生成したtexture（delta texture・LUT）のCPU側の写しを、GPUへ送った後に捨てるか（メモリが半分になる）。
+        /// アセットとして保存するビルド（NDMF）と、textureを読む試験ではfalseにする（写しがないと保存・読み出しができない）。
+        /// </summary>
+        internal bool ReleaseTextureCpuCopy = true;
     }
 
     /// <summary>頭部剛体でない頂点の扱い。</summary>
@@ -91,6 +101,10 @@ namespace VLat.Editor.Authoring
         public int lutSamples;
         public int lutPitchSamples;
         public int lutRows;
+        public int lutHeight;
+        public int lutHeaderLines;
+        public int lutAnalyticRows;
+        public int lutDenseRows;
         public long lutBytes;
         public int materialsCreated;
         public List<string> materials = new List<string>();
@@ -121,6 +135,8 @@ namespace VLat.Editor.Authoring
         // 従来のYawだけの参照（Pitchは0）。
         internal readonly List<Func<double, double[], bool>> RowReferences = new List<Func<double, double[], bool>>();
         internal readonly List<bool> RowIsVisibility = new List<bool>();
+        // 論理行ごとのPitchの持ち方（0 Yawだけ、1 解析、2 密）。
+        internal readonly List<int> RowLayouts = new List<int>();
 
         public void Dispose()
         {
@@ -491,11 +507,11 @@ namespace VLat.Editor.Authoring
                     normalData[texel + 2] = Mathf.FloatToHalf((float)m.Z);
                 }
             }
-            build.DeltaTexture = DeltaTexture("Kakudoll Delta", width, height, data);
+            build.DeltaTexture = DeltaTexture("Kakudoll Delta", width, height, data, options.ReleaseTextureCpuCopy);
             build.Created.Add(build.DeltaTexture);
             if (normalData != null)
             {
-                build.NormalDeltaTexture = DeltaTexture("Kakudoll Normal Delta", width, height, normalData);
+                build.NormalDeltaTexture = DeltaTexture("Kakudoll Normal Delta", width, height, normalData, options.ReleaseTextureCpuCopy);
                 build.Created.Add(build.NormalDeltaTexture);
             }
             build.Report.deltaTextureWidth = width;
@@ -516,14 +532,14 @@ namespace VLat.Editor.Authoring
                 build.Report.warnings.Add("表情が法線を変える頂点の法線差分は、表情と同時に効くと向きが近似になります（未検証）。");
         }
 
-        private static Texture2D DeltaTexture(string name, int width, int height, ushort[] data)
+        private static Texture2D DeltaTexture(string name, int width, int height, ushort[] data, bool releaseCpuCopy)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBAHalf, false, true)
             {
                 name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave,
             };
             texture.SetPixelData(data, 0);
-            texture.Apply(false, false);
+            texture.Apply(false, releaseCpuCopy);
             return texture;
         }
 
@@ -653,6 +669,23 @@ namespace VLat.Editor.Authoring
             internal int Row(Hook hook) => Rows.TryGetValue(hook, out var row) ? row : -1;
         }
 
+        // LUTの論理行（適用先の値ひとつ）。
+        private sealed class LutRow
+        {
+            internal LutRowKind Kind;
+            internal bool Convert;                       // sRGBの数値で作用させる（Linearの色空間の、HDRでない色）
+            internal int[] Channels;                     // この行を決めるチャンネル（Pitchを使うトラックの数え上げに使う）
+            internal readonly double[] Baked = new double[4];   // 焼いた時点の元の値（sRGBの数値）
+            internal Action<double[], double[]> Resolve; // evaluator.Evaluate の後で呼ぶ。Affine: (係数M, 切片N)、それ以外: (値, 未使用)
+            internal Action<double[]> Final;             // evaluator.Evaluate の後で呼ぶ。焼いた時点の元の値での最終値（色はLinearの色空間ならlinear）
+            internal int Layout;                         // 0 Yawだけ、1 解析、2 密
+            internal double[] PitchKeys = Array.Empty<double>();
+            internal double PitchStart, PitchEnd;
+            internal int Start, BlockRows;
+        }
+
+        internal enum LutRowKind { Affine, Plain, Nearest }
+
         private static Dictionary<(int, int), RowSet> CompileAppearance(KakudollGpuBuild build, VlatDocument document,
             MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options, Dictionary<(int, int), Target> targets,
             IReadOnlyList<Texture> textures)
@@ -660,10 +693,9 @@ namespace VLat.Editor.Authoring
             var evaluator = new AppearanceEvaluator(document.AppearanceTracks);
             var channels = evaluator.Channels;
             var rows = new Dictionary<(int, int), RowSet>();
-            var rowValues = new List<Func<double, double, double[], bool>>();
-            var nearestRows = new HashSet<int>();
+            var lutRows = new List<LutRow>();
             var samples = options.LutSamples;
-            var pitchSamples = evaluator.UsesPitch ? Math.Max(2, options.PitchSamples) : 1;
+            var linearSpace = QualitySettings.activeColorSpace == ColorSpace.Linear;
             // 可視性はRenderer全体とslotのANDを、slotごとの1行に焼く。
             var visibilityBySlot = new Dictionary<(int, int), List<int>>();
             var wholeByRenderer = new Dictionary<int, List<int>>();
@@ -708,20 +740,29 @@ namespace VLat.Editor.Authoring
                 var ci = c;
                 if (channel.Kind == AppearanceTrackKinds.Opacity)
                 {
-                    set.Opacity = rowValues.Count;
+                    set.Opacity = lutRows.Count;
                     set.HasOpacity = true;
                     var factor = new double[1];
-                    rowValues.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); evaluator.Resolve(ci, null, factor); dest[0] = dest[1] = dest[2] = dest[3] = factor[0]; return true; });
+                    lutRows.Add(new LutRow
+                    {
+                        Kind = LutRowKind.Plain, Channels = new[] { ci },
+                        Resolve = (dest, _) => { evaluator.Resolve(ci, null, factor); Fill(dest, factor[0]); },
+                        Final = dest => { evaluator.Resolve(ci, null, factor); Fill(dest, factor[0]); },
+                    });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + set.Opacity);
                     continue;
                 }
                 if (channel.Kind == AppearanceTrackKinds.Visibility)
                 {
                     // semantic outline: 輪郭線だけの表示（最近傍）。
-                    set.OutlineVisible = rowValues.Count;
-                    nearestRows.Add(set.OutlineVisible);
+                    set.OutlineVisible = lutRows.Count;
                     var flag = new double[1];
-                    rowValues.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); evaluator.Resolve(ci, null, flag); dest[0] = dest[1] = dest[2] = dest[3] = flag[0]; return true; });
+                    lutRows.Add(new LutRow
+                    {
+                        Kind = LutRowKind.Nearest, Channels = new[] { ci },
+                        Resolve = (dest, _) => { evaluator.Resolve(ci, null, flag); Fill(dest, flag[0]); },
+                        Final = dest => { evaluator.Resolve(ci, null, flag); Fill(dest, flag[0]); },
+                    });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + set.OutlineVisible + "（輪郭線の表示）");
                     continue;
                 }
@@ -750,49 +791,65 @@ namespace VLat.Editor.Authoring
                         "にこのプロパティのフックがありません（" + string.Join(", ", target.Hooks.Keys) + " に対応）。");
                     continue;
                 }
-                var row = rowValues.Count;
+                var row = lutRows.Count;
                 if (channel.Kind == AppearanceTrackKinds.Texture)
                 {
                     var slots = TextureSlots(document, evaluator, ci, textures, out var map, out var problem);
                     if (problem != null) { build.Report.unsupported.Add(Describe(channel) + ": " + problem); continue; }
                     var crossfade = channel.Blend == AppearanceBlendModes.Crossfade;
-                    if (crossfade && evaluator.UsesPitch)
-                        build.Report.warnings.Add(Describe(channel) + ": Pitchを使う文書のcrossfadeは、標本の間で重みを線形に補間します。");
                     set.Rows[hook] = row;
                     set.Crossfade[hook] = crossfade;
                     set.TextureSlots[hook] = slots;
-                    if (!crossfade) nearestRows.Add(row);
                     var selected = new double[1];
-                    rowValues.Add((yaw, pitch, dest) =>
+                    Action<double[]> weights = dest =>
                     {
-                        evaluator.Evaluate(yaw, pitch);
                         dest[0] = dest[1] = dest[2] = dest[3] = 0;
                         if (!crossfade)
                         {
                             evaluator.Resolve(ci, null, selected);
                             dest[SlotOf(map, selected[0])] = 1;
-                            return true;
+                            return;
                         }
                         var count = evaluator.ResolveContributions(ci, values, contributions);
                         for (var i = 0; i < count; i++) dest[SlotOf(map, values[i])] += contributions[i];
-                        return true;
-                    });
+                    };
+                    lutRows.Add(new LutRow { Kind = crossfade ? LutRowKind.Plain : LutRowKind.Nearest, Channels = new[] { ci }, Resolve = (dest, _) => weights(dest), Final = weights });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + row + "（" + (crossfade ? "crossfade" : "switch") + "、差し替え " + map.Count + " 枚）");
                     continue;
                 }
+                // 色・数値・ベクトル: 元の値 b へのアフィン作用（最終値 = M·b + N）。合成（override → multiply → add）は成分ごとに b について1次なので、
+                // b = 0 での値が N、b = 1 での値 − N が M（評価器はそのまま使う）。キーの値は sRGB の数値なので、色は sRGB の数値で作用させる。
                 var baseValue = ReadBase(material, baseProperty, channel);
-                var own = new double[channel.Components];
-                // 色はMaterial・MaterialPropertyBlockと同じく、Linearの色空間ではRGBをlinearへ変換して焼く（alphaは変換しない）。
-                var linearColor = channel.Kind == AppearanceTrackKinds.Color && QualitySettings.activeColorSpace == ColorSpace.Linear;
-                rowValues.Add((yaw, pitch, dest) =>
+                var components = channel.Components;
+                var zero = new double[components];
+                var one = Enumerable.Repeat(1.0, components).ToArray();
+                var atZero = new double[components];
+                var atOne = new double[components];
+                var own = new double[components];
+                var convert = channel.Kind == AppearanceTrackKinds.Color && linearSpace && !IsHdrColor(target, targetProperty);
+                var lutRow = new LutRow
                 {
-                    evaluator.Evaluate(yaw, pitch);
-                    evaluator.Resolve(ci, baseValue, own);
-                    // floatは4成分すべてに同じ値（Shaderは.xを読む）。
-                    for (var i = 0; i < 4; i++) dest[i] = own.Length == 1 ? own[0] : own[i];
-                    if (linearColor) for (var i = 0; i < 3; i++) dest[i] = GammaToLinear(dest[i]);
-                    return true;
-                });
+                    Kind = LutRowKind.Affine, Channels = new[] { ci }, Convert = convert,
+                    Resolve = (m, n) =>
+                    {
+                        evaluator.Resolve(ci, zero, atZero);
+                        evaluator.Resolve(ci, one, atOne);
+                        for (var i = 0; i < 4; i++)
+                        {
+                            var k = components == 1 ? 0 : i;
+                            n[i] = atZero[k];
+                            m[i] = atOne[k] - atZero[k];
+                        }
+                    },
+                    Final = dest =>
+                    {
+                        evaluator.Resolve(ci, baseValue, own);
+                        for (var i = 0; i < 4; i++) dest[i] = components == 1 ? own[0] : own[i];
+                        if (convert) for (var i = 0; i < 3; i++) dest[i] = GammaToLinear(dest[i]);
+                    },
+                };
+                for (var i = 0; i < 4; i++) lutRow.Baked[i] = components == 1 ? baseValue[0] : baseValue[i];
+                lutRows.Add(lutRow);
                 set.Rows[hook] = row;
                 build.Report.channels.Add(Describe(channel) + " → LUT行 " + row + "（" + targetProperty + "）");
             }
@@ -803,56 +860,174 @@ namespace VLat.Editor.Authoring
                 if (visibilityBySlot.TryGetValue(pair.Key, out var own)) parts.AddRange(own);
                 if (wholeByRenderer.TryGetValue(binding, out var whole)) parts.AddRange(whole);
                 if (parts.Count == 0) continue;
-                pair.Value.Visibility = rowValues.Count;
-                nearestRows.Add(pair.Value.Visibility);
+                pair.Value.Visibility = lutRows.Count;
                 var list = parts.ToArray();
                 var flag = new double[1];
-                rowValues.Add((yaw, pitch, dest) =>
+                Action<double[]> visible = dest =>
                 {
-                    evaluator.Evaluate(yaw, pitch);
-                    var visible = 1d;
-                    foreach (var c in list) { evaluator.Resolve(c, null, flag); if (flag[0] < 0.5) visible = 0; }
-                    dest[0] = dest[1] = dest[2] = dest[3] = visible;
-                    return true;
-                });
+                    var v = 1d;
+                    foreach (var c in list) { evaluator.Resolve(c, null, flag); if (flag[0] < 0.5) v = 0; }
+                    Fill(dest, v);
+                };
+                lutRows.Add(new LutRow { Kind = LutRowKind.Nearest, Channels = list, Resolve = (dest, _) => visible(dest), Final = visible });
                 build.Report.channels.Add("visibility mesh " + binding + " slot " + slot + " → LUT行 " + pair.Value.Visibility);
             }
-            if (rowValues.Count == 0) return rows;
-            build.RowReferences2D.AddRange(rowValues);
-            foreach (var reference in rowValues)
+            if (lutRows.Count == 0) return rows;
+            WriteLut(build, document, evaluator, lutRows, options);
+            foreach (var lutRow in lutRows)
             {
-                var r2 = reference;
-                build.RowReferences.Add((yaw, dest) => r2(yaw, 0, dest));
+                var r = lutRow;
+                build.RowReferences2D.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); r.Final(dest); return true; });
+                build.RowReferences.Add((yaw, dest) => { evaluator.Evaluate(yaw, 0); r.Final(dest); return true; });
+                build.RowIsVisibility.Add(r.Kind == LutRowKind.Nearest);
+                build.RowLayouts.Add(r.Layout);
             }
-            for (var r = 0; r < rowValues.Count; r++) build.RowIsVisibility.Add(nearestRows.Contains(r));
-            var height = rowValues.Count * pitchSamples;
+            return rows;
+        }
+
+        private static void Fill(double[] dest, double value) => dest[0] = dest[1] = dest[2] = dest[3] = value;
+
+        // 描く側のShaderで、そのプロパティがHDRの色か（UnityはHDRの色をLinearの色空間でもlinearに変換しない。lilToonのビルド時最適化と同じ扱い）。
+        private static bool IsHdrColor(Target target, string property)
+        {
+            var shader = target.Family == KakudollShaderFamily.LilToon ? target.LilToonVariant : Shader.Find(ShaderName);
+            if (shader == null || string.IsNullOrEmpty(property)) return false;
+            var index = shader.FindPropertyIndex(property);
+            return index >= 0 && (shader.GetPropertyFlags(index) & ShaderPropertyFlags.HDR) != 0;
+        }
+
+        // LUTを作る。論理行ごとにPitchの持ち方を選び（Yawだけ・解析・密）、header行に位置と持ち方を書き、標本ごとに評価器を1回だけ評価して全行に配る。
+        private static void WriteLut(KakudollGpuBuild build, VlatDocument document, AppearanceEvaluator evaluator, List<LutRow> lutRows, KakudollGpuCompileOptions options)
+        {
+            var samples = options.LutSamples;
+            var dense = Math.Max(2, options.PitchSamples);
+            // Pitchを使うトラック（チャンネルごと）。
+            var pitchTracks = new Dictionary<int, List<AppearanceTrack>>();
+            for (var t = 0; t < document.AppearanceTracks.Count; t++)
+            {
+                var track = document.AppearanceTracks[t];
+                if (track.Interpolation != ViewInterpolations.YawPitch) continue;
+                var channel = evaluator.GetTrackChannel(t);
+                if (channel < 0) continue;
+                if (!pitchTracks.TryGetValue(channel, out var list)) pitchTracks[channel] = list = new List<AppearanceTrack>();
+                list.Add(track);
+            }
+            foreach (var row in lutRows)
+            {
+                var tracks = row.Channels.SelectMany(c => pitchTracks.TryGetValue(c, out var l) ? l : Enumerable.Empty<AppearanceTrack>()).ToList();
+                if (tracks.Count == 0) row.Layout = 0;
+                else if (tracks.Count == 1 && row.Kind != LutRowKind.Nearest && !options.ForceDenseLut)
+                {
+                    // 解析: Pitchを使うトラックが1本なら、最終値（アフィンの係数・切片、重み）はそのトラックのPitchの重みについて1次なので、
+                    // 段と両端の行だけを持ち、Shaderで区間とsmoothstepを計算すれば厳密（2本以上の積は1次でないので密にする）。
+                    var track = tracks[0];
+                    row.Layout = 1;
+                    row.PitchKeys = track.Keys.Where(k => k.Pitch.HasValue).Select(k => k.Pitch.Value).Distinct().OrderBy(v => v).ToArray();
+                    row.PitchStart = track.PitchSupportStart ?? -90;
+                    row.PitchEnd = track.PitchSupportEnd ?? 90;
+                    if (row.PitchKeys.Length > 4) { row.Layout = 2; row.PitchKeys = Array.Empty<double>(); }
+                }
+                else row.Layout = 2;
+            }
+            var headerLines = (lutRows.Count * 4 + samples - 1) / samples;
+            int Height()
+            {
+                var h = headerLines;
+                foreach (var row in lutRows)
+                {
+                    row.BlockRows = row.Layout == 0 ? 1 : row.Layout == 1 ? row.PitchKeys.Length + 2 : dense;
+                    h += row.BlockRows * (row.Kind == LutRowKind.Affine ? 2 : 1);
+                }
+                return h;
+            }
+            var height = Height();
+            while (height > 16384 && dense > 2)
+            {
+                dense = Math.Max(2, dense / 2);
+                height = Height();
+            }
+            if (height > 16384) throw new InvalidOperationException("外観のLUTが大きすぎます（高さ " + height + "）。トラックを減らしてください。");
+            var next = headerLines;
+            foreach (var row in lutRows)
+            {
+                row.Start = next;
+                next += row.BlockRows * (row.Kind == LutRowKind.Affine ? 2 : 1);
+            }
+            var pixels = new ushort[samples * height * 4];
+            void Put(int x, int y, double a, double b, double c, double d)
+            {
+                var i = (y * samples + x) * 4;
+                pixels[i] = Mathf.FloatToHalf((float)a); pixels[i + 1] = Mathf.FloatToHalf((float)b);
+                pixels[i + 2] = Mathf.FloatToHalf((float)c); pixels[i + 3] = Mathf.FloatToHalf((float)d);
+            }
+            // header: 論理行 r の texel 4r〜4r+3。
+            for (var r = 0; r < lutRows.Count; r++)
+            {
+                var row = lutRows[r];
+                var keys = new double[4];
+                for (var j = 0; j < 4; j++) keys[j] = j < row.PitchKeys.Length ? row.PitchKeys[j] : 0;
+                var count = row.Layout == 1 ? row.PitchKeys.Length : row.Layout == 2 ? dense : 0;
+                double[][] header =
+                {
+                    new double[] { row.Start / 256, row.Start % 256, row.Layout, count },
+                    new double[] { row.PitchStart, row.PitchEnd, row.Kind == LutRowKind.Affine ? 1 : 0, row.Convert ? 1 : 0 },
+                    keys,
+                    row.Baked,
+                };
+                for (var j = 0; j < 4; j++)
+                {
+                    var i = r * 4 + j;
+                    Put(i % samples, i / samples, header[j][0], header[j][1], header[j][2], header[j][3]);
+                }
+            }
+            // 行ごとに必要なPitchの値（Yawだけの行は0、解析は両端と段、密は等間隔の標本）。同じPitchの行をまとめ、標本ごとに1回だけ評価する。
+            var byPitch = new SortedDictionary<double, List<(LutRow row, int index)>>();
+            void Need(double pitch, LutRow row, int index)
+            {
+                if (!byPitch.TryGetValue(pitch, out var list)) byPitch[pitch] = list = new List<(LutRow, int)>();
+                list.Add((row, index));
+            }
+            foreach (var row in lutRows)
+            {
+                if (row.Layout == 0) Need(0, row, 0);
+                else if (row.Layout == 1)
+                {
+                    Need(row.PitchStart, row, 0);
+                    for (var j = 0; j < row.PitchKeys.Length; j++) Need(row.PitchKeys[j], row, j + 1);
+                    Need(row.PitchEnd, row, row.PitchKeys.Length + 1);
+                }
+                else for (var j = 0; j < dense; j++) Need(LutPitch(j, dense), row, j);
+            }
+            var m = new double[4];
+            var n = new double[4];
+            foreach (var pair in byPitch)
+                for (var i = 0; i < samples; i++)
+                {
+                    evaluator.Evaluate(LutYaw(i, samples), pair.Key);
+                    foreach (var (row, index) in pair.Value)
+                    {
+                        row.Resolve(m, n);
+                        Put(i, row.Start + index, m[0], m[1], m[2], m[3]);
+                        if (row.Kind == LutRowKind.Affine) Put(i, row.Start + row.BlockRows + index, n[0], n[1], n[2], n[3]);
+                    }
+                }
             var lut = new Texture2D(samples, height, TextureFormat.RGBAHalf, false, true)
             {
                 name = "Kakudoll Appearance LUT", filterMode = FilterMode.Bilinear, wrapModeU = TextureWrapMode.Repeat,
                 wrapModeV = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave,
             };
-            var pixels = new ushort[samples * height * 4];
-            var value = new double[4];
-            for (var r = 0; r < rowValues.Count; r++)
-                for (var j = 0; j < pitchSamples; j++)
-                {
-                    var pitch = LutPitch(j, pitchSamples);
-                    for (var i = 0; i < samples; i++)
-                    {
-                        rowValues[r](LutYaw(i, samples), pitch, value);
-                        var texel = ((r * pitchSamples + j) * samples + i) * 4;
-                        for (var c = 0; c < 4; c++) pixels[texel + c] = Mathf.FloatToHalf((float)value[c]);
-                    }
-                }
             lut.SetPixelData(pixels, 0);
-            lut.Apply(false, false);
+            lut.Apply(false, options.ReleaseTextureCpuCopy);
             build.Created.Add(lut);
             build.Lut = lut;
             build.Report.lutSamples = samples;
-            build.Report.lutPitchSamples = pitchSamples;
-            build.Report.lutRows = rowValues.Count;
+            build.Report.lutPitchSamples = lutRows.Any(r => r.Layout == 2) ? dense : 1;
+            build.Report.lutRows = lutRows.Count;
+            build.Report.lutHeight = height;
+            build.Report.lutHeaderLines = headerLines;
+            build.Report.lutAnalyticRows = lutRows.Count(r => r.Layout == 1);
+            build.Report.lutDenseRows = lutRows.Count(r => r.Layout == 2);
             build.Report.lutBytes = (long)samples * height * 8;
-            return rows;
         }
 
         // textureトラックの差し替え画像（文書の番号 → 差し替え1〜3）。元のテクスチャは0。
@@ -1012,8 +1187,8 @@ namespace VLat.Editor.Authoring
                         material.SetVector("_KdLayout", new Vector4(build.Report.deltaTextureWidth, grid.YawCount + 2, build.Report.deltaTextureWidth, build.Report.deltaTextureHeight));
                     }
                     if (build.Lut != null) material.SetTexture("_KdLut", build.Lut);
-                    material.SetVector("_KdLutSize", new Vector4(Math.Max(1, build.Report.lutSamples), Math.Max(1, build.Report.lutRows),
-                        Math.Max(1, build.Report.lutPitchSamples), 0));
+                    material.SetVector("_KdLutSize", new Vector4(Math.Max(1, build.Report.lutSamples), Math.Max(1, build.Report.lutHeight),
+                        build.Report.lutHeaderLines, build.Report.lutRows));
                     set ??= new RowSet();
                     var rowVectors = new Dictionary<string, Vector4>
                     {

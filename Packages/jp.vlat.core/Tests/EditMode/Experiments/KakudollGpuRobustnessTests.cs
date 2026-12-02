@@ -146,7 +146,9 @@ namespace VLat.Tests.Edit
         public void NC5_NC7_CorruptedDeltaTexture_IsDetected()
         {
             using var rig = new Rig(RigSpec.Fixed());
-            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            // delta textureを読んで壊した複製を作るので、CPU側の写しを残す。
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers,
+                new KakudollGpuCompileOptions { ReleaseTextureCpuCopy = false });
             var eligible = Eligible(build, rig.Mesh.vertexCount);
             var camera = rig.CameraAtHeadLocal(25, 10, 0.8);
             var shifted = CorruptedCopy(build.DeltaTexture, shiftRows: true, nan: false);
@@ -1452,9 +1454,17 @@ namespace VLat.Tests.Edit
                 rig.Face.enabled = false;
             }
 
-            internal Vector4[] Read(Camera camera, int rows)
+            // 行 row のLUT値を、元の値 baseValue（実行中に変わった値の模擬）に作用させた最終値（製品と同じ KdLutView）。
+            internal Vector4 ReadLive(Camera camera, int rows, int row, Vector4 baseValue)
             {
-                _material.SetFloat("_ProbeMode", 1);
+                _material.SetFloat("_ProbeRow", row);
+                _material.SetVector("_ProbeBase", baseValue);
+                return Read(camera, rows, 6)[0];
+            }
+
+            internal Vector4[] Read(Camera camera, int rows, int mode = 1)
+            {
+                _material.SetFloat("_ProbeMode", mode);
                 _material.SetFloat("_ProbeSide", rows);
                 var block = new MaterialPropertyBlock();
                 KakudollGpuRenderer.WriteHeadMatrix(block, _rig.Head.localToWorldMatrix);

@@ -5,7 +5,8 @@
 // 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長、
 // 3: 局所枠（S2、頭部剛体でない頂点。skinning後の法線・接線の枠で運ぶ）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
 // 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
-// 外観: Appearance LUT（行=適用先、列=Yaw 0〜360°の標本。Pitchを使う文書では各行がPitchの標本を縦に持つ）。値は焼いた時点の元の値に対する最終値。
+// 外観: Appearance LUT（論理行=適用先、列=Yaw 0〜360°の標本）。色・数値・ベクトルは元の値へのアフィン作用（M·b + N）で、実行中の元の値に追従する。
+// Pitchは論理行ごとに持ち方を選ぶ（Yawだけ・解析・密）。header行に論理行ごとの位置と持ち方を置く。
 // Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
 #ifndef KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 #define KAKUDOLL_VIEW_DEPENDENT_INCLUDED
@@ -29,7 +30,7 @@ float4 _KdPitch;                    // x Pitch支持開始, y Pitch支持終了,
 float4 _KdPitchKeys;                // Pitchの段（最大4）
 float4 _KdLayout;                   // x タイル幅, y 段あたりの行（列数+2）
 float _KdGeometry;                  // 1: このMaterialで形状を適用する
-float4 _KdLutSize;                  // x Yaw標本数, y 行数, z Pitch標本数（1: Yawだけ）
+float4 _KdLutSize;                  // x Yaw標本数, y 高さ（texelの行）, z headerの行数, w 論理行の数
 float4 _KdRowsA;                    // x 可視性, y 不透明度, z 主色, w 影色（-1: なし）
 float4 _KdRowsB;                    // x 発光色, y 輪郭線幅, z 輪郭線色, w 輪郭線の表示
 float4 _KdRowsC;                    // x 陰影の境界, y 陰影のぼかし, z 光の向き, w 深度オフセット
@@ -274,31 +275,147 @@ float3 KdDeform(float3 positionOS, float3 normalOS, float4 tangentOS, float4 ind
     return p;
 }
 
-// LUTの縦の座標（行rowのPitch標本の位置）。Pitchの標本jは -90 + 180 j/(P-1) 度。
-float KdLutV(float row, float pitch)
+// ---- Appearance LUT ----
+// 先頭の header 行に、論理行ごとに 4 texel: t0 (先頭の行 = x·256 + y, 持ち方, 段の数か標本数), t1 (Pitchの支持区間の開始・終了, アフィン, sRGBで作用),
+// t2 (Pitchの段 4 つ), t3 (焼いた時点の元の値。試験・診断用)。
+// 持ち方: 0 = Yawだけ（1行）、1 = 解析（両端の中立 + 段 = 段の数 + 2 行。Pitchの区間とsmoothstepをここで計算する）、2 = 密（Pitchの標本の行、bilinear）。
+// アフィンの行（色・数値・ベクトル）は係数 M のブロックと切片 N のブロックを続けて持ち、最終値 = M·元の値 + N（元の値は実行中のMaterialの値）。
+// sRGBで作用させる行（Linearの色空間の色）は、元の値を sRGB に直して作用させ、linear に戻す（キーの値は sRGB の数値で定義されている）。
+// アフィンでない行（不透明度の係数・crossfadeの重み）は値そのもの。最近傍の行（可視性・switch）は KdLutNearestView4。
+
+struct KdLutRowInfo
 {
-    float p = max(_KdLutSize.z, 1);
-    float pc = p > 1.5 ? clamp((pitch + 90.0) / 180.0 * (p - 1), 0, p - 1) : 0;
-    return (row * p + pc + 0.5) / (_KdLutSize.y * p);
+    float start;        // 最初のブロックの先頭のtexel行
+    float kind;         // 0 Yawだけ、1 解析、2 密
+    float count;        // 解析: 段の数、密: Pitchの標本数
+    float pitchStart, pitchEnd;
+    float affine;       // 1: M と N のブロック
+    float convert;      // 1: sRGBで作用させる
+    float4 pitchKeys;
+    float4 baked;       // 焼いた時点の元の値（sRGBの数値）
+};
+
+float4 KdLutHeader(float row, uint j)
+{
+    uint w = (uint)(_KdLutSize.x + 0.5);
+    uint i = (uint)(row + 0.5) * 4 + j;
+    return _KdLut.Load(int3(i % w, i / w, 0));
 }
 
-// LUTの値（YawとPitchでbilinear）。行が負なら fallback。
-float4 KdLutView(float row, KdViewAngles v, float4 fallback)
+KdLutRowInfo KdLutRow(float row)
+{
+    float4 t0 = KdLutHeader(row, 0), t1 = KdLutHeader(row, 1);
+    KdLutRowInfo r;
+    r.start = t0.x * 256 + t0.y;
+    r.kind = t0.z;
+    r.count = t0.w;
+    r.pitchStart = t1.x; r.pitchEnd = t1.y;
+    r.affine = t1.z; r.convert = t1.w;
+    r.pitchKeys = KdLutHeader(row, 2);
+    r.baked = KdLutHeader(row, 3);
+    return r;
+}
+
+float KdLutBlockRows(KdLutRowInfo r) { return r.kind < 0.5 ? 1 : (r.kind < 1.5 ? r.count + 2 : r.count); }
+
+float4 KdLutAt(float physicalRow, float u)
+{
+    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, (physicalRow + 0.5) / _KdLutSize.y), 0);
+}
+
+float KdLutKey(float4 keys, int j) { return j == 0 ? keys.x : (j == 1 ? keys.y : (j == 2 ? keys.z : keys.w)); }
+
+// 論理行のブロック（0: 値か係数M、1: 切片N）を、視点のYaw（bilinear）とPitch（持ち方ごと）で読む。
+float4 KdLutBlock(KdLutRowInfo r, float block, KdViewAngles v)
+{
+    float u = frac((v.yaw + 180.0) / 360.0);
+    float base = r.start + block * KdLutBlockRows(r);
+    if (r.kind < 0.5) return KdLutAt(base, u);
+    if (r.kind < 1.5)
+    {
+        // 解析: 行0 = 支持区間の開始（中立）、行 j+1 = 段 j、行 L+1 = 支持区間の終了（中立）。KdPitchInterval・ViewKeyGridと同じ区間とsmoothstep。
+        int levels = (int)(r.count + 0.5);
+        if (v.pitch <= r.pitchStart) return KdLutAt(base, u);
+        if (v.pitch >= r.pitchEnd) return KdLutAt(base + levels + 1, u);
+        int ia = levels;
+        float lo = levels > 0 ? KdLutKey(r.pitchKeys, levels - 1) : r.pitchStart, hi = r.pitchEnd;
+        float previous = r.pitchStart;
+        [loop] for (int j = 0; j < levels; j++)
+        {
+            float key = KdLutKey(r.pitchKeys, j);
+            if (v.pitch <= key) { ia = j; lo = previous; hi = key; break; }
+            previous = key;
+        }
+        float t = (v.pitch - lo) / (hi - lo);
+        float s = t * t * (3 - 2 * t);
+        return lerp(KdLutAt(base + ia, u), KdLutAt(base + ia + 1, u), s);
+    }
+    // 密: Pitchの標本（−90〜90°、両端を含む等間隔）を縦の bilinear で。
+    float pc = clamp((v.pitch + 90.0) / 180.0 * (r.count - 1), 0, r.count - 1);
+    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, (base + pc + 0.5) / _KdLutSize.y), 0);
+}
+
+// sRGB ↔ linear（UnityのColor.linear・gammaと同じ区分の式。負の値は符号を保つ）。
+float3 KdLinearToSrgb(float3 c)
+{
+    float3 a = abs(c);
+    float3 g = a <= 0.0031308 ? a * 12.92 : 1.055 * pow(a, 1.0 / 2.4) - 0.055;
+    return c < 0 ? -g : g;
+}
+
+float3 KdSrgbToLinear(float3 c)
+{
+    float3 a = abs(c);
+    float3 l = a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4);
+    return c < 0 ? -l : l;
+}
+
+// M·b + N（sRGBで作用させる行は、b を sRGB に直してから作用させ、結果を linear に戻す）。
+float4 KdLutAffine(KdLutRowInfo r, KdViewAngles v, float4 b)
+{
+    float4 m = KdLutBlock(r, 0, v), n = KdLutBlock(r, 1, v);
+#if !defined(UNITY_COLORSPACE_GAMMA)
+    if (r.convert > 0.5)
+    {
+        b.rgb = KdLinearToSrgb(b.rgb);
+        float4 o = m * b + n;
+        o.rgb = KdSrgbToLinear(o.rgb);
+        return o;
+    }
+#endif
+    return m * b + n;
+}
+
+// LUTの値。アフィンの行は実行中の元の値 base に作用させた最終値、アフィンでない行は値そのもの。行が負・視点が無効なら base。
+float4 KdLutView(float row, KdViewAngles v, float4 base)
+{
+    if (row < 0 || v.valid < 0.5) return base;
+    KdLutRowInfo r = KdLutRow(row);
+    return r.affine > 0.5 ? KdLutAffine(r, v, base) : KdLutBlock(r, 0, v);
+}
+
+// 焼いた時点の元の値に作用させた最終値（試験・診断用。製品のShaderは KdLutView で実行中の値を使う）。sRGBで作用させる行は linear で返す。
+float4 KdLutBaked(float row, KdViewAngles v, float4 fallback)
 {
     if (row < 0 || v.valid < 0.5) return fallback;
-    float u = frac((v.yaw + 180.0) / 360.0);
-    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, KdLutV(row, v.pitch)), 0);
+    KdLutRowInfo r = KdLutRow(row);
+    if (r.affine < 0.5) return KdLutBlock(r, 0, v);
+    float4 b = r.baked;
+#if !defined(UNITY_COLORSPACE_GAMMA)
+    if (r.convert > 0.5) b.rgb = KdSrgbToLinear(b.rgb);
+#endif
+    return KdLutAffine(r, v, b);
 }
 
 // 最近傍の標本（補間しない）。可視性の0/1・切り替えを途中の値にしない。
 float4 KdLutNearestView4(float row, KdViewAngles v, float4 fallback)
 {
     if (row < 0 || v.valid < 0.5) return fallback;
+    KdLutRowInfo r = KdLutRow(row);
     float n = _KdLutSize.x;
     int i = clamp((int)floor(frac((v.yaw + 180.0) / 360.0) * n), 0, (int)n - 1);
-    float p = max(_KdLutSize.z, 1);
-    int j = p > 1.5 ? clamp((int)round((v.pitch + 90.0) / 180.0 * (p - 1)), 0, (int)p - 1) : 0;
-    return _KdLut.Load(int3(i, (int)(row * p) + j, 0));
+    int j = r.kind > 1.5 ? clamp((int)round((v.pitch + 90.0) / 180.0 * (r.count - 1)), 0, (int)r.count - 1) : 0;
+    return _KdLut.Load(int3(i, (int)(r.start + 0.5) + j, 0));
 }
 
 float KdLutNearestView(float row, KdViewAngles v, float fallback)

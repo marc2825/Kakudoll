@@ -230,3 +230,8 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   局所枠は静止姿勢で厳密、2 Bone・30° で差分の約 3.5%（[GPU_NONRIGID.md](../experiments/GPU_NONRIGID.md) で 0.33 mm / 10 mm）。
   頭部に対して動く Bone の指定（`IsDynamicBone`）は既定で「なし」。以前の規則は `NonRigid = Exclude` で選べる。
   S2-A・S3 は入れない（K-042 のまま）。CTT は数理実験の段階で、製品には入れていない。
+- K-066（所有者の決定を含む）: GPU の外観の LUT を、色・数値・ベクトルでは元の値へのアフィン作用（`M·b + N`）にする（K-051 を改める）。
+  実行中に Animator などが元の値を変えても追従する。色は **sRGB の数値で作用させ、linear に戻す**（所有者の決定。キーの値は Inspector と同じ sRGB の数値）。
+  HDR の色は Unity が linear に変換しないので変換しない。Pitch は論理行ごとに、Yaw だけ／解析（Pitch を使うトラックが適用先に 1 本）／密（91 標本）を選び、
+  LUT の先頭の header 行に配置を置く。監査の案（段が同じなら解析）は、multiply の積が Pitch の重みについて 1 次でないため採らない。
+  検証: [GPU_LUT.md](../experiments/GPU_LUT.md)。
