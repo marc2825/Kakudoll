@@ -21,6 +21,10 @@
   `VlatSerializer.Load` / `Save` と `VlatApplier.InitializeFromFile` に、これを渡せるようにしました。
 - 画像をデコードする前に、ヘッダーで形式と大きさを確かめる処理（`VlatImageHeader`、`VlatTextureBudget`）。
 - 保存が途中で止まったときの検出と復旧（`VlatSerializer.RecoverInterruptedSave`）。Kakudoll Editor は、開くときと保存するときに自動で復旧します。
+- GPU Runtime の形状の頑健性の試験（`KakudollGpuRobustnessTests`、[GPU_ROBUSTNESS.md](../../docs/experiments/GPU_ROBUSTNESS.md)）。
+  スケール・Bone の rest 回転・rootBone・頂点番号の置き方を変えた 200 条件の性質試験、わざと壊した実装が検出されることの確認（負対照）、
+  座標変換の前後で結果が保たれることの確認（metamorphic）、製品の参照 Shader と lilToon の拡張版の pass を通る被覆の比較。
+  v0.3 の GPU 検証の判定に NaN の拒否を足しました。
 
 ### 変更
 

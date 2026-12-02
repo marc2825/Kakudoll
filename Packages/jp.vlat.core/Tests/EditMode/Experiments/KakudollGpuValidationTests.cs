@@ -87,6 +87,8 @@ namespace VLat.Tests.Edit
             Write("geometry.csv", csv.ToString());
             Write("build-report.json", JsonUtility.ToJson(build.Report, true));
             Debug.Log($"[KakudollGpu] G1 max {worst * 1000:F5} mm, neutral {neutralWorst:E2} m, non-rigid moved {movedWorst}");
+            // NUnitの比較はNaNを全ての数より小さいとみなすため、NaNを先に拒否する（Math.MaxはNaNを伝える）。
+            Assert.That(double.IsNaN(worst) || double.IsNaN(neutralWorst), Is.False, $"NaN: G1 {worst} G1-n {neutralWorst}");
             Assert.That(worst, Is.LessThanOrEqualTo(1e-4), "G1: 0.1 mm");
             Assert.That(neutralWorst, Is.LessThanOrEqualTo(1e-6), "G1-n");
             Assert.That(movedWorst, Is.Zero, "G1-x");
@@ -109,6 +111,7 @@ namespace VLat.Tests.Edit
                 try
                 {
                     var maxError = new double[rows]; var worstYaw = new double[rows]; var switchError = new double[rows];
+                    var nanValues = 0;   // 「e > maxError」はNaNを黙って飛ばすので、別に数える。
                     var previous = new double[rows]; var previousYaw = double.NaN;
                     var expected = new double[4];
                     var cpuPrevious = new double[rows];
@@ -135,6 +138,7 @@ namespace VLat.Tests.Edit
                             for (var k = 0; k < 4; k++)
                             {
                                 var e = Math.Abs(bilinear[r][k] - expected[k]);
+                                if (double.IsNaN(e)) nanValues++;
                                 if (e > maxError[r]) { maxError[r] = e; worstYaw[r] = yaw; }
                             }
                         }
@@ -154,6 +158,7 @@ namespace VLat.Tests.Edit
                         csv.AppendLine(string.Join(",", samples, r, build.RowIsVisibility[r] ? "visibility" : "value",
                             F(maxError[r]), F(worstYaw[r]), F(switchError[r])));
                     }
+                    Assert.That(nanValues, Is.Zero, "NaN: A1 " + samples + " のLUTの値");
                     summary[samples] = (valueWorst, switchWorst);
 
                     // A3: 同じフレームで3台。
@@ -170,6 +175,7 @@ namespace VLat.Tests.Edit
                             for (var k = 0; k < 4; k++) max = Math.Max(max, Math.Abs(reads[c][r][k] - expected[k]));
                         }
                         csv.AppendLine(string.Join(",", samples, "all", "same-frame-" + c, F(max), F(yaw), ""));
+                        Assert.That(double.IsNaN(max), Is.False, "NaN: A3 camera " + c);
                         if (samples == 256) Assert.That(max, Is.LessThanOrEqualTo(2e-3), "A3 camera " + c);
                     }
                 }
@@ -177,6 +183,7 @@ namespace VLat.Tests.Edit
             }
             Write("appearance-lut.csv", csv.ToString());
             Debug.Log($"[KakudollGpu] A1 256: {summary[256].value:E3}, 1024: {summary[1024].value:E3}; A2 256: {summary[256].visibility:F3}°, 1024: {summary[1024].visibility:F3}°");
+            Assert.That(double.IsNaN(summary[256].value) || double.IsNaN(summary[256].visibility) || double.IsNaN(summary[1024].visibility), Is.False, "NaN: A1・A2");
             Assert.That(summary[256].value, Is.LessThanOrEqualTo(2e-3), "A1");
             Assert.That(summary[256].visibility, Is.LessThanOrEqualTo(180.0 / 256 + 0.01), "A2 256");
             Assert.That(summary[1024].visibility, Is.LessThanOrEqualTo(180.0 / 1024 + 0.01), "A2 1024");

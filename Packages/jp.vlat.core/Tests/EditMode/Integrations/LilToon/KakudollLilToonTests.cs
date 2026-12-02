@@ -143,6 +143,51 @@ namespace VLat.Tests.LilToon
             finally { KakudollGpuCompiler.Revert(build); }
         }
 
+        /// <summary>NC6: 拡張版の形状のフックが描画に効いていることを、被覆（背景と違う画素）で検証します。
+        /// GPU（拡張版）とCPU（元のlilToon + BlendShape）の被覆のXORが5画素以内で、形状のフックを止める（_KdGeometry = 0）と5画素を超えます。
+        /// 平均・99パーセンタイルの画像の基準（L3〜L5）は輪郭の少数の画素の変化を通すため、形状だけを見る指標を別に置きます（事前登録の閾値 5 画素）。</summary>
+        [Test]
+        public void GeometryHook_CoverageMatchesCpuRuntime()
+        {
+            const double yaw = 30;
+            const int threshold = 5;
+            Color32[] cpu, plain, gpu, off;
+            using (var cpuRig = new LilRig("Hidden/lilToonOutline", tracks: false))
+            {
+                var cpuCamera = cpuRig.Camera(yaw);
+                plain = cpuRig.Render(cpuCamera);
+                var player = cpuRig.Root.AddComponent<KakudollViewDependentPlayer>();
+                Assert.That(player.Initialize(cpuRig.Root.transform, cpuRig.Head, cpuCamera, cpuRig.Document, cpuRig.Buffers), Is.True,
+                    string.Join("\n", player.Diagnostics.Select(d => d.Message)));
+                cpuRig.Face.forceMatrixRecalculationPerRender = true;
+                Assert.That(player.EvaluateNow(), Is.True);
+                cpu = cpuRig.Render(cpuCamera);
+                player.ApplicationEnabled = false;
+            }
+            using var rig = new LilRig("Hidden/lilToonOutline", tracks: false);
+            var camera = rig.Camera(yaw);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            KakudollGpuCompiler.Apply(build, rig.Head);
+            try
+            {
+                gpu = rig.Render(camera);
+                foreach (var m in rig.Face.sharedMaterials) m.SetFloat("_KdGeometry", 0);
+                off = rig.Render(camera);
+            }
+            finally { KakudollGpuCompiler.Revert(build); }
+            var background = plain[0];
+            bool Covered(Color32 c) => Math.Max(Math.Max(Math.Abs(c.r - background.r), Math.Abs(c.g - background.g)), Math.Abs(c.b - background.b)) > 2;
+            int Xor(Color32[] a, Color32[] b) => a.Where((c, i) => Covered(c) != Covered(b[i])).Count();
+            var effect = Xor(plain, cpu);
+            var agree = Xor(cpu, gpu);
+            var broken = Xor(cpu, off);
+            Record("liltoon-coverage.csv", "yaw,effect_px,cpu_gpu_px,hook_off_px\n" + yaw + "," + effect + "," + agree + "," + broken);
+            Debug.Log($"[KakudollLilToon] coverage: effect {effect} px, cpu-gpu {agree} px, hook off {broken} px");
+            Assert.That(effect, Is.GreaterThan(threshold * 4), "効果が被覆に出ている（試験体の前提）");
+            Assert.That(agree, Is.LessThanOrEqualTo(threshold), "拡張版とCPUの被覆");
+            Assert.That(broken, Is.GreaterThan(threshold), "NC6: 形状のフックなしを検出する");
+        }
+
         private readonly struct Diff
         {
             internal Diff(double mean, double p99, int max) { Mean = mean; P99 = p99; Max = max; }

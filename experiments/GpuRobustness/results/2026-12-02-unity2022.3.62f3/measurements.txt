@@ -1,0 +1,31 @@
+[KakudollGpuRobustness] MT1 1.387E-006
+[KakudollGpuRobustness] MT2 s=0.25: worst ratio 0.0103
+[KakudollGpuRobustness] MT2 s=3: worst ratio 0.1189
+[KakudollGpuRobustness] MT3 far: 1.536E-008
+[KakudollGpuRobustness] MT3 fov10: 0.000E+000
+[KakudollGpuRobustness] MT3 fov120: 0.000E+000
+[KakudollGpuRobustness] MT3 near: 1.591E-008
+[KakudollGpuRobustness] MT3 turned: 1.502E-008
+[KakudollGpuRobustness] MT4 tile 64: 0.000E+000
+[KakudollGpuRobustness] MT4 uv5: 0.000E+000
+[KakudollGpuRobustness] MT4 uv6: 0.000E+000
+[KakudollGpuRobustness] MT4 uv7: 0.000E+000
+[KakudollGpuRobustness] MT4 vertex-id: 0.000E+000
+[KakudollGpuRobustness] MT5 yaw -75: 1.193E-007
+[KakudollGpuRobustness] MT5 yaw 30: 7.680E-009
+[KakudollGpuRobustness] MT5 yaw 5: 1.492E-008
+[KakudollGpuRobustness] MT7 cpu-ref 0.00034 mm, gpu-ref 0.00114 mm, cpu-gpu 0.00113 mm
+[KakudollGpuRobustness] MT8 worst 1.854E-004, NC4 shifted worst 1.069E+000
+[KakudollGpuRobustness] NC1 still 0.0018 mm, rotated 6.9532 mm
+[KakudollGpuRobustness] NC2 scale 0.5: honest 0.0008 mm, broken 2.8077 mm
+[KakudollGpuRobustness] NC2 scale 2: honest 0.0033 mm, broken 5.6106 mm
+[KakudollGpuRobustness] NC3 +60 13.0992 mm, -60 13.1039 mm
+[KakudollGpuRobustness] NC5 4.3400 mm; NC7 NaN 1
+[KakudollGpuRobustness] Toon coverage: effect 300 px, cpu-gpu 0 px, hook off 300 px
+[KakudollGpuRobustness] expression NormalAndTangent: tangent sigma 0, excluded 122, max 0.00122 mm (ratio 0.012)
+[KakudollGpuRobustness] expression NormalOnly: tangent sigma 122, excluded 0, max 0.00186 mm (ratio 0.019)
+[KakudollGpuRobustness] head scale 0.0001: max 0.00016 mm, NaN 0
+[KakudollGpuRobustness] head scale 0: max 0.00008 mm, NaN 0
+[KakudollGpuRobustness] load 197505 vertices, affected 33032, texture 4096x216, build 1.03 s: max 0.00411 mm (ratio 0.041), NaN 0
+[KakudollGpuRobustness] property: 200/200 seeds pass
+[KakudollLilToon] coverage: effect 50 px, cpu-gpu 0 px, hook off 50 px

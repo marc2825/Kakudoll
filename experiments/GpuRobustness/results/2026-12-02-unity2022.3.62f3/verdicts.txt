@@ -1,0 +1,3 @@
+P PASS seeds=200 max_error_mm=0.0178016 max_ratio=0.178016 nan=0 eligibility_mismatch=0 supports_crossing_180=107
+MT8 PASS max=0.00018543 threshold=0.002 rows=24
+C-lil+NC6 PASS effect=50px cpu_gpu=0px hook_off=50px threshold=5px
