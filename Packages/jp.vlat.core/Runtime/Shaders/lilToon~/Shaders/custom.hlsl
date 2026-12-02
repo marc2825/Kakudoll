@@ -30,6 +30,10 @@
 #define LIL_CUSTOM_VERTEX_WS \
     KdLilVertexWS(vertexInput);
 
+// fragmentの最初（v2fを読む前）に、視点を1回だけ計算する。包み直したプロパティはこの値を読む（custom_insert.hlsl）。
+#define BEFORE_UNPACK_V2F \
+    KdLilBeginFragment();
+
 // 主テクスチャ: 元の取得の後に差し替え画像を重みで混ぜる（重みが元だけなら何もしない）。続きはlilToonの既定と同じ。
 #define OVERRIDE_MAIN \
     LIL_GET_MAIN_TEX \

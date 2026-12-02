@@ -125,7 +125,7 @@ namespace VLat.Editor.Authoring
         // 参照Shaderどうしのとき（元が参照Shader）だけ写すv0.4のプロパティ。
         private static readonly string[] CopiedToonV04 = { "_ShadeSoftness", "_KdDepthOffset" };
 
-        private enum Hook
+        internal enum Hook
         {
             None, MainColor, ShadeColor, Emission, OutlineWidth, OutlineColor, ShadingThreshold, ShadingSoftness, LightDirection,
             DepthOffset, MainTexture, ShadowTexture, EmissionTexture,
@@ -140,13 +140,25 @@ namespace VLat.Editor.Authoring
             { "_MainTex", Hook.MainTexture }, { "_ShadeTex", Hook.ShadowTexture }, { "_EmissionMap", Hook.EmissionTexture },
         };
 
-        private static readonly Dictionary<string, Hook> LilToonHooks = new Dictionary<string, Hook>(StringComparer.Ordinal)
+        internal static readonly Dictionary<string, Hook> LilToonHooks = new Dictionary<string, Hook>(StringComparer.Ordinal)
         {
             { "_Color", Hook.MainColor }, { "_ShadowColor", Hook.ShadeColor }, { "_EmissionColor", Hook.Emission },
             { "_OutlineWidth", Hook.OutlineWidth }, { "_OutlineColor", Hook.OutlineColor }, { "_ShadowBorder", Hook.ShadingThreshold },
             { "_ShadowBlur", Hook.ShadingSoftness }, { "_LightDirectionOverride", Hook.LightDirection }, { "_KdDepthOffset", Hook.DepthOffset },
             { "_MainTex", Hook.MainTexture },
         };
+
+        // フックの値のLUTの行を渡すuniformの成分（Shaderの _KdRowsA〜D）。Materialへの書き込みはこの表から作る。
+        // lilToonの拡張版の包み直し（custom_insert.hlsl）が同じ成分を読むことを、試験で確かめる。
+        internal static readonly Dictionary<Hook, string> HookRows = new Dictionary<Hook, string>
+        {
+            { Hook.MainColor, "_KdRowsA.z" }, { Hook.ShadeColor, "_KdRowsA.w" }, { Hook.Emission, "_KdRowsB.x" }, { Hook.OutlineWidth, "_KdRowsB.y" },
+            { Hook.OutlineColor, "_KdRowsB.z" }, { Hook.ShadingThreshold, "_KdRowsC.x" }, { Hook.ShadingSoftness, "_KdRowsC.y" }, { Hook.LightDirection, "_KdRowsC.z" },
+            { Hook.DepthOffset, "_KdRowsC.w" }, { Hook.MainTexture, "_KdRowsD.x" }, { Hook.ShadowTexture, "_KdRowsD.y" }, { Hook.EmissionTexture, "_KdRowsD.z" },
+        };
+
+        // フックではない行（可視性・不透明度・輪郭線の表示）。
+        internal const string VisibilityRow = "_KdRowsA.x", OpacityRow = "_KdRowsA.y", OutlineVisibleRow = "_KdRowsB.w";
 
         internal static KakudollGpuBuild Compile(Transform avatarRoot, Transform head, VlatDocument document,
             IReadOnlyList<byte[]> buffers, KakudollGpuCompileOptions options = null, IReadOnlyList<Texture> textures = null)
@@ -252,6 +264,8 @@ namespace VLat.Editor.Authoring
                             target.Family = KakudollShaderFamily.LilToon;
                             target.LilToonVariant = variant;
                             target.Hooks = LilToonHooks;
+                            if (variant.name.IndexOf("FakeShadow", StringComparison.OrdinalIgnoreCase) >= 0)
+                                build.Report.warnings.Add(original.name + ": lilToonのFakeShadowは独自の頂点関数で描くため、Kakudollの形状と外観は効きません（元の見た目のまま）。");
                         }
                         else build.Report.warnings.Add(original.name + ": " + reason + " 参照Shaderで描きます（lilToonの見た目は再現しません）。");
                     }
@@ -868,10 +882,15 @@ namespace VLat.Editor.Authoring
                     material.SetVector("_KdLutSize", new Vector4(Math.Max(1, build.Report.lutSamples), Math.Max(1, build.Report.lutRows),
                         Math.Max(1, build.Report.lutPitchSamples), 0));
                     set ??= new RowSet();
-                    material.SetVector("_KdRowsA", new Vector4(set.Visibility, set.Opacity, set.Row(Hook.MainColor), set.Row(Hook.ShadeColor)));
-                    material.SetVector("_KdRowsB", new Vector4(set.Row(Hook.Emission), set.Row(Hook.OutlineWidth), set.Row(Hook.OutlineColor), set.OutlineVisible));
-                    material.SetVector("_KdRowsC", new Vector4(set.Row(Hook.ShadingThreshold), set.Row(Hook.ShadingSoftness), set.Row(Hook.LightDirection), set.Row(Hook.DepthOffset)));
-                    material.SetVector("_KdRowsD", new Vector4(set.Row(Hook.MainTexture), set.Row(Hook.ShadowTexture), set.Row(Hook.EmissionTexture), -1));
+                    var rowVectors = new Dictionary<string, Vector4>
+                    {
+                        { "_KdRowsA", -Vector4.one }, { "_KdRowsB", -Vector4.one }, { "_KdRowsC", -Vector4.one }, { "_KdRowsD", -Vector4.one },
+                    };
+                    SetRow(rowVectors, VisibilityRow, set.Visibility);
+                    SetRow(rowVectors, OpacityRow, set.Opacity);
+                    SetRow(rowVectors, OutlineVisibleRow, set.OutlineVisible);
+                    foreach (var hookRow in HookRows) SetRow(rowVectors, hookRow.Value, set.Row(hookRow.Key));
+                    foreach (var rowVector in rowVectors) material.SetVector(rowVector.Key, rowVector.Value);
                     material.SetVector("_KdTexBlend", new Vector4(Flag(set, Hook.MainTexture), Flag(set, Hook.ShadowTexture), Flag(set, Hook.EmissionTexture), 0));
                     AssignTextureSlots(material, set, Hook.MainTexture, "_KdMainTex");
                     AssignTextureSlots(material, set, Hook.ShadowTexture, "_KdShadeTex");
@@ -884,6 +903,16 @@ namespace VLat.Editor.Authoring
                 }
                 build.Materials[renderer] = copies;
             }
+        }
+
+        // "_KdRowsB.y" の成分に行の番号を入れる。
+        private static void SetRow(Dictionary<string, Vector4> vectors, string uniform, int row)
+        {
+            var name = uniform.Substring(0, uniform.Length - 2);
+            var component = "xyzw".IndexOf(uniform[uniform.Length - 1]);
+            var v = vectors[name];
+            v[component] = row;
+            vectors[name] = v;
         }
 
         private static float Flag(RowSet set, Hook hook) => set.Crossfade.TryGetValue(hook, out var crossfade) && crossfade ? 1 : 0;
