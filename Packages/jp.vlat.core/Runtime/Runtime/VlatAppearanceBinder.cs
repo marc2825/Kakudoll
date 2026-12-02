@@ -95,16 +95,17 @@ namespace VLat.Runtime
         /// <param name="renderers">meshBindingsと同じ順序のRenderer。</param>
         /// <param name="hiddenShader">slotを描画しないShader。nullなら<see cref="HiddenShaderName"/>を探します。</param>
         /// <param name="textures">文書のtexturesと同じ順のTexture（textureトラック用、v0.4）。足りない番号は未対応として報告します。</param>
+        /// <param name="sumDiscreteByValue">切り替えを値ごとの重みの合計で選ぶか（形式 0.5 の文書。<c>VlatValidator.SumsDiscreteByValue</c>）。</param>
         /// <returns>エラーなしで結び付けられたかどうか（未対応の適用先は警告として<see cref="Support"/>に残ります）。</returns>
         public bool Initialize(IReadOnlyList<AppearanceTrack> tracks, IReadOnlyList<Renderer> renderers, Shader hiddenShader = null,
-            IReadOnlyList<Texture> textures = null)
+            IReadOnlyList<Texture> textures = null, bool sumDiscreteByValue = false)
         {
             if (tracks == null) throw new ArgumentNullException(nameof(tracks));
             if (renderers == null) throw new ArgumentNullException(nameof(renderers));
             Dispose();
             _pendingTracks = tracks;
             var diagnostics = new List<VlatRuntimeDiagnostic>();
-            var evaluator = new AppearanceEvaluator(tracks);
+            var evaluator = new AppearanceEvaluator(tracks, sumDiscreteByValue);
             _textures = new Texture[textures?.Count ?? 0];
             for (var i = 0; i < _textures.Length; i++) _textures[i] = textures[i];
             var rendererStates = new List<RendererState>();

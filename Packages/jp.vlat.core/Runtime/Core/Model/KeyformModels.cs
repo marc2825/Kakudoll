@@ -68,7 +68,11 @@ namespace VLat.Core.Model
 
         /// <summary>Pitchを使う補間かどうか。</summary>
         [JsonIgnore]
-        public bool UsesPitch => Interpolation == ViewInterpolations.YawPitch;
+        public bool UsesPitch => ViewInterpolations.IsGrid(Interpolation);
+
+        /// <summary>キーとキーの間が直線か（v0.5のyaw-linear・yaw-pitch-linear）。</summary>
+        [JsonIgnore]
+        public bool UsesLinear => ViewInterpolations.IsLinear(Interpolation);
     }
 
     /// <summary>一つのYaw方向と、その方向で厳密に再現する頂点差分を表します。</summary>

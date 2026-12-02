@@ -207,3 +207,15 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   「効果を含めない」と報告する（C# なしの VRChat 向け Runtime は実機検証まで正式な方式にしない）。Transforming phase で Modular Avatar の後に動く。
 - K-061: Recovery manifest を v5 にする（v0.4 のフィールドを旧実装が黙って落とさない）。v1〜v4 は読める。
 - K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b（main では f982766）に Compiler が入っていなかった。この folder だけを例外にする。
+
+## 2026-12-02 — 形式 0.5（所有者の決定を含む）
+
+監査の W7 の後半。番号は、別の枝（監査の修正 W4〜W6・W10）の K-063〜K-067 に続ける。
+
+- K-068（所有者の決定）: 離散の切り替え（texture の switch、renderQueue）は、新しい形式の版（0.5.0）では値ごとに重みを合計して最大の値を選ぶ
+  （同じ合計なら中立、次に先に現れた値）。0.4.0 までの文書は従来の規則のまま（読み方を変えない）。
+- K-069: 形式 0.5 の追加はすべて任意のフィールドにする: ルートの `extensions`・`extensionsRequired`（必須の拡張を知らなければ読まない）、
+  `targetAvatar.viewFrame`（頭部Bone に対する回転と原点。GPU の Shader の `_KdViewRotation`・`_KdViewOrigin` と同じ向き）、
+  `yaw-linear`・`yaw-pitch-linear`（キーの間は直線、両端は smoothstep）、`vrmVersion` の省略。0.4.0 以下の文書にあれば拒否する。
+  版は中身から決める（0.5 の追加を使う文書だけが 0.5.0）。この枝の GPU Runtime は視点の枠と形状の直線の補間を使わず、ビルド報告に未対応として出す
+  （頭部の行列の経路（K-064）と合わせて対応するのは、枝をまとめるとき）。仕様: [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md) §9。

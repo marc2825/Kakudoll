@@ -77,7 +77,7 @@ namespace VLat.Editor.Authoring
             get => _hasPitchSupport ? _pitchSupportEnd : (double?)null;
             set { _hasPitchSupport = value.HasValue; if (value.HasValue) _pitchSupportEnd = value.Value; }
         }
-        internal bool UsesPitch => _interpolation == ViewInterpolations.YawPitch;
+        internal bool UsesPitch => ViewInterpolations.IsGrid(_interpolation);
 
         // 格子のキーはPitchの段ごと（Pitch昇順）にYaw昇順。Yawだけならyaw昇順（従来どおり）。
         internal void SortKeys() => _keys.Sort((a, b) =>

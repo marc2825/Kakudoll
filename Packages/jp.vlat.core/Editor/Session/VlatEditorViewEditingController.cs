@@ -115,7 +115,7 @@ namespace VLat.Editor.Authoring
             if (!VlatAuthoringCommands.IsGridKeyCountAllowed(track.Keys.Count, levels.Count))
                 return RejectAppearance("$.appearanceTracks[" + index + "].keys", "キーの総数（Yawの列 × Pitchの段）は16まで、段は4つまでです。");
             var candidate = Clone(track);
-            candidate.Interpolation = ViewInterpolations.YawPitch;
+            candidate.Interpolation = ViewInterpolations.IsLinear(candidate.Interpolation) ? ViewInterpolations.YawPitchLinear : ViewInterpolations.YawPitch;
             candidate.PitchSupportStart = start;
             candidate.PitchSupportEnd = end;
             candidate.Keys.Clear();
@@ -142,7 +142,7 @@ namespace VLat.Editor.Authoring
             var levels = track.Keys.Count / columns;
             if (keepLevel < 0 || keepLevel >= levels) return RejectAppearance("$.appearanceTracks[" + index + "]", "残す段がありません。");
             var candidate = Clone(track);
-            candidate.Interpolation = ViewInterpolations.Yaw;
+            candidate.Interpolation = ViewInterpolations.IsLinear(candidate.Interpolation) ? ViewInterpolations.YawLinear : ViewInterpolations.Yaw;
             candidate.PitchSupportStart = null;
             candidate.Keys.Clear();
             for (var i = 0; i < columns; i++)
@@ -166,7 +166,7 @@ namespace VLat.Editor.Authoring
             var levels = track.Keys.Count / columns;
             if (!VlatAuthoringCommands.IsGridKeyCountAllowed(columns, levels + 1))
                 return RejectAppearance("$.appearanceTracks[" + index + "].keys", "キーの総数（Yawの列 × Pitchの段）は16まで、段は4つまでです。");
-            var evaluator = new AppearanceEvaluator(new[] { track.ToImmutable() });
+            var evaluator = new AppearanceEvaluator(new[] { track.ToImmutable() }, VlatValidator.SumsDiscreteByValue(Document.Metadata.Version));
             var neutral = VlatAuthoringAppearanceTrack.NeutralValue(track.Kind, track.Blend);
             var baseValue = track.Blend == AppearanceBlendModes.Override && overrideBase != null ? overrideBase : neutral;
             var candidate = Clone(track);
@@ -231,7 +231,7 @@ namespace VLat.Editor.Authoring
                 RejectAppearance("$.appearanceTracks[" + index + "].keys", "キーの総数（Yawの列 × Pitchの段）は16までです。");
                 return -1;
             }
-            var evaluator = new AppearanceEvaluator(new[] { track.ToImmutable() });
+            var evaluator = new AppearanceEvaluator(new[] { track.ToImmutable() }, VlatValidator.SumsDiscreteByValue(Document.Metadata.Version));
             var neutral = VlatAuthoringAppearanceTrack.NeutralValue(track.Kind, track.Blend);
             var baseValue = track.Blend == AppearanceBlendModes.Override && overrideBase != null ? overrideBase : neutral;
             var candidate = Clone(track);
@@ -308,7 +308,7 @@ namespace VLat.Editor.Authoring
             if (!VlatAuthoringCommands.IsGridKeyCountAllowed(group.Keys.Count, levels.Count))
                 return RejectKeyform("$.keyformGroups[0].keys", "キーの総数（Yawの列 × Pitchの段）は16まで、段は4つまでです。");
             var candidate = CloneGroup(group, includeKeys: false);
-            candidate.Interpolation = ViewInterpolations.YawPitch;
+            candidate.Interpolation = ViewInterpolations.IsLinear(candidate.Interpolation) ? ViewInterpolations.YawPitchLinear : ViewInterpolations.YawPitch;
             candidate.PitchSupportStart = start;
             candidate.PitchSupportEnd = end;
             foreach (var level in levels)
@@ -329,7 +329,7 @@ namespace VLat.Editor.Authoring
             var columns = KeyformColumns(group);
             if (keepLevel < 0 || keepLevel >= group.Keys.Count / columns) return RejectKeyform("$.keyformGroups[0]", "残す段がありません。");
             var candidate = CloneGroup(group, includeKeys: false);
-            candidate.Interpolation = ViewInterpolations.Yaw;
+            candidate.Interpolation = ViewInterpolations.IsLinear(candidate.Interpolation) ? ViewInterpolations.YawLinear : ViewInterpolations.Yaw;
             candidate.PitchSupportStart = null;
             for (var i = 0; i < columns; i++) candidate.Keys.Add(CopyKey(group.Keys[keepLevel * columns + i], null));
             if (!ValidateGroupCandidate(candidate)) return false;
@@ -351,7 +351,7 @@ namespace VLat.Editor.Authoring
             var pitches = new double[levels];
             for (var j = 0; j < levels; j++) pitches[j] = group.Keys[j * columns].Pitch ?? 0;
             var weights = new double[levels];
-            PitchKeyInterpolation.Evaluate(pitch, group.PitchSupportStart ?? -90, group.PitchSupportEnd ?? 90, pitches, weights);
+            PitchKeyInterpolation.Evaluate(pitch, group.PitchSupportStart ?? -90, group.PitchSupportEnd ?? 90, pitches, weights, ViewInterpolations.IsLinear(group.Interpolation));
             var candidate = CloneGroup(group, includeKeys: true);
             for (var i = 0; i < columns; i++)
             {

@@ -30,10 +30,10 @@ namespace VLat.Core.Validation
 
         /// <summary>Keyform拡張を使える版かどうか（0.2.0・0.3.0・0.4.0）。</summary>
         public static bool IsKeyformCapableVersion(string version) =>
-            version == KeyformVersion || version == TracksVersion || version == ViewEditingVersion;
+            version == KeyformVersion || version == TracksVersion || IsViewEditingCapableVersion(version);
 
         /// <summary>外観トラックを使える版かどうか（0.3.0・0.4.0）。</summary>
-        public static bool IsTracksCapableVersion(string version) => version == TracksVersion || version == ViewEditingVersion;
+        public static bool IsTracksCapableVersion(string version) => version == TracksVersion || IsViewEditingCapableVersion(version);
 
         /// <summary>文書がv0.4の機能を使っているかどうか（版を決めるのに使います）。</summary>
         public static bool UsesViewEditingFeatures(VlatDocument document)
@@ -42,12 +42,12 @@ namespace VLat.Core.Validation
             foreach (var group in document.KeyformGroups)
             {
                 if (group == null) continue;
-                if (group.Interpolation == ViewInterpolations.YawPitch || group.PitchSupportStart.HasValue || group.PitchSupportEnd.HasValue) return true;
+                if (group.UsesPitch || group.PitchSupportStart.HasValue || group.PitchSupportEnd.HasValue) return true;
                 foreach (var key in group.Keys) if (key?.Delta?.Normals != null || key?.Pitch != null) return true;
             }
             foreach (var track in document.AppearanceTracks)
                 if (track != null && (AppearanceTrackKinds.IsV04Kind(track.Kind) || track.Semantic != null ||
-                    track.Interpolation == ViewInterpolations.YawPitch || track.PitchSupportStart.HasValue || track.PitchSupportEnd.HasValue))
+                    track.UsesPitch || track.PitchSupportStart.HasValue || track.PitchSupportEnd.HasValue))
                     return true;
                 else if (track != null)
                     foreach (var key in track.Keys) if (key?.Pitch != null) return true;
@@ -57,7 +57,7 @@ namespace VLat.Core.Validation
         private static void ValidateAppearanceTracks(VlatDocument document, List<VlatDiagnostic> diagnostics)
         {
             var version = document.Metadata?.Version;
-            if (version == ViewEditingVersion)
+            if (IsViewEditingCapableVersion(version))
             {
                 if (document.Layers.Count != 0 || document.AngleBands.Count != 0)
                     AddError(diagnostics, "$.layers", "version 0.4.0の文書に旧形式のLayer/AngleBandは入れられません。");
@@ -72,7 +72,7 @@ namespace VLat.Core.Validation
             const string path = "$.appearanceTracks";
             if (!IsTracksCapableVersion(version))
                 AddError(diagnostics, path, "外観トラックにはversion 0.3.0（v0.4の機能を使うときは0.4.0）が必要です。");
-            if (version != ViewEditingVersion && (document.Layers.Count != 0 || document.AngleBands.Count != 0 || document.Textures.Count != 0))
+            if (!IsViewEditingCapableVersion(version) && (document.Layers.Count != 0 || document.AngleBands.Count != 0 || document.Textures.Count != 0))
                 AddError(diagnostics, path, "外観トラックは旧形式のLayer/AngleBand/Textureと同じ文書に入れられません。");
             if (document.AppearanceTracks.Count > MaximumAppearanceTracks)
                 AddError(diagnostics, path, "外観トラックは64本までです。");
@@ -229,9 +229,9 @@ namespace VLat.Core.Validation
             double? pitchStart, double? pitchEnd, IReadOnlyList<double> yaws, IReadOnlyList<double?> pitches,
             string path, List<VlatDiagnostic> diagnostics)
         {
-            var grid = interpolation == ViewInterpolations.YawPitch;
-            if (!grid && interpolation != ViewInterpolations.Yaw)
-                AddError(diagnostics, path + ".interpolation", "interpolationはyaw-smoothstepかyaw-pitch-smoothstepです。");
+            var grid = ViewInterpolations.IsGrid(interpolation);
+            if (!ViewInterpolations.IsKnown(interpolation))
+                AddError(diagnostics, path + ".interpolation", "interpolationはyaw-smoothstep・yaw-pitch-smoothstep（v0.5ではyaw-linear・yaw-pitch-linearも）です。");
             if (!IsFinite(supportStart) || supportStart < -180 || supportStart >= 180 ||
                 !IsFinite(supportEnd) || supportEnd <= supportStart || supportEnd - supportStart >= 360)
                 AddError(diagnostics, path, "支持開始は[-180,180)、支持幅は(0,360)度です。");

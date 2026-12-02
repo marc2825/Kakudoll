@@ -138,6 +138,12 @@ namespace VLat.Editor.Authoring
             var build = new KakudollGpuBuild();
             try
             {
+                // 形式 0.5: 外観の LUT は CPU の評価器から焼くので直線の補間と切り替えの規則はそのまま効く。形状の重みと視点の角度は Shader が計算するため、
+                // この版の GPU Runtime は視点の枠と、形状の直線の補間を使わない（CPU Runtime は対応）。
+                if (document.Metadata?.TargetAvatar?.ViewFrame != null)
+                    build.Report.unsupported.Add("視点の枠（viewFrame、形式 0.5）は GPU Runtime では使いません。頭部Boneの軸と原点で評価します（CPU Runtime は対応）。");
+                if (document.KeyformGroups.Count != 0 && document.KeyformGroups[0].UsesLinear)
+                    build.Report.unsupported.Add("形状の直線の補間（yaw-linear・yaw-pitch-linear、形式 0.5）は GPU Runtime では smoothstep で補間します（CPU Runtime は対応）。");
                 var targets = ResolveTargets(build, document, report, options);
                 if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, report, head, options);
                 var rows = document.AppearanceTracks.Count != 0
@@ -459,7 +465,7 @@ namespace VLat.Editor.Authoring
             MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options, Dictionary<(int, int), Target> targets,
             IReadOnlyList<Texture> textures)
         {
-            var evaluator = new AppearanceEvaluator(document.AppearanceTracks);
+            var evaluator = AppearanceEvaluator.For(document);
             var channels = evaluator.Channels;
             var rows = new Dictionary<(int, int), RowSet>();
             var rowValues = new List<Func<double, double, double[], bool>>();

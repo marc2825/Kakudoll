@@ -66,10 +66,33 @@ namespace VLat.Core.Evaluation
         private readonly bool[] _active;
         private readonly AppearanceChannel[] _channels;
         private readonly int[] _trackChannel;
+        private readonly bool _sumDiscreteByValue;
+        private readonly double[] _discreteValues = new double[VLat.Core.Validation.VlatValidator.MaximumKeyformKeys + 1];
+        private readonly double[] _discreteSums = new double[VLat.Core.Validation.VlatValidator.MaximumKeyformKeys + 1];
 
-        /// <summary>検証済みドキュメントの外観トラックから評価器を作ります。</summary>
-        public AppearanceEvaluator(IReadOnlyList<AppearanceTrack> tracks)
+        /// <summary>文書の版に合った規則の評価器を作ります（0.5.0 以降は切り替えを値ごとの重みの合計で選ぶ。0.4.0 までは従来の規則）。</summary>
+        /// <param name="document">検証済みの文書。</param>
+        /// <returns>評価器。</returns>
+        public static AppearanceEvaluator For(VlatDocument document)
         {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            return new AppearanceEvaluator(document.AppearanceTracks, VLat.Core.Validation.VlatValidator.SumsDiscreteByValue(document.Metadata?.Version));
+        }
+
+        /// <summary>検証済みドキュメントの外観トラックから評価器を作ります（切り替えは v0.4 までの規則）。</summary>
+        public AppearanceEvaluator(IReadOnlyList<AppearanceTrack> tracks) : this(tracks, false)
+        {
+        }
+
+        /// <summary>
+        /// 検証済みドキュメントの外観トラックから評価器を作ります。sumDiscreteByValueなら、切り替え（switch・visibility）は
+        /// 値ごとに重みを合計して最大の値を選びます（v0.5 の規則）。falseなら中立とキーのうち重みの最大（v0.4 までの規則）。
+        /// </summary>
+        /// <param name="tracks">外観トラック。</param>
+        /// <param name="sumDiscreteByValue">切り替えを値ごとの重みの合計で選ぶか。</param>
+        public AppearanceEvaluator(IReadOnlyList<AppearanceTrack> tracks, bool sumDiscreteByValue)
+        {
+            _sumDiscreteByValue = sumDiscreteByValue;
             if (tracks == null) throw new ArgumentNullException(nameof(tracks));
             _tracks = new AppearanceTrack[tracks.Count];
             _grids = new ViewKeyGrid[tracks.Count];
@@ -309,10 +332,36 @@ namespace VLat.Core.Evaluation
             count++;
         }
 
-        // 切り替え: 中立（残余）とキーのうち重みの最も大きいもの。同じ重みなら中立、次に先のキー。
+        // 切り替え（v0.4 まで）: 中立（残余）とキーのうち重みの最も大きいもの。同じ重みなら中立、次に先のキー。
+        // 切り替え（v0.5）: 値ごとに重みを合計し（中立の値は残余と、同じ値のキーの重みの和）、最大の値。同じ合計なら中立、次に先に現れた値。
         private double SelectDiscrete(int track)
         {
             var neutral = _tracks[track].Kind == AppearanceTrackKinds.Texture ? -1d : 0d;
+            if (_sumDiscreteByValue)
+            {
+                var count = 1;
+                _discreteValues[0] = neutral;
+                _discreteSums[0] = _residual[track];
+                var all = _tracks[track].Keys;
+                for (var k = 0; k < all.Count; k++)
+                {
+                    var value = all[k].Value[0];
+                    var w = _weights[track][k];
+                    var i = 0;
+                    while (i < count && !_discreteValues[i].Equals(value)) i++;
+                    if (i == count)
+                    {
+                        _discreteValues[count] = value;
+                        _discreteSums[count] = 0;
+                        count++;
+                    }
+                    _discreteSums[i] += w;
+                }
+                var chosen = 0;
+                for (var i = 1; i < count; i++)
+                    if (_discreteSums[i] > _discreteSums[chosen]) chosen = i;
+                return _discreteValues[chosen];
+            }
             var best = neutral;
             var bestWeight = _residual[track];
             var keys = _tracks[track].Keys;

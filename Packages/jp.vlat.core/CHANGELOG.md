@@ -22,6 +22,16 @@
 - 画像をデコードする前に、ヘッダーで形式と大きさを確かめる処理（`VlatImageHeader`、`VlatTextureBudget`）。
 - 保存が途中で止まったときの検出と復旧（`VlatSerializer.RecoverInterruptedSave`）。Kakudoll Editor は、開くときと保存するときに自動で復旧します。
 
+- 形式 v0.5.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §9）。すべて任意のフィールドで、v0.5 の追加を使う文書だけが 0.5.0 で保存されます。
+  - 拡張の入れ物（`extensions`・`extensionsRequired`）。知らない拡張は中身を変えずに残し、知らない必須の拡張がある文書は読み込みません。
+  - 視点の枠（`targetAvatar.viewFrame`）。Yaw・Pitch を頭部Bone ではなく指定した枠で測ります（CPU Runtime・Editor のプレビュー）。
+  - 直線の補間（`yaw-linear`・`yaw-pitch-linear`）。キーとキーの間は直線、支持区間の両端は smoothstep。
+  - 切り替え（texture の switch、renderQueue）は、値ごとに重みを合計して最大の値を選びます（0.4.0 までの文書は従来の規則）。
+  - `vrmVersion` を省略できます。
+  - GPU Runtime は視点の枠と形状の直線の補間を使わず、ビルド報告に未対応として出します（外観の直線の補間と切り替えの規則は効きます）。
+- `VlatDocument.WithExtensions`、`AppearanceEvaluator.For(VlatDocument)`、`AngleEvaluator.TryCalculateAngles(Float3, ViewFrame, out ViewAngles)`・`ToViewFrame`、
+  `YawKeyInterpolation`・`PitchKeyInterpolation`・`ViewKeyGrid` の直線の補間の引数、`VlatAppearanceBinder.Initialize` の省略可能な引数 `sumDiscreteByValue`。
+
 ### 変更
 
 - Kakudoll Editor の画面を作り直しました（[見直しの記録](../../docs/product/EDITOR_UI_REVIEW.md)）。
@@ -41,6 +51,7 @@
 
 ### 互換性
 
+- `TargetAvatar.VrmVersion` は JSON で必須の指定（`Required.Always`）をやめ、版ごとの検証で確かめます（0.4.0 までは今までどおり必須）。
 - 既定では、`.vlat.json` と同じフォルダの外にある buffer や画像を読まなくなりました。`../` で外を指すファイルは読み込みエラーになります。
   信頼できるファイルは、`new VlatFileAccessPolicy(共通の親フォルダ)` か `VlatFileAccessPolicy.TrustedLegacy` を渡せば読めます。
 - uri に `\`、`:`、制御文字、Windows の予約名（`CON`、`NUL` など）を使えなくなりました（既定の設定のとき）。

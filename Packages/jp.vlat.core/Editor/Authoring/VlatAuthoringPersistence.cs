@@ -510,7 +510,8 @@ namespace VLat.Editor.Authoring
             var metadata = new VlatMetadata(
                 source.Metadata.Version,
                 source.Metadata.Generator,
-                new TargetAvatar(source.Metadata.AvatarName, source.Metadata.VrmVersion, bindings));
+                new TargetAvatar(source.Metadata.AvatarName, string.IsNullOrEmpty(source.Metadata.VrmVersion) ? null : source.Metadata.VrmVersion, bindings,
+                    source.Metadata.ToViewFrame()));
             var buffers = plan.HasBinary
                 ? new[] { new VlatBuffer(binaryUri, plan.BinaryLength) }
                 : Array.Empty<VlatBuffer>();
@@ -563,7 +564,8 @@ namespace VLat.Editor.Authoring
             }
 
             return new VlatDocument(metadata, buffers, plan.BufferViews, textures, bands, layers,
-                BuildKeyformGroups(source, plan), BuildAppearanceTracks(source));
+                BuildKeyformGroups(source, plan), BuildAppearanceTracks(source)).WithExtensions(source.Metadata.ExtensionsRequired,
+                string.IsNullOrEmpty(source.Metadata.ExtensionsJson) ? null : Newtonsoft.Json.Linq.JObject.Parse(source.Metadata.ExtensionsJson));
         }
 
         private static VlatModifier BuildModifier(

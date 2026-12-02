@@ -13,7 +13,7 @@ namespace VLat.Editor.Authoring
             if (source.KeyformGroups.Count == 0) return;
             var expectedVersion = VlatAuthoringCommands.ContentVersion(source);
             if (source.KeyformGroups.Count != 1 || source.Layers.Count != 0 || source.Bands.Count != 0 ||
-                (source.Textures.Count != 0 && expectedVersion != VlatValidator.ViewEditingVersion) || source.Metadata.Version != expectedVersion)
+                (source.Textures.Count != 0 && !VlatValidator.IsViewEditingCapableVersion(expectedVersion)) || source.Metadata.Version != expectedVersion)
                 diagnostics.Add(VlatAuthoringResultUtility.Error("$.keyformGroups",
                     "Keyformは単独1グループのみです（外観トラックとは併用可）。Layer/AngleBandとの混在は未対応です。版は中身から決まります（" + expectedVersion + "）。"));
             long bytes = 0;
@@ -53,7 +53,7 @@ namespace VLat.Editor.Authoring
                     var vertex = new VlatAuthoringVertexDeltaModifier { MeshBinding = group.MeshBinding, HasNormals = hasNormals };
                     vertex.Deltas.AddRange(key.Deltas);
                     ValidateModifier(source, vertex, keyPath, diagnostics);
-                    if (hasNormals && expectedVersion != VlatValidator.ViewEditingVersion)
+                    if (hasNormals && !VlatValidator.IsViewEditingCapableVersion(expectedVersion))
                         diagnostics.Add(VlatAuthoringResultUtility.Error(keyPath, "Keyformの法線差分にはversion 0.4.0が必要です。"));
                 }
             }

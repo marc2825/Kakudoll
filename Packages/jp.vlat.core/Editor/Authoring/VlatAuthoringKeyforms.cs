@@ -122,7 +122,7 @@ namespace VLat.Editor.Authoring
             get => _hasPitchSupport ? _pitchSupportEnd : (double?)null;
             set { _hasPitchSupport = value.HasValue; if (value.HasValue) _pitchSupportEnd = value.Value; }
         }
-        internal bool UsesPitch => _interpolation == VLat.Core.Model.ViewInterpolations.YawPitch;
+        internal bool UsesPitch => VLat.Core.Model.ViewInterpolations.IsGrid(_interpolation);
         internal List<VlatAuthoringKeyform> Keys => _keys;
 
         // 格子のキーはPitchの段ごと（Pitch昇順）にYaw昇順。Yawだけならyaw昇順（従来どおり）。

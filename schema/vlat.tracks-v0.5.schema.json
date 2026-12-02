@@ -1,0 +1,870 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VLat v0.5 view-dependent editing (Keyform + appearance tracks, Pitch grid, texture/renderQueue/semantic tracks, Keyform normals)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "vlat",
+    "angleBands",
+    "layers"
+  ],
+  "properties": {
+    "vlat": {
+      "$ref": "#/$defs/vlatMetadata"
+    },
+    "buffers": {
+      "type": "array",
+      "items": {
+        "$ref": "vlat.schema.json#/$defs/buffer"
+      }
+    },
+    "bufferViews": {
+      "type": "array",
+      "items": {
+        "$ref": "vlat.schema.json#/$defs/bufferView"
+      }
+    },
+    "textures": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "vlat.schema.json#/$defs/texture"
+      }
+    },
+    "angleBands": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "layers": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "keyformGroups": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "$ref": "#/$defs/keyformGroup"
+      }
+    },
+    "appearanceTracks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/appearanceTrack"
+      }
+    },
+    "extensionsRequired": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "yaw": {
+      "type": "number",
+      "exclusiveMinimum": -180,
+      "exclusiveMaximum": 540
+    },
+    "value": {
+      "type": "number",
+      "minimum": -1000000,
+      "maximum": 1000000
+    },
+    "propertyName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"
+    },
+    "appearanceTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "enabled",
+        "target",
+        "interpolation",
+        "supportStart",
+        "supportEnd",
+        "keys"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "kind": {
+          "enum": [
+            "visibility",
+            "opacity",
+            "color",
+            "float",
+            "vector",
+            "texture",
+            "renderQueue"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meshBinding",
+            "materialSlot"
+          ],
+          "properties": {
+            "meshBinding": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "materialSlot": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 2147483647
+            }
+          }
+        },
+        "property": {
+          "$ref": "#/$defs/propertyName"
+        },
+        "blend": {
+          "enum": [
+            "override",
+            "multiply",
+            "add",
+            "switch",
+            "crossfade"
+          ]
+        },
+        "interpolation": {
+          "enum": [
+            "yaw-smoothstep",
+            "yaw-pitch-smoothstep",
+            "yaw-linear",
+            "yaw-pitch-linear"
+          ]
+        },
+        "supportStart": {
+          "type": "number",
+          "minimum": -180,
+          "exclusiveMaximum": 180
+        },
+        "supportEnd": {
+          "$ref": "#/$defs/yaw"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "yaw",
+              "value"
+            ],
+            "properties": {
+              "yaw": {
+                "$ref": "#/$defs/yaw"
+              },
+              "value": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/$defs/value"
+                }
+              },
+              "pitch": {
+                "$ref": "#/$defs/pitch"
+              }
+            }
+          }
+        },
+        "semantic": {
+          "enum": [
+            "outline",
+            "outline.width",
+            "outline.color",
+            "shading.shadowColor",
+            "shading.threshold",
+            "shading.softness",
+            "shading.lightDirection",
+            "render.depthOffset",
+            "texture.main",
+            "texture.shadow",
+            "texture.emission",
+            "texture.normal"
+          ]
+        },
+        "pitchSupportStart": {
+          "$ref": "#/$defs/pitch"
+        },
+        "pitchSupportEnd": {
+          "$ref": "#/$defs/pitch"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "color",
+                  "float",
+                  "vector",
+                  "texture"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "blend"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "property"
+                ]
+              },
+              {
+                "required": [
+                  "semantic"
+                ]
+              }
+            ],
+            "properties": {
+              "target": {
+                "properties": {
+                  "materialSlot": {
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "property"
+                  ]
+                },
+                {
+                  "required": [
+                    "blend"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "color",
+                  "float",
+                  "vector"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blend": {
+                "enum": [
+                  "override",
+                  "multiply",
+                  "add"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "texture"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blend": {
+                "enum": [
+                  "switch",
+                  "crossfade"
+                ]
+              },
+              "semantic": {
+                "enum": [
+                  "texture.main",
+                  "texture.shadow",
+                  "texture.emission",
+                  "texture.normal"
+                ]
+              },
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "maxItems": 1,
+                      "items": {
+                        "type": "integer",
+                        "minimum": -1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "renderQueue"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "semantic"
+              ]
+            },
+            "properties": {
+              "target": {
+                "properties": {
+                  "materialSlot": {
+                    "minimum": 0
+                  }
+                }
+              },
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "maxItems": 1,
+                      "items": {
+                        "type": "integer",
+                        "minimum": -5000,
+                        "maximum": 5000
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "visibility"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "semantic": {
+                "const": "outline"
+              },
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "maxItems": 1,
+                      "items": {
+                        "enum": [
+                          0,
+                          1
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "visibility"
+              }
+            },
+            "required": [
+              "semantic"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "materialSlot": {
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "opacity"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "semantic"
+              ]
+            },
+            "properties": {
+              "target": {
+                "properties": {
+                  "materialSlot": {
+                    "minimum": 0
+                  }
+                }
+              },
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "maxItems": 1,
+                      "items": {
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "float"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "semantic": {
+                "enum": [
+                  "outline.width",
+                  "shading.threshold",
+                  "shading.softness",
+                  "render.depthOffset"
+                ]
+              },
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "maxItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "color"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "semantic": {
+                "enum": [
+                  "outline.color",
+                  "shading.shadowColor"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "vector"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "semantic": {
+                "const": "shading.lightDirection"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "color",
+                  "vector"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "keys": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "minItems": 4
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "interpolation": {
+                "enum": [
+                  "yaw-pitch-smoothstep",
+                  "yaw-pitch-linear"
+                ]
+              }
+            },
+            "required": [
+              "interpolation"
+            ]
+          },
+          "then": {
+            "required": [
+              "pitchSupportStart",
+              "pitchSupportEnd"
+            ],
+            "properties": {
+              "keys": {
+                "items": {
+                  "required": [
+                    "pitch"
+                  ]
+                }
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "pitchSupportStart"
+                  ]
+                },
+                {
+                  "required": [
+                    "pitchSupportEnd"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "keys": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "pitch"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pitch": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "keyformGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "meshBinding",
+        "topologyHash",
+        "coordinateSpace",
+        "interpolation",
+        "supportStart",
+        "supportEnd",
+        "keys"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "meshBinding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "topologyHash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "coordinateSpace": {
+          "const": "bind-mesh-local"
+        },
+        "interpolation": {
+          "enum": [
+            "yaw-smoothstep",
+            "yaw-pitch-smoothstep",
+            "yaw-linear",
+            "yaw-pitch-linear"
+          ]
+        },
+        "supportStart": {
+          "type": "number",
+          "minimum": -180,
+          "exclusiveMaximum": 180
+        },
+        "supportEnd": {
+          "type": "number",
+          "exclusiveMinimum": -180,
+          "exclusiveMaximum": 540
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "yaw",
+              "delta"
+            ],
+            "properties": {
+              "yaw": {
+                "type": "number",
+                "exclusiveMinimum": -180,
+                "exclusiveMaximum": 540
+              },
+              "delta": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "vlat.schema.json#/$defs/vertexDeltaModifier"
+                  }
+                ]
+              },
+              "pitch": {
+                "$ref": "#/$defs/pitch"
+              }
+            }
+          }
+        },
+        "pitchSupportStart": {
+          "$ref": "#/$defs/pitch"
+        },
+        "pitchSupportEnd": {
+          "$ref": "#/$defs/pitch"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "interpolation": {
+                "enum": [
+                  "yaw-pitch-smoothstep",
+                  "yaw-pitch-linear"
+                ]
+              }
+            },
+            "required": [
+              "interpolation"
+            ]
+          },
+          "then": {
+            "required": [
+              "pitchSupportStart",
+              "pitchSupportEnd"
+            ],
+            "properties": {
+              "keys": {
+                "items": {
+                  "required": [
+                    "pitch"
+                  ]
+                }
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "pitchSupportStart"
+                  ]
+                },
+                {
+                  "required": [
+                    "pitchSupportEnd"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "keys": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "pitch"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "vlatMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "generator",
+        "targetAvatar"
+      ],
+      "properties": {
+        "version": {
+          "const": "0.5.0"
+        },
+        "generator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetAvatar": {
+          "$ref": "#/$defs/targetAvatar"
+        }
+      }
+    },
+    "targetAvatar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "meshBindings"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vrmVersion": {
+          "type": "string",
+          "enum": [
+            "0.x",
+            "1.0"
+          ]
+        },
+        "meshBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "vlat.schema.json#/$defs/meshBinding"
+          }
+        },
+        "viewFrame": {
+          "$ref": "#/$defs/viewFrame"
+        }
+      }
+    },
+    "viewFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rotation",
+        "origin"
+      ],
+      "properties": {
+        "rotation": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          }
+        },
+        "origin": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "appearanceTracks"
+      ]
+    },
+    {
+      "required": [
+        "keyformGroups"
+      ]
+    }
+  ]
+}

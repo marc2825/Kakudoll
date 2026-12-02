@@ -34,6 +34,7 @@ PYTHON_CHECKS = [
     ("schema v0.2 keyform", [sys.executable, "scripts/validate_keyform_schema.py"], None, ()),
     ("schema v0.3 appearance tracks", [sys.executable, "scripts/validate_tracks_schema.py"], None, ()),
     ("schema v0.4 view-dependent editing", [sys.executable, "scripts/validate_tracks_v04_schema.py"], None, ()),
+    ("schema v0.5 extensions and view frame", [sys.executable, "scripts/validate_format_v05_schema.py"], None, ()),
     ("client evidence tools", [sys.executable, "-m", "unittest", "discover",
                                "-s", "experiments/VRCClientValidation", "-p", "test_*.py"], None, ()),
     ("P2 client card decoder tests", [sys.executable, "-B", "-m", "unittest", "discover",

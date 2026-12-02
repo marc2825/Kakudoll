@@ -83,6 +83,22 @@ namespace VLat.Core.Model
 
         /// <summary>YawとPitchの格子（v0.4）。キーはPitchの段ごとに同じYawの列を持ちます。</summary>
         public const string YawPitch = "yaw-pitch-smoothstep";
+
+        /// <summary>Yawだけ、キーとキーの間は直線（v0.5）。支持区間の両端（中立との間）はsmoothstep。</summary>
+        public const string YawLinear = "yaw-linear";
+
+        /// <summary>YawとPitchの格子、キーとキーの間は直線（v0.5）。支持区間の両端はsmoothstep。</summary>
+        public const string YawPitchLinear = "yaw-pitch-linear";
+
+        /// <summary>YawとPitchの格子か（yaw-pitch-smoothstep・yaw-pitch-linear）。</summary>
+        public static bool IsGrid(string interpolation) => interpolation == YawPitch || interpolation == YawPitchLinear;
+
+        /// <summary>キーとキーの間が直線か（yaw-linear・yaw-pitch-linear）。</summary>
+        public static bool IsLinear(string interpolation) => interpolation == YawLinear || interpolation == YawPitchLinear;
+
+        /// <summary>この実装が知っている補間か。</summary>
+        public static bool IsKnown(string interpolation) =>
+            interpolation == Yaw || interpolation == YawPitch || interpolation == YawLinear || interpolation == YawPitchLinear;
     }
 
     /// <summary>
@@ -249,7 +265,11 @@ namespace VLat.Core.Model
 
         /// <summary>Pitchを使う補間かどうか。</summary>
         [JsonIgnore]
-        public bool UsesPitch => Interpolation == ViewInterpolations.YawPitch;
+        public bool UsesPitch => ViewInterpolations.IsGrid(Interpolation);
+
+        /// <summary>キーとキーの間が直線か（v0.5のyaw-linear・yaw-pitch-linear）。</summary>
+        [JsonIgnore]
+        public bool UsesLinear => ViewInterpolations.IsLinear(Interpolation);
     }
 
     /// <summary>外観トラックの対象です。</summary>

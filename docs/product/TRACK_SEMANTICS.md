@@ -176,3 +176,19 @@ v0.4 では、v0.3 で「表せない」だった項目の多くが表せる（�
 | textureIndex | texture トラック（switch） | 近い |
 | renderQueue | renderQueue トラック（CPU Runtime だけ） | 近い |
 | ヒステリシス・全周の帯・priority の競合 | なし | 違う（v0.3 と同じ） |
+
+## 9. 形式 0.5（2026-12-02、追記）
+
+0.5 の追加はすべて任意のフィールドで、0.4.0 までの文書の読み方は変えない（0.4.0 以下の文書にこれらのフィールドがあれば検証と strict JSON の両方で拒否する）。
+版は中身から決める（表せる最も古い版）: 0.5 の追加を使う文書だけが 0.5.0 で保存される。schema: [`schema/vlat.tracks-v0.5.schema.json`](../../schema/vlat.tracks-v0.5.schema.json)。
+
+| 追加 | 場所 | 意味 |
+|---|---|---|
+| 拡張の入れ物 | ルートの `extensions`（object）・`extensionsRequired`（文字列の配列） | `extensions` は名前 → 内容。Kakudoll は中身を解釈せず、保存のときにそのまま残す。`extensionsRequired` の名前は `extensions` にも必要で、この実装が知らない名前があれば文書を読み込まない（いま知っている拡張はない）。0.5 以降の追加は、旧実装が無視してよいもの（`extensions` だけ）と読めないもの（`extensionsRequired`）を区別できる |
+| 視点の枠 | `vlat.targetAvatar.viewFrame` = `{ "rotation": [x, y, z, w], "origin": [x, y, z] }` | 頭部Bone の局所座標（bind 時）。Yaw・Pitch は、頭部局所の視点の位置から `origin` を引き、`rotation` で `v_frame = q·v·q*` に写した向きで測る（GPU の Shader の `_KdViewRotation`・`_KdViewOrigin` と同じ）。回転は単位長（誤差 1e-3 まで）、原点は 1 m 以内。なければ頭部Bone の軸と原点（0.4 までと同じ） |
+| 直線の補間 | `interpolation` = `yaw-linear`・`yaw-pitch-linear` | キーとキーの間（Yaw・Pitch とも）は直線。支持区間の両端（中立との間）は smoothstep のまま。重みの和と中立の残余の和は 1 |
+| 切り替えの規則 | 離散の種類（texture の switch、renderQueue） | 0.5.0 の文書では、値ごとに重みを合計し（中立の値には残余と、同じ値のキーの重みを足す）、合計の最大の値を選ぶ。同じ合計なら中立、次に先に現れた値。0.4.0 までの文書は従来の規則（中立とキーのうち重みの最大、同じなら中立、次に先のキー）（所有者の決定、K-068） |
+| `vrmVersion` の省略 | `vlat.targetAvatar.vrmVersion` | 0.5.0 では省略できる（VRM 以外のアバター）。0.4.0 までは従来どおり必須 |
+
+対応の状態（2026-12-02）: Core（読み書き・検証・評価）、CPU Runtime（視点の枠・直線の補間・切り替えの規則）、Editor（読み込んだ値を保存で残す。編集の画面はない）。
+GPU Runtime は、外観の LUT が CPU の評価器から焼かれるので直線の補間と切り替えの規則は効くが、視点の枠と形状の直線の補間は使わない（ビルド報告に未対応として出す）。

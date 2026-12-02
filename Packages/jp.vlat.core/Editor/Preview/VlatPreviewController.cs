@@ -1176,7 +1176,7 @@ namespace VLat.Editor.Authoring
             try
             {
                 using (VlatEditorProfiling.Measure(VlatEditorPhase.PreviewKeyformBuild))
-                    _appearancePreview.Initialize(pack.Document.AppearanceTracks, renderers, null, _documentTextures);
+                    _appearancePreview.Initialize(pack.Document.AppearanceTracks, renderers, null, _documentTextures, VlatValidator.SumsDiscreteByValue(pack.Document.Metadata?.Version));
             }
             catch (ArgumentException exception)
             {
@@ -1226,7 +1226,7 @@ namespace VLat.Editor.Authoring
             {
                 if (_head == null) throw new InvalidOperationException("Humanoid Headが失われました。");
                 var local = _head.InverseTransformPoint(_cameras[index].transform.position);
-                if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles))
+                if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), _document?.Metadata?.ToViewFrame(), out var angles))
                     throw new InvalidOperationException("カメラのHead-local方向を評価できません。");
                 _evaluatedYaws[index] = angles.Yaw;
                 _evaluatedPitches[index] = angles.Pitch;
@@ -1235,7 +1235,7 @@ namespace VLat.Editor.Authoring
             {
                 if (_head == null) throw new InvalidOperationException("Humanoid Headが失われました。");
                 var local = _head.InverseTransformPoint(_cameras[index].transform.position);
-                if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles))
+                if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), _document?.Metadata?.ToViewFrame(), out var angles))
                     throw new InvalidOperationException("カメラのHead-local方向を評価できません。");
                 _evaluatedYaws[index] = angles.Yaw;
                 _evaluatedPitches[index] = angles.Pitch;

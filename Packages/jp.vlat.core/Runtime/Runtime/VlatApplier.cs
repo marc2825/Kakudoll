@@ -332,6 +332,7 @@ namespace VLat.Runtime
                 var localPosition = _head.InverseTransformPoint(_evaluationCamera.transform.position);
                 if (!AngleEvaluator.TryCalculateAngles(
                         new Float3(localPosition.x, localPosition.y, localPosition.z),
+                        _document?.Metadata?.TargetAvatar?.ViewFrame,
                         out angles))
                 {
                     ResetApplicationState();
