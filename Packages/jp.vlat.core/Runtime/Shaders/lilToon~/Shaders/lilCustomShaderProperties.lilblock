@@ -21,3 +21,8 @@
         [HideInInspector] _KdRowsC ("Kakudoll Rows C", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdRowsD ("Kakudoll Rows D", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdTexBlend ("Kakudoll Texture Blend", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind0 ("Kakudoll Head Bind 0", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind1 ("Kakudoll Head Bind 1", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind2 ("Kakudoll Head Bind 2", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewRotation ("Kakudoll View Rotation", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewOrigin ("Kakudoll View Origin", Vector) = (0, 0, 0, 0)

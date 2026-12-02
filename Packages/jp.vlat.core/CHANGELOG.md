@@ -43,6 +43,15 @@
 - `VlatEditorDocumentController.BindKeyformTarget` と `ImportKeyformPositions` に、基準にする元のメッシュを渡せる省略可能な引数を足しました
   （プレビューは表示用の一時メッシュに差し替えるため）。
 
+- GPU Runtime の形状の差分を、頭部の行列で運ぶ方式（`G = M⁻¹·H·B`）を既定にしました。頭部の world 行列は Shader の配列
+  `_VRChatContact_Transforms_KdHead` の 9 番目で受けます（一般 Unity では `KakudollGpuRenderer` が書きます）。
+  頭部のスケールが非一様でも差分がずれず、表情 BlendShape が法線と接線を変える頂点や、法線の長さが 0 の頂点も対象になります。
+  以前の方式（S1、法線長でスケールを補う）は `KakudollGpuCompileOptions.GeometryMethod` で選べます。
+  `KakudollGpuRenderer` は `_KdHeadFromWorld` と `_KdQ0〜2` を渡さなくなり、実行順を最後（`DefaultExecutionOrder(32000)`）にしました。
+- 視点の選び方: VRChat の鏡と撮影の flag が同時に立っても効果を止めず、その画像の投影中心で評価します。VR の鏡だけ、VRChat が渡す左右の中点を使います
+  （VRChat クライアントでは未確認）。
+- 形状を適用する Renderer の Bounds を、固定の 0.2 ではなく差分の最大の長さから広げるようにしました（rootBone のスケールが 1 でない階層で、はみ出た部分が消えないように）。
+
 ### 互換性
 
 - 既定では、`.vlat.json` と同じフォルダの外にある buffer や画像を読まなくなりました。`../` で外を指すファイルは読み込みエラーになります。

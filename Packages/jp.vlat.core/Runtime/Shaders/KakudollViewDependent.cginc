@@ -1,8 +1,11 @@
 // Kakudoll View-Dependent GPU Runtime（一般Unity向け）の頂点・外観フック。Kakudoll Toonと、lilToonの拡張Shaderが共有する。
-// 形状: S1（‖normalOS‖ × Q × D/‖n_bind‖）+ S5（RGBAHalfのdelta texture、Load 2回・Pitchの格子は4回）。Qと頭部の行列はC#（KakudollGpuRenderer）が毎フレーム渡す。
-// 法線差分（v0.4）: 同じ配置のdelta textureで n += σ × Q × Δn/‖n_bind‖。σは編集前の法線（または接線）から取り、接線は新しい法線に直交させる（wは保つ）。
+// 頭部の行列: world 行列を _VRChatContact_Transforms_KdHead[8] で受ける。一般UnityではC#（KakudollGpuRenderer）が毎フレーム書き、
+// VRChatではContact ReceiverのMaterial Contacts（Write to Shaders）が同じ名前の配列を書く想定（VRChatクライアントでは未確認）。
+// 形状: delta textureのAが方式の番号。0: 行列（G = M⁻¹·H·B で差分を運ぶ。スケール・非一様スケールも厳密）、
+// 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
+// 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
 // 外観: Appearance LUT（行=適用先、列=Yaw 0〜360°の標本。Pitchを使う文書では各行がPitchの標本を縦に持つ）。値は焼いた時点の元の値に対する最終値。
-// Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点はCameraごと（VRではステレオの中点）。
+// Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
 #ifndef KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 #define KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 
@@ -11,8 +14,14 @@ Texture2D<float4> _KdNormalDelta;
 Texture2D<float4> _KdLut;
 SamplerState kd_linear_repeat_sampler;
 
-float4x4 _KdHeadFromWorld;          // world -> Head local（Transform.InverseTransformPointと同じ）
-float4 _KdQ0, _KdQ1, _KdQ2;         // Qの行（object <- head bind の直交部）
+float4x4 _VRChatContact_Transforms_KdHead[9];   // [8]: 頭部のworld行列（Transform.localToWorldMatrix）。未設定（0）なら効果なし
+float4 _KdHeadBind0, _KdHeadBind1, _KdHeadBind2; // 頭部Boneのbindpose（Meshのbindposes[頭部]）の線形部の行。Compilerが焼く
+float4 _KdViewRotation;             // 視点の枠（頭部局所 → 視点の枠）の回転（四元数 xyzw）。0なら単位（頭部Boneの軸そのまま）
+float4 _KdViewOrigin;               // 視点の原点（頭部局所、xyz）。0なら頭部Boneの原点
+// VRChatのShaderのglobal（一般Unityでは未設定で0）。視点の選び方だけに使う。
+float _VRChatMirrorMode;            // 0: 鏡でない、1: VRの鏡、2: Desktopの鏡
+float _VRChatCameraMode;            // 0: 通常、1: VRの手持ちCamera、2: Desktopの手持ちCamera、3: スクリーンショット
+float3 _VRChatMirrorCameraPos;      // 鏡の中の視点（VRでは左右の中点）
 float4 _KdKeys0, _KdKeys1, _KdKeys2, _KdKeys3;   // Yawの列（格子でも段ごとに同じ）
 float4 _KdSupport;                  // x Yaw支持開始, y Yaw支持終了, z Yawの列数, w 影響頂点数（compact）
 float4 _KdPitch;                    // x Pitch支持開始, y Pitch支持終了, z Pitchの段数（0: Yawだけ）, w 法線差分あり(1)
@@ -37,26 +46,58 @@ struct KdViewAngles
     float valid;
 };
 
+// 評価に使う視点: いま描いている画像の投影中心。ただしステレオの片方なら左右の中点（左右で別々に評価すると奥行きが歪む）。
+// VRの鏡（mirror 1）は左右の目ごとにmonoのpassで描かれるため、VRChatが渡す中点（_VRChatMirrorCameraPos）を使う。
+// 撮影Camera・スクリーンショット（camera ≠ 0）はmonoの画像なので、鏡の中でもそのpassの投影中心が正しい（鏡と撮影のflagが同時でも止めない）。
 float3 KdViewCenterWS()
 {
 #if defined(USING_STEREO_MATRICES)
     return 0.5 * (unity_StereoWorldSpaceCameraPos[0] + unity_StereoWorldSpaceCameraPos[1]);
 #else
+    if (_VRChatMirrorMode > 0.5 && _VRChatMirrorMode < 1.5 && _VRChatCameraMode < 0.5 && dot(_VRChatMirrorCameraPos, _VRChatMirrorCameraPos) > 0)
+        return _VRChatMirrorCameraPos;
     return _WorldSpaceCameraPos;
 #endif
 }
 
-// 視点のYaw・Pitch（度）。CPUのAngleEvaluatorと同じく、視点が頭部原点に重なるときだけvalid=0（すべて中立）。
+float4x4 KdHeadMatrix() { return _VRChatContact_Transforms_KdHead[8]; }
+
+// 視点の枠の回転（四元数）。全成分0なら単位として扱う（値のないMaterialでも頭部Boneの軸のまま）。
+float3 KdRotateView(float3 v)
+{
+    float4 q = _KdViewRotation;
+    if (dot(q, q) < 1e-12) return v;
+    q *= rsqrt(dot(q, q));
+    float3 t = 2 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
+
+// 視点のYaw・Pitch（度）。頭部局所の視点の位置 L⁻¹(c − o) の向きを、余因子（列の外積）で求める（割り算なし、スケール → 0 でも安全）。
+// CPUの Transform.InverseTransformPoint と同じ向き（非一様スケールの頭部でも一致する）。
+// 視点が頭部原点に重なるときと、頭部の行列が届いていない・潰れている（det ≈ 0）ときは valid=0（すべて中立）。
 // 真上・真下（x=z=0）のYawはCPUのMath.Atan2(0,0)=0に合わせて0°とする。Pitchは視点が上で正。
 KdViewAngles KdView()
 {
     KdViewAngles v;
-    float3 h = mul(_KdHeadFromWorld, float4(KdViewCenterWS(), 1)).xyz;
+    float4x4 H = KdHeadMatrix();
+    float3 c0 = H._m00_m10_m20, c1 = H._m01_m11_m21, c2 = H._m02_m12_m22;
+    float3 r0 = cross(c1, c2), r1 = cross(c2, c0), r2 = cross(c0, c1);   // 行: det × L⁻¹ の行
+    float det = dot(c0, r0);
+    float3 d = KdViewCenterWS() - mul(H, float4(_KdViewOrigin.xyz, 1)).xyz;
+    float3 h = KdRotateView(float3(dot(r0, d), dot(r1, d), dot(r2, d)) * (det < 0 ? -1.0 : 1.0));
     float len2 = dot(h, h);
-    v.valid = len2 > 1e-12 && _KdEnabled > 0.5 ? 1 : 0;
+    // |L⁻¹(c − o)|² > 1e-12 と同じ（hは|det|倍）。
+    v.valid = abs(det) > 1e-30 && len2 > 1e-12 * det * det && _KdEnabled > 0.5 ? 1 : 0;
     v.yaw = (h.x * h.x + h.z * h.z) > 0 ? degrees(atan2(h.x, h.z)) : 0;
     v.pitch = len2 > 0 ? degrees(asin(clamp(h.y * rsqrt(len2), -1, 1))) : 0;
     return v;
+}
+
+// 頭部剛体の頂点の差分を object 空間へ運ぶ線形変換 G = M⁻¹·H·B（M: object → world、H: 頭部のworld行列、B: 頭部のbindpose）。
+float3x3 KdHeadG()
+{
+    float3x3 bind = float3x3(_KdHeadBind0.xyz, _KdHeadBind1.xyz, _KdHeadBind2.xyz);
+    return mul((float3x3)unity_WorldToObject, mul((float3x3)KdHeadMatrix(), bind));
 }
 
 // 従来のAPI（Yawだけ）。
@@ -153,7 +194,7 @@ bool KdCompact(uint id, float4 indexUv, out uint c)
 #endif
 }
 
-// 段jのYaw補間した差分（posとnormal）。段が範囲外（中立）なら0。alphaは接線長をσにする頂点の印。
+// 段jのYaw補間した差分（posとnormal）。段が範囲外（中立）なら0。alphaは方式の番号（中立の行は0なので max で取る）。
 void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
 {
     pos = 0; nrm = 0;
@@ -172,7 +213,16 @@ void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
     }
 }
 
-// 形状（と法線差分）を適用する。σは編集前の法線長（delta textureのA=1の頂点は接線長）。
+// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長。
+// σは編集前の法線・接線から取る（法線差分を足す前に計算すること）。
+float3 KdCarry(float3 d, float method, float3x3 G, float sigma)
+{
+    if (method < 0.5) return mul(G, d);
+    float c = pow(abs(determinant(G)), 1.0 / 3.0);
+    return c > 0 ? sigma * mul(G, d) / c : 0;
+}
+
+// 形状（と法線差分）を適用する。
 void KdDeformView(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS, float4 indexUv, uint id, KdViewAngles v)
 {
     if (_KdGeometry < 0.5 || v.valid < 0.5) return;
@@ -188,11 +238,12 @@ void KdDeformView(inout float3 positionOS, inout float3 normalOS, inout float4 t
         d = float4(pa.xyz + sp * (pb.xyz - pa.xyz), max(pa.w, pb.w));
         dn = na + sp * (nb - na);
     }
-    float sigma = d.w > 0.5 ? length(tangentOS.xyz) : length(normalOS);
-    positionOS += sigma * float3(dot(_KdQ0.xyz, d.xyz), dot(_KdQ1.xyz, d.xyz), dot(_KdQ2.xyz, d.xyz));
+    float3x3 G = KdHeadG();
+    float sigma = d.w > 1.5 ? length(tangentOS.xyz) : length(normalOS);
+    positionOS += KdCarry(d.xyz, d.w, G, sigma);
     if (_KdPitch.w > 0.5 && dot(dn, dn) > 0)
     {
-        normalOS += sigma * float3(dot(_KdQ0.xyz, dn), dot(_KdQ1.xyz, dn), dot(_KdQ2.xyz, dn));
+        normalOS += KdCarry(dn, d.w, G, sigma);
         float3 nn = normalize(normalOS);
         float tl = length(tangentOS.xyz);
         float3 to = tangentOS.xyz - nn * dot(nn, tangentOS.xyz);

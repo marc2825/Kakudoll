@@ -104,3 +104,30 @@ MT4-a と U は、試験に `[Ignore]` と測定値を付けて残した（試�
 
 - ステレオ（`USING_STEREO_MATRICES` と左右の中点）、反射 Camera（斜めの投影・`GL.invertCulling`）、ShadowCaster・深度 texture の輪郭、Windows Player（GPU skinning あり・なし）。NOT RUN。
 - VRChat クライアント。NOT RUN。
+
+## 7. 頭部の行列を uniform で受ける経路に替えた後（2026-12-02、同じ日の 2 回目の測定）
+
+製品の変更: 頭部の world 行列を Shader の配列で受け、差分を行列 `G = M⁻¹·H·B` で運ぶ方式を既定にした（[DECISIONS.md](../product/DECISIONS.md) K-063・K-064）。
+試験の変更: Q がなくなったので NC1 は「頭部の行列の回転の転置」、NC3 は「頭部の行列の x 軸の反転」に置き換えた。NC2 は S1（法線長）の方式でだけ意味があるので、
+その方式でコンパイルして確かめる。表情の試験は両方の方式で行う。次の 2 件を足した（閾値は §2 と同じ考え方で、測定の前に書いた）。
+
+| ID | 問い | 判定 |
+|---|---|---|
+| NC8 | Material に焼いた頭部の bindpose を転置する | 頭部 Bone の rest 回転があれば検出（> 1 mm） |
+| V | 視点の選び方（VRChat の Shader の global を `Shader.SetGlobal*` で模擬）: global なし / Desktop の鏡 / Desktop の鏡 + スクリーンショット / VR の鏡 / VR の鏡 + 手持ち Camera | 選ぶべき点で評価した参照と P の判定で一致し、もう一方の点の参照とは 1 mm を超えて違う |
+
+結果（EditMode 545 件中 544 件 PASS、FAIL 0、Ignore 1 = MT4-a。PlayMode 5 件 PASS）:
+
+| ID | 判定 | 値 |
+|---|---|---|
+| U（非一様スケールの頭部） | **PASS** | 0.0032 mm（S1 では 2.91 mm） |
+| E（表情 50%、行列の方式） | **PASS** | 法線だけ・法線と接線とも、対象外 0、法線長 0 による対象外 0、最大 0.0019 mm |
+| E（表情 50%、S1） | **PASS** | 法線だけ: 接線長の σ 122 頂点。法線と接線: 対象外 122（報告あり）、動かない |
+| P | **PASS** | 200/200 seed |
+| NC1 | **PASS** | 回転 0 で 0.0018 mm、回転ありで 6.89 mm |
+| NC3 | **PASS** | ±60° で 8.37 mm |
+| NC8 | **PASS** | 製品 0.0017 mm、転置 2.44 mm |
+| V | **PASS** | 選ぶべき点で 0.0018〜0.0038 mm、もう一方の点では 13.7 mm。鏡と撮影の flag が同時でも効果は続く |
+| 既存の G1・G1-P・N1・A1 | 変化なし | G1 0.00363 mm、G1-P 0.00401 mm、N1 0.0074°、A1 5.7e-4（main と同じ値） |
+
+VR の鏡・ステレオ・Material Contacts が実際にこの配列を書くか（MC-1〜MC-4）は、VRChat クライアントで NOT RUN。

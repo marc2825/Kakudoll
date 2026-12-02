@@ -27,6 +27,11 @@ Shader "Hidden/Kakudoll/Tests/GpuIndexProbe"
         [HideInInspector] _KdRowsC ("Rows C", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdRowsD ("Rows D", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdTexBlend ("Texture Blend", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind0 ("Head Bind 0", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind1 ("Head Bind 1", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind2 ("Head Bind 2", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewRotation ("View Rotation", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewOrigin ("View Origin", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {

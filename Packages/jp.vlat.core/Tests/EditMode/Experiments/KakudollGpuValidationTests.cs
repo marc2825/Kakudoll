@@ -608,7 +608,8 @@ namespace VLat.Tests.Edit
                 _material = new Material(Shader.Find("Hidden/Kakudoll/Tests/GpuProbe"));
                 _owned.Add(_material);
                 var source = build.Materials[rig.Face][0];
-                foreach (var name in new[] { "_KdKeys0", "_KdKeys1", "_KdKeys2", "_KdKeys3", "_KdSupport", "_KdLayout", "_KdLutSize", "_KdRowsA", "_KdRowsB" })
+                foreach (var name in new[] { "_KdKeys0", "_KdKeys1", "_KdKeys2", "_KdKeys3", "_KdSupport", "_KdLayout", "_KdLutSize", "_KdRowsA", "_KdRowsB",
+                    "_KdHeadBind0", "_KdHeadBind1", "_KdHeadBind2", "_KdViewRotation", "_KdViewOrigin" })
                     _material.SetVector(name, source.GetVector(name));
                 if (build.DeltaTexture != null) _material.SetTexture("_KdDelta", build.DeltaTexture);
                 if (build.Lut != null) _material.SetTexture("_KdLut", build.Lut);
@@ -683,7 +684,7 @@ namespace VLat.Tests.Edit
                 _material.SetFloat("_ProbeMode", mode);
                 _material.SetFloat("_ProbeSide", rows);
                 var block = new MaterialPropertyBlock();
-                block.SetMatrix("_KdHeadFromWorld", _rig.Head.worldToLocalMatrix);
+                KakudollGpuRenderer.WriteHeadMatrix(block, _rig.Head.localToWorldMatrix);
                 block.SetFloat("_KdEnabled", 1);
                 _lutRenderer.SetPropertyBlock(block);
                 var targets = cameras.Select(_ => Target(rows, rows)).ToArray();

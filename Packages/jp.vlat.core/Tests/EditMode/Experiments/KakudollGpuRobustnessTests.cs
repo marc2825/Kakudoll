@@ -86,7 +86,7 @@ namespace VLat.Tests.Edit
         // ---------------------------------------------------------------------------------------------------------
         // 負対照（わざと壊した実装が、上の判定で検出されること）
 
-        /// <summary>NC1: Pushの後でQを転置する。頭部の回転0では見逃し（≤ 0.1 mm）、20°以上では検出（> 1 mm）。</summary>
+        /// <summary>NC1: Pushの後で頭部の行列の回転を転置する（向きの取り違え）。頭部の回転0では見逃し（≤ 0.1 mm）、20°以上では検出（> 1 mm）。</summary>
         [Test]
         public void NC1_TransposedQ_IsDetectedOnlyWithRotation()
         {
@@ -95,7 +95,7 @@ namespace VLat.Tests.Edit
             spec.RestRotations = null;
             using var rig = new Rig(spec);
             using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
-            using var probe = new IndexProbe(rig, build) { AfterPush = TransposeQ };
+            using var probe = new IndexProbe(rig, build) { AfterPush = TransposeHeadRotation };
             var eligible = Eligible(build, rig.Mesh.vertexCount);
             var still = Measure(rig, probe, eligible, rig.CameraAtHeadLocal(30, 10, 0.8));
             rig.Head.localRotation = Quaternion.Euler(10, 30, -15);
@@ -106,7 +106,7 @@ namespace VLat.Tests.Edit
             Assert.That(rotated.MaxError, Is.GreaterThan(NegativeControlMinimum), "NC1: 回転があれば転置を検出する");
         }
 
-        /// <summary>NC2: アバタースケール2・0.5で、GPU用Meshの法線を1/sにする（σ = ‖normalOS‖ を使わない実装の模擬）。</summary>
+        /// <summary>NC2: アバタースケール2・0.5で、GPU用Meshの法線を1/sにする（σ = ‖normalOS‖ を使わない実装の模擬）。S1（法線長）の方式で確かめる。</summary>
         [TestCase(2f)]
         [TestCase(0.5f)]
         public void NC2_MissingSigma_IsDetectedWithScale(float scale)
@@ -114,7 +114,8 @@ namespace VLat.Tests.Edit
             var spec = RigSpec.Fixed();
             spec.RootScale = scale;
             using var rig = new Rig(spec);
-            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers,
+                new KakudollGpuCompileOptions { GeometryMethod = KakudollGeometryMethod.NormalLength });
             var eligible = Eligible(build, rig.Mesh.vertexCount);
             Check honest, broken;
             using (var probe = new IndexProbe(rig, build)) honest = Measure(rig, probe, eligible, rig.CameraAtHeadLocal(20, 5, 0.8));
@@ -125,7 +126,7 @@ namespace VLat.Tests.Edit
             Assert.That(broken.MaxError, Is.GreaterThan(NegativeControlMinimum), "NC2: σなしを検出する");
         }
 
-        /// <summary>NC3: 頭部の行列のx行の符号を反転する（Yawの符号の誤り）。±60°で検出。</summary>
+        /// <summary>NC3: 頭部の行列のx軸の符号を反転する（Yawの符号の誤り）。±60°で検出。</summary>
         [Test]
         public void NC3_FlippedHeadMatrix_IsDetected()
         {
@@ -491,9 +492,8 @@ namespace VLat.Tests.Edit
         }
 
         /// <summary>頭部のスケールが非一様 (1, 1.5, 0.7)（bindの後で頭部を伸ばすアニメーション）でも、頭部剛体の誤差が判定以内であること。
-        /// S1（σ = ‖normalOS‖ と Q = G / det(G)^(1/3)）は一様スケールを前提にするため、今の製品では満たさない見込み（E0で8〜20 mm）。</summary>
+        /// S1（σ = ‖normalOS‖ と Q = G / det(G)^(1/3)）は一様スケールを前提にするため満たさない（main 3390829 で 2.91 mm）。行列の方式（既定）で満たすこと。</summary>
         [Test]
-        [Ignore("既知の不具合（2026-12-02、main 3390829 で FAIL: 最大 2.9134 mm、許容の 29.1 倍）。頭部の行列を uniform で受ける作業（W4）でこの属性を外す。")]
         public void NonUniformHeadScale_HeadRigidMatchesReference()
         {
             using var rig = new Rig(RigSpec.Fixed());
@@ -508,6 +508,64 @@ namespace VLat.Tests.Edit
             Debug.Log($"[KakudollGpuRobustness] non-uniform head scale: max {result.MaxError * 1000:F4} mm (ratio {result.MaxRatio:F3}), NaN {result.NaN}");
             Assert.That(result.NaN, Is.Zero);
             Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), "非一様スケールの頭部");
+        }
+
+        /// <summary>NC8: Materialに焼いた頭部のbindpose（_KdHeadBind）を転置する。頭部Boneのrest回転があれば検出（> 1 mm）。</summary>
+        [Test]
+        public void NC8_TransposedHeadBind_IsDetected()
+        {
+            using var rig = new Rig(RigSpec.Fixed());
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            var eligible = Eligible(build, rig.Mesh.vertexCount);
+            Check honest, broken;
+            var camera = rig.CameraAtHeadLocal(30, 10, 0.8);
+            using (var probe = new IndexProbe(rig, build)) honest = Measure(rig, probe, eligible, camera);
+            using (var probe = new IndexProbe(rig, build))
+            {
+                probe.TransposeHeadBind();
+                broken = Measure(rig, probe, eligible, camera);
+            }
+            Debug.Log($"[KakudollGpuRobustness] NC8 honest {honest.MaxError * 1000:F4} mm, broken {broken.MaxError * 1000:F4} mm");
+            Assert.That(honest.MaxRatio, Is.LessThanOrEqualTo(1));
+            Assert.That(broken.MaxError, Is.GreaterThan(NegativeControlMinimum), "NC8: bindposeの取り違えを検出する");
+        }
+
+        /// <summary>視点の選び方（VRChatのShaderのglobalを模擬）: 鏡と撮影のflagが同時（mirror 2 + camera 3、mirror 1 + camera 1）でも効果を止めず
+        /// そのpassの投影中心を使う。VRの鏡（mirror 1 + camera 0）では _VRChatMirrorCameraPos を使う。globalが0（一般Unity）なら投影中心。</summary>
+        [Test]
+        public void ViewCenter_FollowsMirrorAndCameraRule()
+        {
+            using var rig = new Rig(RigSpec.Fixed());
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            using var probe = new IndexProbe(rig, build);
+            var eligible = Eligible(build, rig.Mesh.vertexCount);
+            var camera = rig.CameraAtHeadLocal(30, 10, 0.8);
+            var mirror = rig.CameraAtHeadLocal(-70, -15, 1.2).transform.position;   // 鏡の中の視点（別の角度）
+            var cases = new (string name, float mirrorMode, float cameraMode, bool usesMirrorPoint)[]
+            {
+                ("none", 0, 0, false), ("desktop-mirror+screenshot", 2, 3, false), ("vr-mirror", 1, 0, true), ("vr-mirror+handheld", 1, 1, false), ("desktop-mirror", 2, 0, false),
+            };
+            try
+            {
+                foreach (var (name, mirrorMode, cameraMode, usesMirrorPoint) in cases)
+                {
+                    Shader.SetGlobalFloat("_VRChatMirrorMode", mirrorMode);
+                    Shader.SetGlobalFloat("_VRChatCameraMode", cameraMode);
+                    Shader.SetGlobalVector("_VRChatMirrorCameraPos", mirror);
+                    var result = Measure(rig, probe, eligible, camera, viewpoint: usesMirrorPoint ? mirror : (Vector3?)null);
+                    var other = Measure(rig, probe, eligible, camera, viewpoint: usesMirrorPoint ? (Vector3?)null : mirror);
+                    Debug.Log($"[KakudollGpuRobustness] view centre {name}: expected point {result.MaxError * 1000:F5} mm, other point {other.MaxError * 1000:F4} mm");
+                    Assert.That(result.NaN, Is.Zero, name);
+                    Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), name + ": 選ぶべき点で評価している");
+                    Assert.That(other.MaxError, Is.GreaterThan(NegativeControlMinimum), name + ": もう一方の点とは区別できる");
+                }
+            }
+            finally
+            {
+                Shader.SetGlobalFloat("_VRChatMirrorMode", 0);
+                Shader.SetGlobalFloat("_VRChatCameraMode", 0);
+                Shader.SetGlobalVector("_VRChatMirrorCameraPos", Vector4.zero);
+            }
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -558,28 +616,37 @@ namespace VLat.Tests.Edit
             Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1));
         }
 
-        /// <summary>表情BlendShape 50%: 法線だけを変える表情の頂点は接線長をσにして判定を満たし、法線と接線の両方を変える表情の頂点は
-        /// 対象外として報告され、動かない（今の製品の規則）。</summary>
-        [Test]
-        public void Expression50Percent_TangentSigmaOrReportedExclusion()
+        /// <summary>表情BlendShape 50%。行列の方式（既定）: 表情が法線・接線を変える頂点も対象で、判定を満たす（対象外0）。
+        /// S1（法線長）の方式: 法線だけを変える表情の頂点は接線長をσにして判定を満たし、法線と接線の両方を変える表情の頂点は対象外として報告され、動かない。</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Expression50Percent_MatrixOrTangentSigma(bool matrix)
         {
             foreach (var kind in new[] { ExpressionKind.NormalOnly, ExpressionKind.NormalAndTangent })
             {
                 var spec = RigSpec.Fixed();
                 spec.Expression = kind;
                 using var rig = new Rig(spec);
-                using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+                using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers, new KakudollGpuCompileOptions
+                    { GeometryMethod = matrix ? KakudollGeometryMethod.Matrix : KakudollGeometryMethod.NormalLength });
                 using var probe = new IndexProbe(rig, build);
                 probe.SetShapeWeight(50);
                 rig.ShapeWeight = 50;
                 var eligible = Eligible(build, rig.Mesh.vertexCount);
                 rig.Head.localRotation = Quaternion.Euler(5, 20, 0);
                 var result = Measure(rig, probe, eligible, rig.CameraAtHeadLocal(20, 0, 0.8));
-                Debug.Log($"[KakudollGpuRobustness] expression {kind}: tangent sigma {build.Report.tangentSigmaVertices}, excluded {build.Report.excludedExpressionVertices}, " +
-                          $"max {result.MaxError * 1000:F5} mm (ratio {result.MaxRatio:F3})");
+                Debug.Log($"[KakudollGpuRobustness] expression {kind} ({build.Report.geometryMethod}): tangent sigma {build.Report.tangentSigmaVertices}, " +
+                          $"excluded {build.Report.excludedExpressionVertices}, degenerate {build.Report.excludedDegenerateVertices}, max {result.MaxError * 1000:F5} mm (ratio {result.MaxRatio:F3})");
                 Assert.That(result.NaN, Is.Zero);
                 Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), kind.ToString());
-                if (kind == ExpressionKind.NormalOnly) Assert.That(build.Report.tangentSigmaVertices, Is.GreaterThan(0));
+                if (matrix)
+                {
+                    Assert.That(build.Report.excludedExpressionVertices, Is.Zero, "行列の方式は表情で除外しない");
+                    Assert.That(build.Report.excludedDegenerateVertices, Is.Zero, "行列の方式は法線長0で除外しない");
+                    Assert.That(EligibilityMismatch(rig, eligible), Is.Zero);
+                }
+                else if (kind == ExpressionKind.NormalOnly) Assert.That(build.Report.tangentSigmaVertices, Is.GreaterThan(0));
+                else Assert.That(build.Report.excludedExpressionVertices, Is.GreaterThan(0));
             }
         }
 
@@ -601,10 +668,10 @@ namespace VLat.Tests.Edit
         }
 
         // GPUの読み戻しと参照を比べる。対象（eligible）の頂点は差分あり、それ以外は差分なしの参照と比べる。
-        private static Check Measure(Rig rig, IndexProbe probe, bool[] eligible, Camera camera, bool allowInvalidView = false)
+        private static Check Measure(Rig rig, IndexProbe probe, bool[] eligible, Camera camera, bool allowInvalidView = false, Vector3? viewpoint = null)
         {
             var gpu = probe.Read(camera, 0);
-            var local = rig.Head.InverseTransformPoint(camera.transform.position);
+            var local = rig.Head.InverseTransformPoint(viewpoint ?? camera.transform.position);
             double yaw = 0, pitch = 0;
             var valid = AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles) &&
                         !float.IsNaN(local.x) && !float.IsInfinity(local.x);
@@ -733,20 +800,27 @@ namespace VLat.Tests.Edit
             return new Vector4(f, f, f, f);
         }
 
-        private static void TransposeQ(MaterialPropertyBlock block)
+        private static void TamperHead(MaterialPropertyBlock block, Func<Matrix4x4, Matrix4x4> change)
         {
-            var q0 = block.GetVector("_KdQ0"); var q1 = block.GetVector("_KdQ1"); var q2 = block.GetVector("_KdQ2");
-            block.SetVector("_KdQ0", new Vector4(q0.x, q1.x, q2.x, 0));
-            block.SetVector("_KdQ1", new Vector4(q0.y, q1.y, q2.y, 0));
-            block.SetVector("_KdQ2", new Vector4(q0.z, q1.z, q2.z, 0));
+            var matrices = block.GetMatrixArray(KakudollGpuRenderer.HeadMatrixArrayName);
+            var last = matrices.Length - 1;
+            matrices[last] = change(matrices[last]);
+            block.SetMatrixArray(KakudollGpuRenderer.HeadMatrixArrayName, matrices);
         }
 
-        private static void FlipHeadX(MaterialPropertyBlock block)
+        // 線形部を転置する（平行移動は保つ）。回転だけなら逆回転。
+        private static void TransposeHeadRotation(MaterialPropertyBlock block) => TamperHead(block, m =>
         {
-            var m = block.GetMatrix("_KdHeadFromWorld");
-            m.SetRow(0, -m.GetRow(0));
-            block.SetMatrix("_KdHeadFromWorld", m);
-        }
+            var t = m;
+            for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) t[r, c] = m[c, r];
+            return t;
+        });
+
+        private static void FlipHeadX(MaterialPropertyBlock block) => TamperHead(block, m =>
+        {
+            m.SetColumn(0, -m.GetColumn(0));
+            return m;
+        });
 
         // delta textureの複製。shiftRows: 各行に次の行の値を入れる（キーの行のずれ）。nan: 影響頂点0のtexelの全行をNaNにする。
         private static Texture2D CorruptedCopy(Texture2D source, bool shiftRows, bool nan)
@@ -880,7 +954,8 @@ namespace VLat.Tests.Edit
             internal readonly Material[] Materials;
             internal readonly VlatDocument Document;
             internal readonly IReadOnlyList<byte[]> Buffers;
-            internal readonly bool[] HeadRigid;
+            internal readonly bool[] HeadRigid;      // 頭部Boneにweight 100%（行列の方式の対象）
+            internal readonly bool[] S1Eligible;     // 頭部剛体のうち、S1（法線長）の方式でも対象になる頂点（法線長 > 0、表情が法線と接線の両方は変えない）
             internal readonly bool[] HasDelta;
             internal float ShapeWeight;
             private readonly KeyformReferenceEvaluator _evaluator;
@@ -892,7 +967,7 @@ namespace VLat.Tests.Edit
                 Spec = spec;
                 Root = new GameObject("RobustRig");
                 try { Build(spec, out Armature, out Hips, out Spine, out Neck, out Head, out Proxy, out Face, out Mesh, out Materials, out Document, out Buffers,
-                    out HeadRigid, out HasDelta, out _evaluator, out _shapeDelta); }
+                    out HeadRigid, out S1Eligible, out HasDelta, out _evaluator, out _shapeDelta); }
                 catch
                 {
                     // 途中で失敗しても、作ったObjectを残さない（残ると後の試験の描画に写り込む）。
@@ -903,7 +978,7 @@ namespace VLat.Tests.Edit
 
             private void Build(RigSpec spec, out Transform Armature, out Transform Hips, out Transform Spine, out Transform Neck, out Transform Head, out Transform Proxy,
                 out SkinnedMeshRenderer Face, out Mesh Mesh, out Material[] Materials, out VlatDocument Document, out IReadOnlyList<byte[]> Buffers,
-                out bool[] HeadRigid, out bool[] HasDelta, out KeyformReferenceEvaluator _evaluator, out Vector3[] _shapeDelta)
+                out bool[] HeadRigid, out bool[] S1Eligible, out bool[] HasDelta, out KeyformReferenceEvaluator _evaluator, out Vector3[] _shapeDelta)
             {
                 _shapeDelta = null;
                 Root.transform.SetPositionAndRotation(spec.RootPosition, spec.RootRotation);
@@ -996,6 +1071,7 @@ namespace VLat.Tests.Edit
                 _owned.AddRange(Materials);
 
                 HeadRigid = new bool[n];
+                S1Eligible = new bool[n];
                 HasDelta = new bool[n];
                 var random = new System.Random(spec.Seed * 104729 + 17);
                 double U(double a, double b) => a + (b - a) * random.NextDouble();
@@ -1034,7 +1110,8 @@ namespace VLat.Tests.Edit
                     var rigid = weights[i].weight0 == 1f;
                     var degenerate = !(normals[i].magnitude > 1e-6f);
                     var both = spec.Expression == ExpressionKind.NormalAndTangent && _shapeDelta != null && _shapeDelta[i] != Vector3.zero;
-                    HeadRigid[i] = rigid && !degenerate && !both;
+                    HeadRigid[i] = rigid;
+                    S1Eligible[i] = rigid && !degenerate && !both;
                     HasDelta[i] = deltas.Any(d => !d[i].Equals(default(Float3)));
                 }
                 var supportStart = spec.Mirror ? -spec.SupportEnd : spec.SupportStart;
@@ -1268,6 +1345,15 @@ namespace VLat.Tests.Edit
 
             internal void SetShapeWeight(float weight) => _renderer.SetBlendShapeWeight(0, weight);
 
+            // 負対照: Materialの頭部のbindposeの行を列と入れ替える。
+            internal void TransposeHeadBind()
+            {
+                var r0 = _material.GetVector("_KdHeadBind0"); var r1 = _material.GetVector("_KdHeadBind1"); var r2 = _material.GetVector("_KdHeadBind2");
+                _material.SetVector("_KdHeadBind0", new Vector4(r0.x, r1.x, r2.x, 0));
+                _material.SetVector("_KdHeadBind1", new Vector4(r0.y, r1.y, r2.y, 0));
+                _material.SetVector("_KdHeadBind2", new Vector4(r0.z, r1.z, r2.z, 0));
+            }
+
             internal Vector3d[] Read(Camera camera, int mode)
             {
                 _material.SetFloat("_ProbeMode", mode);
@@ -1340,7 +1426,7 @@ namespace VLat.Tests.Edit
                 _rig = rig;
                 _material = new Material(Shader.Find("Hidden/Kakudoll/Tests/GpuProbe")) { hideFlags = HideFlags.DontSave };
                 var source = build.Materials[rig.Face][0];
-                foreach (var name in new[] { "_KdLutSize", "_KdRowsA", "_KdRowsB", "_KdRowsC", "_KdRowsD", "_KdTexBlend" })
+                foreach (var name in new[] { "_KdLutSize", "_KdRowsA", "_KdRowsB", "_KdRowsC", "_KdRowsD", "_KdTexBlend", "_KdViewRotation", "_KdViewOrigin" })
                     _material.SetVector(name, source.GetVector(name));
                 _material.SetTexture("_KdLut", build.Lut);
                 var rows = build.Report.lutRows;
@@ -1359,7 +1445,7 @@ namespace VLat.Tests.Edit
                 _material.SetFloat("_ProbeMode", 1);
                 _material.SetFloat("_ProbeSide", rows);
                 var block = new MaterialPropertyBlock();
-                block.SetMatrix("_KdHeadFromWorld", _rig.Head.worldToLocalMatrix);
+                KakudollGpuRenderer.WriteHeadMatrix(block, _rig.Head.localToWorldMatrix);
                 block.SetFloat("_KdEnabled", 1);
                 _renderer.SetPropertyBlock(block);
                 var target = new RenderTexture(rows, rows, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };

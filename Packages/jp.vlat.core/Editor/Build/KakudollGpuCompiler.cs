@@ -29,6 +29,19 @@ namespace VLat.Editor.Authoring
 
         /// <summary>lilToonのMaterialを、lilToonの拡張Shader（Kakudoll/lilToon）で描くか。見つからなければ参照Shaderで描く。</summary>
         internal bool PreferLilToonVariant = true;
+
+        /// <summary>頭部剛体の頂点の差分の運び方。一般Unityの既定は行列（頭部のworld行列を毎フレーム受ける）。</summary>
+        internal KakudollGeometryMethod GeometryMethod = KakudollGeometryMethod.Matrix;
+    }
+
+    /// <summary>形状の差分を object 空間へ運ぶ方式（delta textureのAに焼く番号）。</summary>
+    internal enum KakudollGeometryMethod
+    {
+        /// <summary>0: 行列 G = M⁻¹·H·B。スケール（非一様を含む）と表情の法線の変化に依存しない。頭部の行列にスケールが入っていることが前提。</summary>
+        Matrix = 0,
+
+        /// <summary>1・2: S1（σ = 法線長、表情が法線を変える頂点は接線長）。頭部の行列がスケールを持たない環境のための方式。一様スケールが前提。</summary>
+        NormalLength = 1,
     }
 
     /// <summary>ビルド報告。数と警告を利用者とテストに示す。</summary>
@@ -42,6 +55,9 @@ namespace VLat.Editor.Authoring
         public int excludedExpressionVertices;
         public int normalDeltaVertices;
         public int excludedDegenerateVertices;
+        public string geometryMethod = string.Empty;
+        public int matrixVertices;
+        public int normalLengthVertices;
         public int pitchLevels;
         public string indexChannel = string.Empty;
         public int deltaTextureWidth;
@@ -71,6 +87,10 @@ namespace VLat.Editor.Authoring
         internal readonly Dictionary<Renderer, Material[]> Materials = new Dictionary<Renderer, Material[]>();
         internal readonly Dictionary<Renderer, Material[]> OriginalMaterials = new Dictionary<Renderer, Material[]>();
         internal Mesh OriginalGeometryMesh;
+        // 頭部Boneのbindpose（形状のRendererのMeshのbindposes[頭部]）。MaterialにShaderの _KdHeadBind として焼く。
+        internal Matrix4x4 HeadBindpose = Matrix4x4.identity;
+        // 影響頂点の差分の最大の長さ（bind-mesh-localの単位、全キー）。Boundsを広げる量に使う。
+        internal double MaxDeltaLength;
         // LUTの各行のCPU参照（任意のYaw・Pitchで評価できる）と、最近傍で読む行（可視性・切り替え）かどうか。試験とビルド報告が使う。
         internal readonly List<Func<double, double, double[], bool>> RowReferences2D = new List<Func<double, double, double[], bool>>();
         // 従来のYawだけの参照（Pitchは0）。
@@ -91,6 +111,7 @@ namespace VLat.Editor.Authoring
     /// <remarks>
     /// <see cref="Apply"/>は渡したシーン上のアバター（複製を推奨）のRendererにだけ生成物を割り当てます。
     /// 形状は頭部Boneだけにweightを持つ頂点（頭部剛体）に限ります（K-042）。他はビルド報告に数を出して対象外にします。
+    /// 差分は既定で行列の方式（頭部のworld行列とMaterialに焼いたbindposeで運ぶ）で、スケール・表情の法線の変化に依存しません。
     /// lilToonのMaterialは、lilToonの拡張Shader（Kakudoll/lilToon、lilToon本体を変えないカスタムShader）があればそれで描き、
     /// lilToonのプロパティをすべて保ちます。なければ参照Shader（Kakudoll/View-Dependent Toon）で描きます（見た目は近似）。
     /// </remarks>
@@ -166,7 +187,7 @@ namespace VLat.Editor.Authoring
                     build.OriginalGeometryMesh = build.GeometryRenderer.sharedMesh;
                     build.GeometryRenderer.sharedMesh = build.GeometryMesh;
                     var bounds = build.GeometryRenderer.localBounds;
-                    bounds.Expand(0.2f);
+                    bounds.Expand(2f * BoundsMargin(build, head));
                     build.GeometryRenderer.localBounds = bounds;
                 }
                 var driver = renderer.GetComponent<KakudollGpuRenderer>() ?? renderer.gameObject.AddComponent<KakudollGpuRenderer>();
@@ -186,6 +207,20 @@ namespace VLat.Editor.Authoring
             }
             if (build.GeometryRenderer != null && build.OriginalGeometryMesh != null) build.GeometryRenderer.sharedMesh = build.OriginalGeometryMesh;
             build.OriginalMaterials.Clear();
+        }
+
+        // Boundsを広げる量（rootBoneの局所空間）: 差分の最大の長さを、頭部のbind変換（H·B）でworldへ、rootBoneのスケールで局所へ直す。
+        // 固定値（以前は0.2）では、rootBoneのスケールが1でない階層（cm単位など）で、差分ではみ出た部分がカリングされる。
+        internal static float BoundsMargin(KakudollGpuBuild build, Transform head)
+        {
+            if (build.GeometryRenderer == null || head == null || build.MaxDeltaLength <= 0) return 0f;
+            var carry = head.localToWorldMatrix * build.HeadBindpose;
+            var stretch = Mathf.Max(((Vector3)carry.GetColumn(0)).magnitude, Mathf.Max(((Vector3)carry.GetColumn(1)).magnitude, ((Vector3)carry.GetColumn(2)).magnitude));
+            var root = build.GeometryRenderer.rootBone != null ? build.GeometryRenderer.rootBone : build.GeometryRenderer.transform;
+            var scale = root.lossyScale;
+            var smallest = Mathf.Min(Mathf.Abs(scale.x), Mathf.Min(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            if (!(smallest > 1e-12f)) return 0f;
+            return (float)(build.MaxDeltaLength * stretch / smallest);
         }
 
         // slotごとの描く側のShader（lilToonの拡張版か参照Shaderか）。
@@ -243,7 +278,10 @@ namespace VLat.Editor.Authoring
                 build.Report.unsupported.Add("形状: 頭部BoneがこのRendererのbonesにありません。");
                 return;
             }
-            CheckScale(build, skinned, head);
+            var matrix = options.GeometryMethod == KakudollGeometryMethod.Matrix;
+            build.Report.geometryMethod = matrix ? "matrix" : "normal-length";
+            build.HeadBindpose = HeadBindpose(skinned, head);
+            CheckScale(build, skinned, head, matrix);
             var n = source.vertexCount;
             var evaluator = new KeyformReferenceEvaluator(document, buffers);
             var grid = ViewKeyGrids.For(group);
@@ -291,6 +329,15 @@ namespace VLat.Editor.Authoring
                 if (!any && !anyNormal) continue;
                 build.Report.keyformVertices++;
                 if (!HeadRigid(weights, i, headIndex)) { build.Report.excludedNonRigidVertices++; continue; }
+                if (matrix)
+                {
+                    // 行列の方式は法線・接線の長さを使わないので、表情が法線・接線を変える頂点も、法線長0の頂点も対象にできる。
+                    compact.Add(i);
+                    sigmaTangent.Add(false);
+                    build.Report.matrixVertices++;
+                    if (anyNormal) build.Report.normalDeltaVertices++;
+                    continue;
+                }
                 var useTangent = false;
                 if (normalMorph[i])
                 {
@@ -303,6 +350,7 @@ namespace VLat.Editor.Authoring
                 compact.Add(i);
                 sigmaTangent.Add(useTangent);
                 if (useTangent) build.Report.tangentSigmaVertices++;
+                else build.Report.normalLengthVertices++;
                 if (anyNormal) build.Report.normalDeltaVertices++;
             }
             build.Report.affectedVertices = compact.Count;
@@ -363,17 +411,20 @@ namespace VLat.Editor.Authoring
                 var i = compact[c];
                 var tile = c / width;
                 var x = c - tile * width;
-                var scale = 1.0 / (sigmaTangent[c] ? ((Vector3)tangents[i]).magnitude : normals[i].magnitude);
+                // 行列: 差分そのもの（方式0）。S1: 差分 / bind時の法線長（方式1）か接線長（方式2）。
+                var scale = matrix ? 1.0 : 1.0 / (sigmaTangent[c] ? ((Vector3)tangents[i]).magnitude : normals[i].magnitude);
+                var method = matrix ? 0f : sigmaTangent[c] ? 2f : 1f;
                 for (var k = 0; k < keys; k++)
                 {
                     var level = k / columns;
                     var column = k - level * columns;
                     var texel = ((tile * rowsPerTile + level * rowsPerLevel + 1 + column) * width + x) * 4;
                     var d = deltas[k][i];
+                    build.MaxDeltaLength = Math.Max(build.MaxDeltaLength, Math.Sqrt(d.LengthSquared));
                     data[texel] = Mathf.FloatToHalf((float)(d.X * scale));
                     data[texel + 1] = Mathf.FloatToHalf((float)(d.Y * scale));
                     data[texel + 2] = Mathf.FloatToHalf((float)(d.Z * scale));
-                    data[texel + 3] = Mathf.FloatToHalf(sigmaTangent[c] ? 1f : 0f);
+                    data[texel + 3] = Mathf.FloatToHalf(method);
                     if (normalData == null) continue;
                     var m = normalDeltas[k][i];
                     normalData[texel] = Mathf.FloatToHalf((float)(m.X * scale));
@@ -412,15 +463,15 @@ namespace VLat.Editor.Authoring
             return texture;
         }
 
-        private static void CheckScale(KakudollGpuBuild build, SkinnedMeshRenderer renderer, Transform head)
+        private static void CheckScale(KakudollGpuBuild build, SkinnedMeshRenderer renderer, Transform head, bool matrix)
         {
             foreach (var t in new[] { renderer.transform, head })
             {
                 var s = t.lossyScale;
                 if (s.x <= 0 || s.y <= 0 || s.z <= 0)
                     build.Report.warnings.Add(t.name + " のスケールに負の成分があります。形状の差分はこの条件で検証していません（INCONCLUSIVE、K-039）。");
-                else if (Mathf.Abs(s.x - s.y) > 1e-4f * s.x || Mathf.Abs(s.x - s.z) > 1e-4f * s.x)
-                    build.Report.warnings.Add(t.name + " のスケールが一様ではありません。S1の前提を満たさず、差分がずれます（8〜20 mmの誤差をE0で確認）。");
+                else if (!matrix && (Mathf.Abs(s.x - s.y) > 1e-4f * s.x || Mathf.Abs(s.x - s.z) > 1e-4f * s.x))
+                    build.Report.warnings.Add(t.name + " のスケールが一様ではありません。S1（法線長）の前提を満たさず、差分がずれます（行列の方式なら厳密）。");
             }
         }
 
@@ -788,8 +839,15 @@ namespace VLat.Editor.Authoring
                     if (!lil) material.EnableKeyword(indexKeyword);
                     // lilToonの拡張版はキーワードの代わりに番号の場所を数値で受け取る（0〜3: UV4〜UV7、4: 頂点ID）。
                     material.SetFloat("_KdIndexSource", indexKeyword == "KD_INDEX_VERTEXID" ? 4 : indexKeyword[indexKeyword.Length - 1] - '4');
+                    // 視点の枠（当面は頭部Boneの軸と原点。0は単位）。頭部の行列そのものは実行時にMaterialPropertyBlockで受ける。
+                    material.SetVector("_KdViewRotation", Vector4.zero);
+                    material.SetVector("_KdViewOrigin", Vector4.zero);
                     if (geometry)
                     {
+                        var bind = build.HeadBindpose;
+                        material.SetVector("_KdHeadBind0", new Vector4(bind.m00, bind.m01, bind.m02, 0));
+                        material.SetVector("_KdHeadBind1", new Vector4(bind.m10, bind.m11, bind.m12, 0));
+                        material.SetVector("_KdHeadBind2", new Vector4(bind.m20, bind.m21, bind.m22, 0));
                         material.SetTexture("_KdDelta", build.DeltaTexture);
                         if (build.NormalDeltaTexture != null) material.SetTexture("_KdNormalDelta", build.NormalDeltaTexture);
                         var keys = new float[16];

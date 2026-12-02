@@ -207,3 +207,21 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   「効果を含めない」と報告する（C# なしの VRChat 向け Runtime は実機検証まで正式な方式にしない）。Transforming phase で Modular Avatar の後に動く。
 - K-061: Recovery manifest を v5 にする（v0.4 のフィールドを旧実装が黙って落とさない）。v1〜v4 は読める。
 - K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b（main では f982766）に Compiler が入っていなかった。この folder だけを例外にする。
+
+## 2026-12-02 — 独立監査を受けた修正（所有者の決定）
+
+2026-12-02 の独立技術監査の指摘と、所有者が決めた 4 点（視点の選び方、非剛体の頂点、離散値の切り替え、外観 LUT の色の空間）を受けた変更。
+検証: [GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md)。**VRChat クライアントでは未確認**。
+
+- K-063（所有者の決定）: 評価に使う視点は「いま描いている画像の投影中心。ステレオの片方なら左右の中点」とする。
+  VR の鏡（`_VRChatMirrorMode` = 1 かつ `_VRChatCameraMode` = 0）だけ `_VRChatMirrorCameraPos`（VRChat が渡す左右の中点）を使う。
+  **鏡と撮影の flag が同時に立っても効果を止めない**（撮影 Camera・スクリーンショットは mono の画像なので、その pass の投影中心が正しい）。
+  2026-11-30 の撮影（Desktop の鏡をスクリーンショットで写した pass）では `_WorldSpaceCameraPos` と `_VRChatMirrorCameraPos` が 1e-6 m 以内で一致しており、
+  止める理由は情報の不足ではなかった。実験の Shader（`experiments/VRCViewContext`）の「競合なら status 2」は診断としてそのまま残し、製品には使わない。
+- K-064: 頭部の行列を Shader の配列 `_VRChatContact_Transforms_KdHead[9]` の 9 番目で受ける（VRChat の Material Contacts の名前の形）。
+  一般 Unity では `KakudollGpuRenderer` が頭部の world 行列を書き、Q と `_KdHeadFromWorld` は渡さない（K-050 を改める）。
+  頭部の bindpose の線形部は Compiler が Material に焼く（`_KdHeadBind0〜2`）。形状の差分は delta texture の A の番号で運び方を選ぶ:
+  0 = 行列（`G = M⁻¹·H·B`、一般 Unity の既定。非一様スケール・表情が法線を変える頂点・法線長 0 の頂点も厳密）、1・2 = S1（法線長・接線長。K-039・K-041 の方式。
+  頭部の行列がスケールを持たない環境のために残す）。法線差分（K-058）も同じ方式で運ぶ。視点の角度は頭部の行列の余因子で求め、
+  CPU の `Transform.InverseTransformPoint` と同じ向きにする（非一様スケールの頭部でも一致）。VRChat で Material Contacts がこの配列を
+  実際に書くか、スケールを含むかは実機で確かめる（MC-1〜MC-4）。それまで NDMF の VRChat platform は今のとおり Kakudoll を外す（K-060）。
