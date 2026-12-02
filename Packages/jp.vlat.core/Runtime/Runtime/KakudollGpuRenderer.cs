@@ -41,6 +41,9 @@ namespace VLat.Runtime
         /// <summary>対象Renderer。</summary>
         public Renderer TargetRenderer => _renderer;
 
+        /// <summary>視点と形状の基準にする頭部Transform。</summary>
+        public Transform Head => _head;
+
         /// <summary>形状を適用するRendererかどうか。</summary>
         public bool Geometry => _geometry;
 

@@ -107,10 +107,56 @@ namespace VLat.Editor.Authoring
         public int lutDenseRows;
         public long lutBytes;
         public int materialsCreated;
+        public int texturesCreated;
+        // 焼いた先: "original"（元のMeshにそのまま）か "persistent-id"（NDMFのビルドで、最適化の後の最終のMeshに永続IDで対応づけた）。
+        public string placement = "original";
+        // 永続IDの対応（placement が persistent-id のときだけ意味を持つ）。数はすべて形状のmeshBindingの頂点。
+        public int idTaggedVertices;          // 最終のMeshで、この文書の形状の印がある頂点
+        public int idResolvedVertices;        // そのうち、元の頂点の番号が範囲内の頂点
+        public int removedKeyformVertices;    // 差分を持つ元の頂点のうち、最終のMeshにない頂点（最適化・削除で消えた）
+        public int duplicatedKeyformVertices; // 差分を持つ元の頂点のうち、最終のMeshに2回以上ある頂点（同じ差分を焼く）
+        public int foreignVertices;           // 形状の最終のRendererにある、他のMeshから結合された頂点（差分なし）
+        public double placementResidual;      // 頭部剛体の頂点の位置の対応の残差 |p_final − L·p_original| の最大（bind-mesh-localの単位）
         public List<string> materials = new List<string>();
         public List<string> channels = new List<string>();
         public List<string> unsupported = new List<string>();
         public List<string> warnings = new List<string>();
+    }
+
+    /// <summary>
+    /// 焼く先の対応。NDMFのビルドでは、Modular Avatar・Avatar Optimizerが結合・削除・並べ替えをした後の最終のMeshに焼くため、
+    /// ビルドの最初に頂点へ書いた永続ID（<see cref="KakudollPersistentIds"/>）から作ります。
+    /// Compilerに渡さないときは、元のMesh（文書の完全一致のハッシュで照合したRenderer）にそのまま焼きます。
+    /// </summary>
+    internal sealed class KakudollGpuPlacement
+    {
+        /// <summary>文書のmeshBindingの元のslot → 最終のRendererとslot。最適化で消えたslotは入らない。</summary>
+        internal readonly Dictionary<(int binding, int slot), List<(Renderer renderer, int slot)>> Slots =
+            new Dictionary<(int, int), List<(Renderer, int)>>();
+
+        /// <summary>meshBindingごとの元のslotの数（解決できたmeshBindingだけ）。</summary>
+        internal readonly Dictionary<int, int> SlotCounts = new Dictionary<int, int>();
+
+        /// <summary>解決できないmeshBindingの理由。</summary>
+        internal readonly Dictionary<int, string> Failures = new Dictionary<int, string>();
+
+        /// <summary>形状の最終のRenderer。</summary>
+        internal SkinnedMeshRenderer GeometryRenderer;
+
+        /// <summary>最終のMeshの頂点 → 形状のmeshBindingの元の頂点の番号（−1: 他のMeshの頂点）。nullなら同じ番号（元のMeshのまま）。</summary>
+        internal int[] GeometryOriginal;
+
+        /// <summary>元のMeshの頭部Boneのbindpose。差分を最終のMeshの空間へ運ぶ L = B_final⁻¹·B_original に使う。</summary>
+        internal Matrix4x4 OriginalHeadBindpose = Matrix4x4.identity;
+
+        /// <summary>元のMeshの頂点の位置（対応の残差の診断に使う。nullなら計算しない）。</summary>
+        internal Vector3[] OriginalPositions;
+
+        /// <summary>compact indexを書くUVチャンネル（永続IDのチャンネルを上書きする）。−1なら空いているチャンネルを探す。</summary>
+        internal int IndexChannel = -1;
+
+        /// <summary>対応を作るときに見つかった注意（ビルド報告の警告に入る）。</summary>
+        internal readonly List<string> Warnings = new List<string>();
     }
 
     /// <summary>Compilerの結果。作った資源はすべて呼び出し側の所有で、元のMesh・Materialは変えない。</summary>
@@ -202,21 +248,26 @@ namespace VLat.Editor.Authoring
         internal const string VisibilityRow = "_KdRowsA.x", OpacityRow = "_KdRowsA.y", OutlineVisibleRow = "_KdRowsB.w";
 
         internal static KakudollGpuBuild Compile(Transform avatarRoot, Transform head, VlatDocument document,
-            IReadOnlyList<byte[]> buffers, KakudollGpuCompileOptions options = null, IReadOnlyList<Texture> textures = null)
+            IReadOnlyList<byte[]> buffers, KakudollGpuCompileOptions options = null, IReadOnlyList<Texture> textures = null,
+            KakudollGpuPlacement placement = null)
         {
             options ??= new KakudollGpuCompileOptions();
             if (avatarRoot == null || head == null) throw new ArgumentException("アバターのルートと頭部が必要です。");
             var shader = Shader.Find(ShaderName);
             if (shader == null) throw new InvalidOperationException(ShaderName + " が見つかりません。");
-            var report = UniVrmAdapter.Resolve(avatarRoot, document);
+            var mapped = placement != null;
+            placement ??= FromResolution(document, UniVrmAdapter.Resolve(avatarRoot, document));
             var build = new KakudollGpuBuild();
             try
             {
-                var targets = ResolveTargets(build, document, report, options);
-                if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, report, head, options);
+                build.Report.placement = mapped ? "persistent-id" : "original";
+                build.Report.warnings.AddRange(placement.Warnings);
+                var targets = ResolveTargets(build, placement, options);
+                if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, placement, head, options);
                 var rows = document.AppearanceTracks.Count != 0
-                    ? CompileAppearance(build, document, report, options, targets, textures) : new Dictionary<(int, int), RowSet>();
-                CreateMaterials(build, shader, document, report, rows, options, targets);
+                    ? CompileAppearance(build, document, placement, options, targets, textures) : new Dictionary<(int, int), RowSet>();
+                CreateMaterials(build, shader, document, placement, rows, options, targets);
+                build.Report.texturesCreated = build.Created.Count(o => o is Texture);
                 return build;
             }
             catch
@@ -284,49 +335,85 @@ namespace VLat.Editor.Authoring
             internal Dictionary<string, Hook> Hooks;
         }
 
-        private static Dictionary<(int, int), Target> ResolveTargets(KakudollGpuBuild build, VlatDocument document,
-            MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options)
+        // 元のMeshにそのまま焼くときの対応（文書の完全一致のハッシュで照合したRendererの、同じ番号のslot）。
+        private static KakudollGpuPlacement FromResolution(VlatDocument document, MeshBindingResolutionReport bindings)
         {
-            var targets = new Dictionary<(int, int), Target>();
+            var placement = new KakudollGpuPlacement();
+            var geometryBinding = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0].MeshBinding : -1;
             for (var b = 0; b < document.Metadata.TargetAvatar.MeshBindings.Count; b++)
             {
                 var resolved = bindings[b];
-                if (!resolved.IsSuccess) continue;
-                var materials = resolved.Renderer.sharedMaterials;
-                for (var s = 0; s < materials.Length; s++)
+                if (!resolved.IsSuccess)
                 {
-                    var target = new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
-                    var original = materials[s];
-                    if (options.PreferLilToonVariant && original != null && KakudollLilToonVariants.IsLilToon(original.shader))
-                    {
-                        var variant = KakudollLilToonVariants.Find(original.shader, out var reason);
-                        if (variant != null)
-                        {
-                            target.Family = KakudollShaderFamily.LilToon;
-                            target.LilToonVariant = variant;
-                            target.Hooks = LilToonHooks;
-                            if (variant.name.IndexOf("FakeShadow", StringComparison.OrdinalIgnoreCase) >= 0)
-                                build.Report.warnings.Add(original.name + ": lilToonのFakeShadowは独自の頂点関数で描くため、Kakudollの形状と外観は効きません（元の見た目のまま）。");
-                        }
-                        else build.Report.warnings.Add(original.name + ": " + reason + " 参照Shaderで描きます（lilToonの見た目は再現しません）。");
-                    }
-                    targets[(b, s)] = target;
+                    placement.Failures[b] = resolved.Message;
+                    continue;
                 }
+                var count = resolved.Renderer.sharedMaterials.Length;
+                placement.SlotCounts[b] = count;
+                for (var s = 0; s < count; s++) placement.Slots[(b, s)] = new List<(Renderer, int)> { (resolved.Renderer, s) };
+                if (b != geometryBinding) continue;
+                if (resolved.Renderer is SkinnedMeshRenderer skinned) placement.GeometryRenderer = skinned;
+                else placement.Failures[b] = resolved.Message;
+            }
+            return placement;
+        }
+
+        // 元のslotの最初の置き場所（なければnull）。
+        private static Material MaterialOf(KakudollGpuPlacement placement, int binding, int slot)
+        {
+            if (!placement.Slots.TryGetValue((binding, slot), out var list) || list.Count == 0) return null;
+            var (renderer, finalSlot) = list[0];
+            var materials = renderer.sharedMaterials;
+            return finalSlot >= 0 && finalSlot < materials.Length ? materials[finalSlot] : null;
+        }
+
+        private static Target TargetOf(Dictionary<(Renderer, int), Target> targets, KakudollGpuPlacement placement, int binding, int slot)
+        {
+            if (placement.Slots.TryGetValue((binding, slot), out var list) && list.Count != 0 && targets.TryGetValue(list[0], out var target)) return target;
+            return new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+        }
+
+        private static Dictionary<(Renderer, int), Target> ResolveTargets(KakudollGpuBuild build, KakudollGpuPlacement placement,
+            KakudollGpuCompileOptions options)
+        {
+            var targets = new Dictionary<(Renderer, int), Target>();
+            foreach (var list in placement.Slots.Values)
+            foreach (var place in list)
+            {
+                if (targets.ContainsKey(place)) continue;
+                var materials = place.renderer.sharedMaterials;
+                var target = new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+                var original = place.slot < materials.Length ? materials[place.slot] : null;
+                if (options.PreferLilToonVariant && original != null && KakudollLilToonVariants.IsLilToon(original.shader))
+                {
+                    var variant = KakudollLilToonVariants.Find(original.shader, out var reason);
+                    if (variant != null)
+                    {
+                        target.Family = KakudollShaderFamily.LilToon;
+                        target.LilToonVariant = variant;
+                        target.Hooks = LilToonHooks;
+                        if (variant.name.IndexOf("FakeShadow", StringComparison.OrdinalIgnoreCase) >= 0)
+                            build.Report.warnings.Add(original.name + ": lilToonのFakeShadowは独自の頂点関数で描くため、Kakudollの形状と外観は効きません（元の見た目のまま）。");
+                    }
+                    else build.Report.warnings.Add(original.name + ": " + reason + " 参照Shaderで描きます（lilToonの見た目は再現しません）。");
+                }
+                targets[place] = target;
             }
             return targets;
         }
 
         private static void CompileGeometry(KakudollGpuBuild build, VlatDocument document, IReadOnlyList<byte[]> buffers,
-            MeshBindingResolutionReport bindings, Transform head, KakudollGpuCompileOptions options)
+            KakudollGpuPlacement placement, Transform head, KakudollGpuCompileOptions options)
         {
             var group = document.KeyformGroups[0];
-            var resolved = bindings[group.MeshBinding];
-            if (!resolved.IsSuccess || !(resolved.Renderer is SkinnedMeshRenderer skinned))
+            var skinned = placement.GeometryRenderer;
+            if (skinned == null || skinned.sharedMesh == null)
             {
-                build.Report.unsupported.Add("形状: 対象のSkinnedMeshRendererを解決できません（" + resolved.Message + "）。");
+                placement.Failures.TryGetValue(group.MeshBinding, out var why);
+                build.Report.unsupported.Add("形状: 対象のSkinnedMeshRendererを解決できません（" + (why ?? "最終のアバターに対象の頂点がありません") + "）。");
                 return;
             }
-            var source = resolved.Mesh;
+            var source = skinned.sharedMesh;
             var headIndex = Array.IndexOf(skinned.bones, head);
             if (headIndex < 0)
             {
@@ -338,21 +425,80 @@ namespace VLat.Editor.Authoring
             build.HeadBindpose = HeadBindpose(skinned, head);
             CheckScale(build, skinned, head, matrix);
             var n = source.vertexCount;
+            var map = placement.GeometryOriginal;
+            if (map != null && map.Length != n)
+            {
+                build.Report.unsupported.Add("形状: 永続IDの対応の長さ（" + map.Length + "）が最終のMeshの頂点数（" + n + "）と違います。");
+                return;
+            }
             var evaluator = new KeyformReferenceEvaluator(document, buffers);
             var grid = ViewKeyGrids.For(group);
             var keys = group.Keys.Count;
             var hasNormals = evaluator.HasNormals;
             var deltas = new Float3[keys][];
             var normalDeltas = new Float3[keys][];
+            var originalCount = map == null ? n : document.Metadata.TargetAvatar.MeshBindings[group.MeshBinding].VertexCount;
+            // 元のMeshの空間 → 最終のMeshの空間。同じ頭部Boneで B_final·p_final = B_original·p_original なので L = B_final⁻¹·B_original。
+            // 法線差分は向きなので、Lをスケールで割った回転で運ぶ（相似変換で厳密。結合で非一様の変換が入るときは近似）。
+            var carry = map == null ? Matrix4x4.identity : build.HeadBindpose.inverse * placement.OriginalHeadBindpose;
+            var normalCarry = NormalCarry(carry);
+            var occurrences = map == null ? null : new int[originalCount];
+            var hasDelta = map == null ? null : new bool[originalCount];
+            if (map != null)
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o >= 0 && o < originalCount) occurrences[o]++;
+                }
             for (var k = 0; k < keys; k++)
             {
                 // 格子の点ではそのキーの重みだけが1なので、評価値がキーの差分そのもの。
                 var yaw = group.Keys[k].Yaw;
                 var pitch = group.Keys[k].Pitch ?? 0;
+                var original = new Float3[originalCount];
+                evaluator.Evaluate(yaw, pitch, original);
+                var originalNormals = new Float3[originalCount];
+                if (hasNormals) evaluator.EvaluateNormals(yaw, pitch, originalNormals);
+                if (map == null)
+                {
+                    deltas[k] = original;
+                    normalDeltas[k] = originalNormals;
+                    continue;
+                }
+                // 最終の頂点ごとに、元の頂点の差分を運ぶ（複製された頂点は同じ差分、他のMeshの頂点は0）。
                 deltas[k] = new Float3[n];
-                evaluator.Evaluate(yaw, pitch, deltas[k]);
                 normalDeltas[k] = new Float3[n];
-                if (hasNormals) evaluator.EvaluateNormals(yaw, pitch, normalDeltas[k]);
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o < 0 || o >= originalCount) continue;
+                    deltas[k][i] = Multiply(carry, original[o]);
+                    normalDeltas[k][i] = Multiply(normalCarry, originalNormals[o]);
+                }
+                for (var o = 0; o < originalCount; o++)
+                    hasDelta[o] |= !original[o].Equals(default(Float3)) || !originalNormals[o].Equals(default(Float3));
+            }
+            if (map != null)
+            {
+                for (var o = 0; o < originalCount; o++)
+                {
+                    if (!hasDelta[o]) continue;
+                    if (occurrences[o] == 0) build.Report.removedKeyformVertices++;
+                    else if (occurrences[o] > 1) build.Report.duplicatedKeyformVertices++;
+                }
+                for (var i = 0; i < n; i++)
+                {
+                    if (map[i] < 0) build.Report.foreignVertices++;
+                    else
+                    {
+                        build.Report.idTaggedVertices++;
+                        if (map[i] < originalCount) build.Report.idResolvedVertices++;
+                    }
+                }
+                if (build.Report.removedKeyformVertices > 0)
+                    build.Report.warnings.Add(build.Report.removedKeyformVertices + " 頂点は差分を持ちますが、ビルドの最適化・削除で最終のMeshから消えました（その頂点の形状はありません）。");
+                if (build.Report.idResolvedVertices != build.Report.idTaggedVertices)
+                    build.Report.unsupported.Add("形状: 永続IDの元の頂点の番号が範囲外の頂点が " + (build.Report.idTaggedVertices - build.Report.idResolvedVertices) + " あります（別の文書・別のMeshのIDの可能性）。");
             }
             var weights = source.boneWeights;
             var normals = source.normals;
@@ -379,6 +525,18 @@ namespace VLat.Editor.Authoring
                 var bone = bones[b];
                 subtreeBone[b] = bone != null && (bone == head || bone.IsChildOf(head));
                 rigidBone[b] = subtreeBone[b] && !MovesRelativeToHead(bone, head, options.IsDynamicBone);
+            }
+            if (map != null && placement.OriginalPositions != null && placement.OriginalPositions.Length == originalCount)
+            {
+                // 対応の診断: 頭部剛体の頂点では、最終の位置が元の位置を L で運んだ位置に一致するはず（BlendShapeの固定などで動いた頂点を除く）。
+                var vertices = source.vertices;
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o < 0 || o >= originalCount || !OnlyOn(weights, i, rigidBone)) continue;
+                    var residual = (vertices[i] - carry.MultiplyPoint3x4(placement.OriginalPositions[o])).magnitude;
+                    if (residual > build.Report.placementResidual) build.Report.placementResidual = residual;
+                }
             }
             var compact = new List<int>();
             var methods = new List<byte>();      // 頂点ごとの方式（delta textureのA）: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠
@@ -450,7 +608,8 @@ namespace VLat.Editor.Authoring
             }
             else
             {
-                var channel = -1;
+                // 永続IDのチャンネル（この文書だけが使っている）があれば、そこをcompact indexで上書きする。
+                var channel = placement.IndexChannel;
                 for (var c = 4; c <= 7 && channel < 0; c++)
                     if (!source.HasVertexAttribute((VertexAttribute)((int)VertexAttribute.TexCoord0 + c))) channel = c;
                 if (channel < 0)
@@ -650,6 +809,25 @@ namespace VLat.Editor.Authoring
             }
         }
 
+        // 行列の3x3の部分を差分に掛ける（doubleで計算する）。
+        private static Float3 Multiply(Matrix4x4 m, Float3 d) => new Float3(
+            m.m00 * d.X + m.m01 * d.Y + m.m02 * d.Z,
+            m.m10 * d.X + m.m11 * d.Y + m.m12 * d.Z,
+            m.m20 * d.X + m.m21 * d.Y + m.m22 * d.Z);
+
+        // 法線差分を運ぶ行列: Lを体積の3乗根で割った行列（相似変換なら回転そのもの）。
+        private static Matrix4x4 NormalCarry(Matrix4x4 carry)
+        {
+            var det = carry.determinant;
+            if (!(Math.Abs(det) > 1e-18)) return Matrix4x4.identity;
+            var s = (float)(1.0 / Math.Pow(Math.Abs(det), 1.0 / 3.0));
+            var m = carry;
+            for (var r = 0; r < 3; r++)
+                for (var c = 0; c < 3; c++)
+                    m[r, c] = carry[r, c] * s;
+            return m;
+        }
+
         internal static Matrix4x4 HeadBindpose(SkinnedMeshRenderer renderer, Transform head)
         {
             var index = Array.IndexOf(renderer.bones, head);
@@ -687,7 +865,7 @@ namespace VLat.Editor.Authoring
         internal enum LutRowKind { Affine, Plain, Nearest }
 
         private static Dictionary<(int, int), RowSet> CompileAppearance(KakudollGpuBuild build, VlatDocument document,
-            MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options, Dictionary<(int, int), Target> targets,
+            KakudollGpuPlacement placement, KakudollGpuCompileOptions options, Dictionary<(Renderer, int), Target> targets,
             IReadOnlyList<Texture> textures)
         {
             var evaluator = new AppearanceEvaluator(document.AppearanceTracks);
@@ -704,20 +882,18 @@ namespace VLat.Editor.Authoring
             for (var c = 0; c < channels.Count; c++)
             {
                 var channel = channels[c];
-                var resolved = bindings[channel.MeshBinding];
-                if (!resolved.IsSuccess)
+                if (!placement.SlotCounts.TryGetValue(channel.MeshBinding, out var slotCount))
                 {
                     build.Report.unsupported.Add(Describe(channel) + ": Rendererを解決できません。");
                     continue;
                 }
-                var materials = resolved.Renderer.sharedMaterials;
                 if (channel.Kind == AppearanceTrackKinds.Visibility && channel.Semantic == null)
                 {
                     if (channel.MaterialSlot < 0)
                     {
                         if (!wholeByRenderer.TryGetValue(channel.MeshBinding, out var list)) wholeByRenderer[channel.MeshBinding] = list = new List<int>();
                         list.Add(c);
-                        for (var s = 0; s < materials.Length; s++) Slot(rows, channel.MeshBinding, s);
+                        for (var s = 0; s < slotCount; s++) Slot(rows, channel.MeshBinding, s);
                     }
                     else
                     {
@@ -728,15 +904,16 @@ namespace VLat.Editor.Authoring
                     }
                     continue;
                 }
-                if (channel.MaterialSlot < 0 || channel.MaterialSlot >= materials.Length || materials[channel.MaterialSlot] == null)
+                var material = MaterialOf(placement, channel.MeshBinding, channel.MaterialSlot);
+                if (channel.MaterialSlot < 0 || channel.MaterialSlot >= slotCount || material == null)
                 {
-                    build.Report.unsupported.Add(Describe(channel) + ": Material slotがありません。");
+                    build.Report.unsupported.Add(Describe(channel) + (channel.MaterialSlot >= 0 && channel.MaterialSlot < slotCount &&
+                        !placement.Slots.ContainsKey((channel.MeshBinding, channel.MaterialSlot))
+                            ? ": このslotの三角形はビルドの最適化・削除で最終のMeshに残っていません。" : ": Material slotがありません。"));
                     continue;
                 }
                 var set = Slot(rows, channel.MeshBinding, channel.MaterialSlot);
-                var material = materials[channel.MaterialSlot];
-                var target = targets.TryGetValue((channel.MeshBinding, channel.MaterialSlot), out var t) ? t
-                    : new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+                var target = TargetOf(targets, placement, channel.MeshBinding, channel.MaterialSlot);
                 var ci = c;
                 if (channel.Kind == AppearanceTrackKinds.Opacity)
                 {
@@ -1113,28 +1290,49 @@ namespace VLat.Editor.Authoring
             (channel.Property == null ? string.Empty : " " + channel.Property) + (channel.Semantic == null ? string.Empty : " [" + channel.Semantic + "]");
 
         private static void CreateMaterials(KakudollGpuBuild build, Shader shader, VlatDocument document,
-            MeshBindingResolutionReport bindings, Dictionary<(int, int), RowSet> rows, KakudollGpuCompileOptions options,
-            Dictionary<(int, int), Target> targets)
+            KakudollGpuPlacement placement, Dictionary<(int, int), RowSet> rows, KakudollGpuCompileOptions options,
+            Dictionary<(Renderer, int), Target> targets)
         {
-            var renderers = new Dictionary<Renderer, int>();
-            if (build.GeometryRenderer != null) renderers[build.GeometryRenderer] = document.KeyformGroups[0].MeshBinding;
+            // 最終のslot → そこに置かれた元のslot（meshBinding, slot）。元のMeshに焼くときは同じ番号の1つ。
+            var sources = new Dictionary<(Renderer, int), List<(int, int)>>();
+            foreach (var pair in placement.Slots)
+                foreach (var place in pair.Value)
+                {
+                    if (!sources.TryGetValue(place, out var list)) sources[place] = list = new List<(int, int)>();
+                    list.Add(pair.Key);
+                }
+            var renderers = new List<Renderer>();
+            if (build.GeometryRenderer != null) renderers.Add(build.GeometryRenderer);
             foreach (var key in rows.Keys)
-            {
-                var resolved = bindings[key.Item1];
-                if (resolved.IsSuccess) renderers[resolved.Renderer] = key.Item1;
-            }
+                if (placement.Slots.TryGetValue(key, out var places))
+                    foreach (var place in places)
+                        if (!renderers.Contains(place.renderer)) renderers.Add(place.renderer);
             var group = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0] : null;
             var grid = group != null ? ViewKeyGrids.For(group) : null;
-            foreach (var pair in renderers)
+            foreach (var renderer in renderers)
             {
-                var renderer = pair.Key;
                 var originals = renderer.sharedMaterials;
                 var copies = new Material[originals.Length];
                 for (var s = 0; s < originals.Length; s++)
                 {
                     var original = originals[s];
-                    rows.TryGetValue((pair.Value, s), out var set);
-                    targets.TryGetValue((pair.Value, s), out var target);
+                    if (!sources.TryGetValue((renderer, s), out var from))
+                    {
+                        // 他のMeshから結合されたslot（この文書の頂点を含まない）は元のMaterialのまま。
+                        copies[s] = original;
+                        continue;
+                    }
+                    RowSet set = null;
+                    var chosen = from[0];
+                    foreach (var key in from)
+                    {
+                        if (!rows.TryGetValue(key, out var candidate)) continue;
+                        if (set == null) { set = candidate; chosen = key; }
+                        else if (!ReferenceEquals(set, candidate))
+                            build.Report.unsupported.Add(renderer.name + " slot " + s + ": 外観の違う元のslot（mesh " + chosen.Item1 + " slot " + chosen.Item2 +
+                                " と mesh " + key.Item1 + " slot " + key.Item2 + "）がビルドの最適化で1つのslotにまとめられました。前者の外観だけを適用します。");
+                    }
+                    targets.TryGetValue((renderer, s), out var target);
                     var lil = target != null && target.Family == KakudollShaderFamily.LilToon;
                     Material material;
                     if (lil)
@@ -1294,7 +1492,18 @@ namespace VLat.Editor.Authoring
             m.vertices = P(src.vertices);
             m.normals = P(src.normals);
             m.tangents = P(src.tangents);
-            m.uv = P(src.uv);
+            // UV0〜UV7を次元（2〜4）を保って写す（以前はUV0だけで、UV1〜UV3を使うShader・ツールの値が消えていた。MT4-a）。
+            for (var c = 0; c < 8; c++)
+            {
+                var attribute = (VertexAttribute)((int)VertexAttribute.TexCoord0 + c);
+                if (!src.HasVertexAttribute(attribute)) continue;
+                switch (src.GetVertexAttributeDimension(attribute))
+                {
+                    case 2: { var list = new List<Vector2>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                    case 3: { var list = new List<Vector3>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                    default: { var list = new List<Vector4>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                }
+            }
             m.colors = P(src.colors);
             m.boneWeights = P(src.boneWeights);
             m.bindposes = src.bindposes;

@@ -296,8 +296,8 @@ namespace VLat.Tests.Edit
         }
 
         /// <summary>MT4（属性）: 並べ替えたMeshが、元のMeshの頂点属性（UV0〜UV3・色）を同じ順で全部持つこと。</summary>
+        // 2026-12-02 の main（3390829）では FAIL だった（uv1・uv2・uv3 が失われる。KakudollGpuCompiler.Permute が UV0 しか写さなかった）。W10 で修正。
         [Test]
-        [Ignore("既知の不具合（2026-12-02、main 3390829 で FAIL: uv1・uv2・uv3 が失われる。KakudollGpuCompiler.Permute が UV0 しか写さない）。修正する作業でこの属性を外す。")]
         public void MT4_ReorderKeepsAllVertexAttributes()
         {
             var spec = RigSpec.Fixed();
@@ -313,9 +313,12 @@ namespace VLat.Tests.Edit
                 src.GetUVs(c, a); dst.GetUVs(c, b);
                 if (a.Count != 0 && b.Count != a.Count) { missing.Add("uv" + c); continue; }
                 if (a.Count == 0) continue;
+                var attribute = (UnityEngine.Rendering.VertexAttribute)((int)UnityEngine.Rendering.VertexAttribute.TexCoord0 + c);
+                if (src.GetVertexAttributeDimension(attribute) != dst.GetVertexAttributeDimension(attribute)) missing.Add("uv" + c + "（次元が違う）");
                 var srcSet = new HashSet<Vector4>(a);
                 if (!b.All(srcSet.Contains)) missing.Add("uv" + c + "（値が違う）");
             }
+            if (src.colors.Length != 0 && dst.colors.Length != src.colors.Length) missing.Add("color");
             Assert.That(missing, Is.Empty, "並べ替えで失われた頂点属性: " + string.Join(", ", missing));
         }
 
@@ -1325,15 +1328,20 @@ namespace VLat.Tests.Edit
             }
 
             internal IndexProbe(SkinnedMeshRenderer face, Transform head, Mesh sourceMesh, KakudollGpuBuild build, float normalScale = 1f, Texture2D deltaOverride = null)
+                : this(face, head, build.GeometryMesh ?? sourceMesh, build.Materials[face][0], normalScale, deltaOverride)
+            {
+            }
+
+            // 焼いたMeshとMaterial（そのslotのKakudollのMaterial）を直接渡す（NDMFのビルドの結果など、KakudollGpuBuildがないとき）。
+            internal IndexProbe(SkinnedMeshRenderer face, Transform head, Mesh mesh, Material source, float normalScale = 1f, Texture2D deltaOverride = null)
             {
                 _face = face;
-                var source = build.Materials[face][0];
                 _material = new Material(Shader.Find("Hidden/Kakudoll/Tests/GpuIndexProbe")) { hideFlags = HideFlags.DontSave };
                 _owned.Add(_material);
                 _material.CopyPropertiesFromMaterial(source);
                 _material.shaderKeywords = source.shaderKeywords;
                 if (deltaOverride != null) _material.SetTexture("_KdDelta", deltaOverride);
-                _points = Object.Instantiate(build.GeometryMesh ?? sourceMesh);
+                _points = Object.Instantiate(mesh);
                 _points.hideFlags = HideFlags.DontSave;
                 _owned.Add(_points);
                 if (normalScale != 1f) _points.normals = _points.normals.Select(v => v * normalScale).ToArray();
@@ -1359,6 +1367,16 @@ namespace VLat.Tests.Edit
 
             internal void SetShapeWeight(float weight) => _renderer.SetBlendShapeWeight(0, weight);
 
+            private bool _driverRemoved;
+
+            // 頭部の行列を渡す部品がない状態（ビルドの結果で、対象のRendererに KakudollGpuRenderer がないとき）を再現する。
+            internal void RemoveDriver()
+            {
+                Object.DestroyImmediate(_driver);
+                _renderer.SetPropertyBlock(null);
+                _driverRemoved = true;
+            }
+
             // 負対照: Materialの頭部のbindposeの行を列と入れ替える。
             internal void TransposeHeadBind()
             {
@@ -1373,7 +1391,7 @@ namespace VLat.Tests.Edit
                 _material.SetFloat("_ProbeMode", mode);
                 _material.SetFloat("_ProbeSide", _side);
                 _material.SetFloat("_KdGeometry", Geometry ? 1 : 0);
-                _driver.Push();
+                if (!_driverRemoved) _driver.Push();
                 if (AfterPush != null)
                 {
                     _renderer.GetPropertyBlock(_block);

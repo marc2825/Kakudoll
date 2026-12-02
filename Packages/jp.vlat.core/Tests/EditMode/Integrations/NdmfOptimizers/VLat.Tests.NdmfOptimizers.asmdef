@@ -1,0 +1,50 @@
+{
+  "name": "VLat.Tests.NdmfOptimizers",
+  "rootNamespace": "VLat.Tests.NdmfOptimizers",
+  "references": [
+    "VLat.Core",
+    "VLat.Runtime",
+    "VLat.Editor",
+    "VLat.Editor.NDMF",
+    "VLat.Tests.Edit",
+    "nadena.dev.ndmf",
+    "nadena.dev.ndmf.runtime",
+    "nadena.dev.modular-avatar.core",
+    "com.anatawa12.avatar-optimizer.runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "KAKUDOLL_NDMF",
+    "KAKUDOLL_MA",
+    "KAKUDOLL_AAO"
+  ],
+  "versionDefines": [
+    {
+      "name": "nadena.dev.ndmf",
+      "expression": "1.10.0",
+      "define": "KAKUDOLL_NDMF"
+    },
+    {
+      "name": "nadena.dev.modular-avatar",
+      "expression": "1.19.0",
+      "define": "KAKUDOLL_MA"
+    },
+    {
+      "name": "com.anatawa12.avatar-optimizer",
+      "expression": "1.9.0",
+      "define": "KAKUDOLL_AAO"
+    }
+  ],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

@@ -83,8 +83,8 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| Avatar Optimizer との互換性 | 未検証（未導入。公式資料に phase・UV の扱いの記述なし） | 中 | 導入して、Mesh の結合・頂点削除と Kakudoll の GPU（UV の番号・`KakudollGpuRenderer`）の組み合わせを試す | 結合で Renderer が消える | — | 組み合わせの可否を記録 | NDMF の試験に追加 |
-| Modular Avatar との互換性 | 順序（後に動く）だけ宣言。未検証 | 中 | 導入して、衣装の結合の後に Kakudoll が正しく動くか | — | — | 可否を記録 | 同上 |
+| Avatar Optimizer との互換性 | 一般 Unity（NDMF の Generic platform）で検証（1.9.25。Merge Skinned Mesh・Remove Mesh In Box・Trace and Optimize。[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。VRChat platform は未実施 | 中 | 導入して、Mesh の結合・頂点削除と Kakudoll の GPU（UV の番号・`KakudollGpuRenderer`）の組み合わせを試す | 結合で Renderer が消える | — | 組み合わせの可否を記録 | NDMF の試験に追加 |
+| Modular Avatar との互換性 | 一般 Unity で検証（1.19.3。Mesh Cutter・Shape Changer の削除・Mesh Settings）。衣装の統合（Merge Armature）と VRChat platform は未実施 | 中 | 導入して、衣装の結合の後に Kakudoll が正しく動くか | — | — | 可否を記録 | 同上 |
 | Poiyomi など他の Shader | 未対応（プロファイルなし。CPU のプロパティ名の操作はできる） | 低 | プロファイルと GPU の拡張 | Shader ごとの拡張の仕組み・ライセンス | — | プロファイルの試験 | 画像比較 |
 | lilToon の他の版 | 2.3.4 だけ検証。2.3.2 は Shader の一覧が同じ | 中 | 2.3.2・最新の 2.x・1.x での試験、lilToon のシェーダー設定の最適化との組み合わせ | 書式の変更 | — | 版ごとの L0〜L5 | `KakudollLilToonTests` |
 | URP・HDRP | 未検証（Built-in だけ） | 低 | lilToon の URP の pass、SRP Batcher | uniform の置き場所 | — | 画像比較 | — |

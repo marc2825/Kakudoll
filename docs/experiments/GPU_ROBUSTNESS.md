@@ -81,6 +81,8 @@ v0.3・v0.4 の GPU の試験は、スケール 1・Bone の rest 回転なし�
 | U | **FAIL（予測どおり）** | 最大 2.91 mm（許容の 29.1 倍） | P の判定 |
 
 MT4-a と U は、試験に `[Ignore]` と測定値を付けて残した（試験は消さず、閾値も変えない）。直す作業でこの属性を外す。
+U は W4（頭部の行列）で、MT4-a は W10（`Permute` が UV0〜UV7 と色を次元を保って写す）で直し、どちらも `[Ignore]` を外して PASS
+（[NDMF_OPTIMIZERS.md](NDMF_OPTIMIZERS.md)）。
 同じ枝で EditMode を全件実行し、542 件中 540 件 PASS、FAIL 0、Ignore 2（上の 2 件）。既存の 520 件はすべて PASS。
 
 ## 4. 測定の途中で直したこと（閾値は変えていない）

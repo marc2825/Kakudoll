@@ -235,3 +235,16 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   HDR の色は Unity が linear に変換しないので変換しない。Pitch は論理行ごとに、Yaw だけ／解析（Pitch を使うトラックが適用先に 1 本）／密（91 標本）を選び、
   LUT の先頭の header 行に配置を置く。監査の案（段が同じなら解析）は、multiply の積が Pitch の重みについて 1 次でないため採らない。
   検証: [GPU_LUT.md](../experiments/GPU_LUT.md)。
+- K-067: NDMF の一般 Unity のビルドを 2 つの pass に分ける（K-060 の「Transforming で Modular Avatar の後」を改める）。
+  Resolving（NDMF の EditorOnly の除去と Modular Avatar の解決の後）で文書を読み、完全一致のハッシュで Mesh を照合し、Mesh の複製の空いている UV4〜UV7 に
+  頂点の永続 ID（元の頂点番号、meshBinding + 1、印、Player の番号）を書く。Optimizing（Modular Avatar・Avatar Optimizer の後）で最終の Mesh から ID を読み、
+  頂点（形状）と slot（外観。最終の三角形が元のどの slot から来たかの多数決）の対応を作って焼き、ID のチャンネルを compact index で上書きする。
+  差分は `L = B_final⁻¹·B_original`（同じ頭部 Bone の bindpose）で最終の Mesh の空間へ運ぶ。複製された頂点は同じ差分、消えた頂点は数を報告する。
+  理由: Modular Avatar の Mesh Cutter・Shape Changer の削除は Transforming で顔の Mesh を変えるので、以前の順では文書と照合できない（試験で再現）。
+  Avatar Optimizer の Merge Skinned Mesh の後は、以前の順（結合の前に焼く）でも一致した（監査の予想は再現せず。番号の UV は頂点と一緒に運ばれ、
+  AAO が `KakudollGpuRenderer` の参照を結合後の Renderer へ写す）が、最終の Mesh に焼けば、結合で他の Mesh の面が同じ slot に入る場合や
+  頂点 ID の方式、法線を単位長に直す変換でも正しい。VRChat platform は変えない（Kakudoll を外す。K-060）。
+  Avatar Optimizer があるときだけコンパイルされる部品（`VLat.Editor.AvatarOptimizer`）で、Kakudoll の部品の依存と参照 Shader の頂点 ID の使用を知らせる。
+  texture と UV の使用は知らせない（知らせると全 texture の列挙が要る。知らせなければ AAO はその Material の UV を動かさない）。
+  監査の案の Asset Description の Meaningless Components は使わない（CPU Runtime の Player の GameObject を AAO が消せるようになるため）。
+  検証: [NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)。

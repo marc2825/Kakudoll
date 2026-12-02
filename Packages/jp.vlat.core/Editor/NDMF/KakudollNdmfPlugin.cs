@@ -12,12 +12,16 @@ namespace VLat.Editor.NDMF
     /// <summary>
     /// NDMF（Non-Destructive Modular Framework）のplugin。ビルド用のclone（元のアバターではない）にだけ処理します。
     /// 一般Unity（Generic）: Kakudollの文書を、Playerの設定に従ってCPU RuntimeのままにするかGPU Runtimeに焼き込みます。
-    /// VRChat: 実行時のC#を使えないため、Kakudollのコンポーネントを外し、視点依存の効果を含めないことを報告します。
-    /// Modular Avatarの後（Transforming）に動きます。Avatar Optimizerとの組み合わせは未検証です（docs/product/NDMF_INTEGRATION.md）。
+    /// 焼き込みは2回に分けます。Resolvingで文書のMeshを照合し、Meshの複製に永続IDを書きます。Optimizing（Modular Avatar・
+    /// Avatar Optimizerの後）で最終のMeshからIDを読み、結合・削除・並べ替えの後の頂点とslotに焼きます。
+    /// VRChat: 実行時のC#を使えないため、Kakudollのコンポーネントを外し、視点依存の効果を含めないことを報告します（Transforming）。
     /// </summary>
     [RunsOnAllPlatforms]
     public sealed class KakudollNdmfPlugin : Plugin<KakudollNdmfPlugin>
     {
+        internal const string ModularAvatar = "nadena.dev.modular-avatar";
+        internal const string AvatarOptimizer = "com.anatawa12.avatar-optimizer";
+
         /// <summary>pluginの識別名。</summary>
         public override string QualifiedName => "jp.vlat.kakudoll";
 
@@ -27,15 +31,42 @@ namespace VLat.Editor.NDMF
         /// <inheritdoc />
         protected override void Configure()
         {
+            // EditorOnlyの除去（NDMF）とModular Avatarの解決の後、Meshを変えるツールより前。
+            InPhase(BuildPhase.Resolving)
+                .AfterPlugin("nadena.dev.ndmf.InternalPasses")
+                .AfterPlugin(ModularAvatar)
+                .OnPlatforms(new[] { WellKnownPlatforms.Generic }, sequence =>
+                    sequence.Run("Kakudoll: 文書のMeshを照合し、永続IDを書く（一般Unity）", context =>
+                        context.GetState<KakudollNdmfState>().Generic = KakudollAvatarBuild.PrepareGeneric(context.AvatarRootObject,
+                            context.PlatformProvider.QualifiedName, true, Register)));
             InPhase(BuildPhase.Transforming)
-                .AfterPlugin("nadena.dev.modular-avatar")
+                .AfterPlugin(ModularAvatar)
                 .OnPlatforms(new[] { WellKnownPlatforms.VRChatAvatar30 }, sequence =>
                     sequence.Run("Kakudoll: VRChat向けにKakudollのコンポーネントを外す", context =>
-                        Publish(KakudollAvatarBuild.StripForVRChat(context.AvatarRootObject, context.PlatformProvider.QualifiedName))))
+                        Publish(KakudollAvatarBuild.StripForVRChat(context.AvatarRootObject, context.PlatformProvider.QualifiedName))));
+            InPhase(BuildPhase.Optimizing)
+                .AfterPlugin(ModularAvatar)
+                .AfterPlugin(AvatarOptimizer)
                 .OnPlatforms(new[] { WellKnownPlatforms.Generic }, sequence =>
-                    sequence.Run("Kakudoll: 視点依存の形状・外観を組み込む（一般Unity）", context =>
-                        Publish(KakudollAvatarBuild.BuildGeneric(context.AvatarRootObject, asset => context.AssetSaver.SaveAsset(asset),
-                            context.PlatformProvider.QualifiedName))));
+                    sequence.Run("Kakudoll: 視点依存の形状・外観を最終のMeshに組み込む（一般Unity）", context =>
+                    {
+                        var state = context.GetState<KakudollNdmfState>().Generic;
+                        if (state == null) return;
+                        Publish(KakudollAvatarBuild.FinishGeneric(state, context.AvatarRootObject, asset => context.AssetSaver.SaveAsset(asset)));
+                    }));
+        }
+
+        // 元のMeshと永続IDを書いた複製の対応をNDMFに知らせる（エラー報告で元のアセットを辿るため）。同じMeshを2回置き換えたときは最初の対応を残す。
+        private static void Register(UnityEngine.Object original, UnityEngine.Object copy)
+        {
+            try
+            {
+                ObjectRegistry.TryRegisterReplacedObject(ObjectRegistry.GetReference(original), copy);
+            }
+            catch (Exception exception) when (exception is ArgumentException || exception is NullReferenceException)
+            {
+                Debug.LogWarning("Kakudoll: 永続IDを書いたMeshをNDMFの対応表に登録できません（ビルドは続けます）: " + exception.Message);
+            }
         }
 
         // 報告をLibraryにJSONで書き、NDMFのエラー報告とConsoleに要点を出す。
@@ -49,6 +80,12 @@ namespace VLat.Editor.NDMF
             ErrorReport.ReportError(new KakudollNdmfMessage(ErrorSeverity.Information, summary, path));
             Debug.Log("Kakudoll（NDMF " + report.platform + "）: " + summary + "。報告: " + path);
         }
+    }
+
+    // ビルドひとつの間の状態（ResolvingからOptimizingへ渡す）。
+    internal sealed class KakudollNdmfState
+    {
+        internal KakudollGenericBuildState Generic;
     }
 
     internal sealed class KakudollNdmfMessage : SimpleError

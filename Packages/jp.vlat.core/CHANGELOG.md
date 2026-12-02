@@ -60,6 +60,16 @@
   生成した texture の CPU 側の写しは既定で捨てます（NDMF のビルドでは保存のため残します）。
 - lilToon の拡張版は、視点を頂点と fragment でそれぞれ 1 回だけ計算するようにしました（以前は包み直したプロパティを使う箇所ごとに計算していました）。
   lilToon の FakeShadow には Kakudoll の効果が効かないことを、ビルド報告に出します。
+- NDMF の一般 Unity のビルドを 2 回に分けました。最初（Resolving）に文書の Mesh を照合し、Mesh の複製の空いている UV4〜UV7 に頂点の永続 ID を書きます。
+  最後（Optimizing、Modular Avatar と Avatar Optimizer の後）に最終の Mesh から ID を読み、結合・削除・並べ替えの後の頂点と slot に焼きます。
+  Modular Avatar の Mesh Cutter・Shape Changer の削除で顔の Mesh が変わっても焼けます（以前は文書と照合できませんでした）。
+  ビルド報告に、焼いた先（`placement`）、ID の解決数、消えた・複製された頂点の数、結合された他の Mesh の頂点の数を出します。
+  Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 で確認（[NDMF_OPTIMIZERS.md](../../docs/experiments/NDMF_OPTIMIZERS.md)。VRChat platform では今までどおり Kakudoll を外します）。
+- Avatar Optimizer があるときだけコンパイルされる部品（`VLat.Editor.AvatarOptimizer`）で、Kakudoll の部品が使う Transform・Renderer と、
+  参照 Shader の頂点 ID の使用を Avatar Optimizer に知らせます。
+- `KakudollGpuCompiler.Compile` に、最終の Renderer と頂点の対応（`KakudollGpuPlacement`）を渡せる省略可能な引数を足しました。
+  形状のない slot（他の Mesh から結合された slot）の Material は変えません。
+- `KakudollGpuRenderer.Head`（頭部の Transform）を公開しました。
 
 ### 互換性
 
@@ -81,6 +91,9 @@
 - lilToon の拡張版が、lilToon のビルド時最適化（VRChat のアバタービルドで、値が一定のプロパティを定数にする）の後にコンパイルできなかった問題
   （lilToon 2.3.4 の最適化の出力で再現。VRChat のビルドでは未確認）。
 - lilToon の拡張版で、隠した slot の頂点の法線を 0 にしていたため NaN が出ていた問題（描画の結果は GPU に依存していた）。法線は変えず、輪郭線の幅を 0 にします。
+- NDMF のビルドで GPU Runtime の形状が効かなかった問題。Compiler が Material に書く Yaw の列（`_KdKeys0〜3`）と、参照 Shader の `_KdIndexSource` が
+  Shader の Properties になく、NDMF が Material をアセットとして保存すると値が失われていました（参照 Shader と lilToon の拡張版の両方）。
+- 頂点を並べ替える設定（`ReorderVertices`）で、UV1〜UV7 が失われていた問題（UV0 だけを写していました）。次元（2〜4）も保ちます。
 
 ## 0.1.0 より前
 

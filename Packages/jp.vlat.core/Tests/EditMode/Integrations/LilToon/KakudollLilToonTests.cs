@@ -57,6 +57,25 @@ namespace VLat.Tests.LilToon
             Assert.That(KakudollShaderProfiles.FamilyOf(variant), Is.EqualTo(KakudollShaderFamily.LilToon));
         }
 
+        /// <summary>
+        /// lilToonの拡張版が読むMaterialの値（KakudollViewDependent.cginc の _Kd のuniform）が、すべてShaderのPropertiesにあることを検証します。
+        /// ないと、NDMFがMaterialをアセットとして保存したときに値が失われます（W10 で _KdKeys0〜3 について発見）。
+        /// </summary>
+        [Test]
+        public void VariantUniforms_AreDeclaredProperties()
+        {
+            var variant = KakudollLilToonVariants.Find(Shader.Find("lilToon"), out var reason);
+            Assert.That(variant, Is.Not.Null, reason);
+            var text = File.ReadAllText(Path.GetFullPath("Packages/jp.vlat.core/Runtime/Shaders/KakudollViewDependent.cginc"));
+            var names = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                         @"^(?:Texture2D<float4>|float4|float)\s+([^;(]+);", System.Text.RegularExpressions.RegexOptions.Multiline))
+                names.AddRange(m.Groups[1].Value.Split(',').Select(s => s.Trim()).Where(s => s.StartsWith("_Kd", StringComparison.Ordinal)));
+            Assert.That(names, Has.Member("_KdKeys0"));
+            var missing = names.Where(name => variant.FindPropertyIndex(name) < 0).ToArray();
+            Assert.That(missing, Is.Empty, "Propertiesにないuniform: " + string.Join(", ", missing));
+        }
+
         /// <summary>L1: 行のない文書（形状だけ・支持区間の外）と、適用を止めた状態は、元のlilToonと画素が完全に一致することを検証します。</summary>
         [Test]
         public void Neutral_MatchesOriginalLilToonExactly()
