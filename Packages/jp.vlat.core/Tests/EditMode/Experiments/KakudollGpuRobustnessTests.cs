@@ -366,7 +366,8 @@ namespace VLat.Tests.Edit
                 double cpuRef = 0, gpuRef = 0, cpuGpu = 0;
                 for (var i = 0; i < cpuLocal.Length; i++)
                 {
-                    if (!eligible[i]) continue;
+                    // 頭部剛体の頂点（行列で厳密）。局所枠の頂点（Neckとのblend）は頭を回した姿勢で近似になるので、KakudollGpuNonRigidTests で扱う。
+                    if (!eligible[i] || !rig.HeadRigid[i]) continue;
                     var w = rig.Face.transform.TransformPoint(cpuLocal[i]);
                     var cpu = new Vector3d { X = w.x, Y = w.y, Z = w.z };
                     cpuRef = Math.Max(cpuRef, (cpu - reference[i]).Magnitude);
@@ -693,13 +694,14 @@ namespace VLat.Tests.Edit
             return check;
         }
 
-        // 期待する対象: 頭部剛体、法線の長さ > 1e-6、どれかのキーで差分が0でない、表情が法線と接線の両方を変えない。
+        // 期待する対象（行列の方式・局所枠の既定）: どれかのキーで差分が0でなく、頭部剛体か、局所枠を作れる頂点
+        // （この試験体の非剛体の頂点はHeadとNeckのblendで、表情を持たない）。
         private static int EligibilityMismatch(Rig rig, bool[] eligible)
         {
             var mismatch = 0;
             for (var i = 0; i < eligible.Length; i++)
             {
-                var expected = rig.HeadRigid[i] && rig.HasDelta[i];
+                var expected = rig.HasDelta[i] && (rig.HeadRigid[i] || rig.FrameUsable[i]);
                 if (expected != eligible[i]) mismatch++;
             }
             return mismatch;
@@ -956,6 +958,7 @@ namespace VLat.Tests.Edit
             internal readonly IReadOnlyList<byte[]> Buffers;
             internal readonly bool[] HeadRigid;      // 頭部Boneにweight 100%（行列の方式の対象）
             internal readonly bool[] S1Eligible;     // 頭部剛体のうち、S1（法線長）の方式でも対象になる頂点（法線長 > 0、表情が法線と接線の両方は変えない）
+            internal readonly bool[] FrameUsable;    // 局所枠（S2）を作れる頂点（法線・接線が平行でない）
             internal readonly bool[] HasDelta;
             internal float ShapeWeight;
             private readonly KeyformReferenceEvaluator _evaluator;
@@ -967,7 +970,7 @@ namespace VLat.Tests.Edit
                 Spec = spec;
                 Root = new GameObject("RobustRig");
                 try { Build(spec, out Armature, out Hips, out Spine, out Neck, out Head, out Proxy, out Face, out Mesh, out Materials, out Document, out Buffers,
-                    out HeadRigid, out S1Eligible, out HasDelta, out _evaluator, out _shapeDelta); }
+                    out HeadRigid, out S1Eligible, out FrameUsable, out HasDelta, out _evaluator, out _shapeDelta); }
                 catch
                 {
                     // 途中で失敗しても、作ったObjectを残さない（残ると後の試験の描画に写り込む）。
@@ -978,7 +981,7 @@ namespace VLat.Tests.Edit
 
             private void Build(RigSpec spec, out Transform Armature, out Transform Hips, out Transform Spine, out Transform Neck, out Transform Head, out Transform Proxy,
                 out SkinnedMeshRenderer Face, out Mesh Mesh, out Material[] Materials, out VlatDocument Document, out IReadOnlyList<byte[]> Buffers,
-                out bool[] HeadRigid, out bool[] S1Eligible, out bool[] HasDelta, out KeyformReferenceEvaluator _evaluator, out Vector3[] _shapeDelta)
+                out bool[] HeadRigid, out bool[] S1Eligible, out bool[] FrameUsable, out bool[] HasDelta, out KeyformReferenceEvaluator _evaluator, out Vector3[] _shapeDelta)
             {
                 _shapeDelta = null;
                 Root.transform.SetPositionAndRotation(spec.RootPosition, spec.RootRotation);
@@ -1072,6 +1075,7 @@ namespace VLat.Tests.Edit
 
                 HeadRigid = new bool[n];
                 S1Eligible = new bool[n];
+                FrameUsable = new bool[n];
                 HasDelta = new bool[n];
                 var random = new System.Random(spec.Seed * 104729 + 17);
                 double U(double a, double b) => a + (b - a) * random.NextDouble();
@@ -1112,6 +1116,9 @@ namespace VLat.Tests.Edit
                     var both = spec.Expression == ExpressionKind.NormalAndTangent && _shapeDelta != null && _shapeDelta[i] != Vector3.zero;
                     HeadRigid[i] = rigid;
                     S1Eligible[i] = rigid && !degenerate && !both;
+                    var tangent = (Vector3)tangents[i];
+                    FrameUsable[i] = normals[i].sqrMagnitude > 0 && tangent.sqrMagnitude > 0 &&
+                                     Vector3.Cross(normals[i], tangent).magnitude > 1e-3 * normals[i].magnitude * tangent.magnitude;
                     HasDelta[i] = deltas.Any(d => !d[i].Equals(default(Float3)));
                 }
                 var supportStart = spec.Mirror ? -spec.SupportEnd : spec.SupportStart;
@@ -1311,15 +1318,20 @@ namespace VLat.Tests.Edit
             internal bool Geometry = true;
 
             internal IndexProbe(Rig rig, KakudollGpuBuild build, float normalScale = 1f, Texture2D deltaOverride = null)
+                : this(rig.Face, rig.Head, rig.Mesh, build, normalScale, deltaOverride)
             {
-                _face = rig.Face;
-                var source = build.Materials[rig.Face][0];
+            }
+
+            internal IndexProbe(SkinnedMeshRenderer face, Transform head, Mesh sourceMesh, KakudollGpuBuild build, float normalScale = 1f, Texture2D deltaOverride = null)
+            {
+                _face = face;
+                var source = build.Materials[face][0];
                 _material = new Material(Shader.Find("Hidden/Kakudoll/Tests/GpuIndexProbe")) { hideFlags = HideFlags.DontSave };
                 _owned.Add(_material);
                 _material.CopyPropertiesFromMaterial(source);
                 _material.shaderKeywords = source.shaderKeywords;
                 if (deltaOverride != null) _material.SetTexture("_KdDelta", deltaOverride);
-                _points = Object.Instantiate(build.GeometryMesh ?? rig.Mesh);
+                _points = Object.Instantiate(build.GeometryMesh ?? sourceMesh);
                 _points.hideFlags = HideFlags.DontSave;
                 _owned.Add(_points);
                 if (normalScale != 1f) _points.normals = _points.normals.Select(v => v * normalScale).ToArray();
@@ -1327,20 +1339,20 @@ namespace VLat.Tests.Edit
                 _points.SetIndices(Enumerable.Range(0, _points.vertexCount).ToArray(), MeshTopology.Points, 0, false);
                 _side = (int)Math.Ceiling(Math.Sqrt(_points.vertexCount));
                 var go = new GameObject("IndexProbe") { layer = ProbeLayer };
-                go.transform.SetParent(rig.Face.transform.parent, false);
-                go.transform.localPosition = rig.Face.transform.localPosition;
-                go.transform.localRotation = rig.Face.transform.localRotation;
-                go.transform.localScale = rig.Face.transform.localScale;
+                go.transform.SetParent(face.transform.parent, false);
+                go.transform.localPosition = face.transform.localPosition;
+                go.transform.localRotation = face.transform.localRotation;
+                go.transform.localScale = face.transform.localScale;
                 _renderer = go.AddComponent<SkinnedMeshRenderer>();
-                _renderer.sharedMesh = _points; _renderer.bones = rig.Face.bones; _renderer.rootBone = rig.Face.rootBone;
+                _renderer.sharedMesh = _points; _renderer.bones = face.bones; _renderer.rootBone = face.rootBone;
                 // 頭部を向かないCameraでもカリングされないよう、boundsを十分大きくする。
                 _renderer.updateWhenOffscreen = false;
                 _renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * 1e5f);
                 _renderer.forceMatrixRecalculationPerRender = true;
                 _renderer.sharedMaterial = _material;
                 _driver = go.AddComponent<KakudollGpuRenderer>();
-                _driver.Configure(_renderer, rig.Head, true, KakudollGpuCompiler.HeadBindpose(rig.Face, rig.Head));
-                rig.Face.enabled = false;
+                _driver.Configure(_renderer, head, true, KakudollGpuCompiler.HeadBindpose(face, head));
+                face.enabled = false;
             }
 
             internal void SetShapeWeight(float weight) => _renderer.SetBlendShapeWeight(0, weight);

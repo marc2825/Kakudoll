@@ -2,7 +2,8 @@
 // 頭部の行列: world 行列を _VRChatContact_Transforms_KdHead[8] で受ける。一般UnityではC#（KakudollGpuRenderer）が毎フレーム書き、
 // VRChatではContact ReceiverのMaterial Contacts（Write to Shaders）が同じ名前の配列を書く想定（VRChatクライアントでは未確認）。
 // 形状: delta textureのAが方式の番号。0: 行列（G = M⁻¹·H·B で差分を運ぶ。スケール・非一様スケールも厳密）、
-// 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
+// 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長、
+// 3: 局所枠（S2、頭部剛体でない頂点。skinning後の法線・接線の枠で運ぶ）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
 // 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
 // 外観: Appearance LUT（行=適用先、列=Yaw 0〜360°の標本。Pitchを使う文書では各行がPitchの標本を縦に持つ）。値は焼いた時点の元の値に対する最終値。
 // Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
@@ -213,11 +214,20 @@ void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
     }
 }
 
-// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長。
-// σは編集前の法線・接線から取る（法線差分を足す前に計算すること）。
-float3 KdCarry(float3 d, float method, float3x3 G, float sigma)
+// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠（S2）。
+// σ・n・tは編集前（法線差分を足す前）のskinning後の値。
+// 局所枠: d = (α, γ, β′) は bind 時の枠 [t n b] での係数。δ = α t′ + γ n′ + β′ b′/√‖b′‖（b′ = n′ × t′）。
+// 静止姿勢（skinningが相似変換）で厳密。枠が潰れる（‖b′‖ → 0、Head Chop・スケール0）ときはβの項を捨て、NaNを出さない。
+float3 KdCarry(float3 d, float method, float3x3 G, float sigma, float3 n, float3 t)
 {
     if (method < 0.5) return mul(G, d);
+    if (method > 2.5)
+    {
+        float3 b = cross(n, t);
+        float b2 = dot(b, b);
+        float3 gb = b2 > 1e-30 ? b * pow(b2, -0.25) : 0;
+        return d.x * t + d.y * n + d.z * gb;
+    }
     float c = pow(abs(determinant(G)), 1.0 / 3.0);
     return c > 0 ? sigma * mul(G, d) / c : 0;
 }
@@ -239,11 +249,12 @@ void KdDeformView(inout float3 positionOS, inout float3 normalOS, inout float4 t
         dn = na + sp * (nb - na);
     }
     float3x3 G = KdHeadG();
-    float sigma = d.w > 1.5 ? length(tangentOS.xyz) : length(normalOS);
-    positionOS += KdCarry(d.xyz, d.w, G, sigma);
+    float3 n0 = normalOS, t0 = tangentOS.xyz;
+    float sigma = d.w > 1.5 ? length(t0) : length(n0);
+    positionOS += KdCarry(d.xyz, d.w, G, sigma, n0, t0);
     if (_KdPitch.w > 0.5 && dot(dn, dn) > 0)
     {
-        normalOS += KdCarry(dn, d.w, G, sigma);
+        normalOS += KdCarry(dn, d.w, G, sigma, n0, t0);
         float3 nn = normalize(normalOS);
         float tl = length(tangentOS.xyz);
         float3 to = tangentOS.xyz - nn * dot(nn, tangentOS.xyz);

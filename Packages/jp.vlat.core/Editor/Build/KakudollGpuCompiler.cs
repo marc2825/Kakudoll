@@ -32,6 +32,28 @@ namespace VLat.Editor.Authoring
 
         /// <summary>頭部剛体の頂点の差分の運び方。一般Unityの既定は行列（頭部のworld行列を毎フレーム受ける）。</summary>
         internal KakudollGeometryMethod GeometryMethod = KakudollGeometryMethod.Matrix;
+
+        /// <summary>頭部剛体でない頂点（髪・首の境界など）の扱い。既定は局所枠（S2）。Excludeは以前の規則（K-042、対象外にして数を報告）。</summary>
+        internal KakudollNonRigidPolicy NonRigid = KakudollNonRigidPolicy.LocalFrame;
+
+        /// <summary>
+        /// 頭部に対して動く（PhysBone・Constraint・Animatorが動かす）Boneか。nullなら頭部の子孫はすべて静的とみなす。
+        /// 静的なBoneだけにweightを持つ頂点は頭部剛体として扱う（行列で厳密）。NDMFのVRChat環境では部品から判定する実装を差す予定。
+        /// </summary>
+        internal Func<Transform, bool> IsDynamicBone;
+
+        /// <summary>診断用（試験の負対照）: 表情が法線・接線を変える頂点も局所枠にする。製品では使わない。</summary>
+        internal bool ForceLocalFrameForExpressionVertices;
+    }
+
+    /// <summary>頭部剛体でない頂点の扱い。</summary>
+    internal enum KakudollNonRigidPolicy
+    {
+        /// <summary>対象外にして数を報告する（K-042、2026-12-01 までの規則）。</summary>
+        Exclude = 0,
+
+        /// <summary>skinning後の法線・接線の枠（S2）で運ぶ。静止姿勢で厳密、Boneの相対回転で2次の誤差。表情が枠を変える頂点は頭部の枠で近似か対象外。</summary>
+        LocalFrame = 1,
     }
 
     /// <summary>形状の差分を object 空間へ運ぶ方式（delta textureのAに焼く番号）。</summary>
@@ -58,6 +80,9 @@ namespace VLat.Editor.Authoring
         public string geometryMethod = string.Empty;
         public int matrixVertices;
         public int normalLengthVertices;
+        public int localFrameVertices;
+        public int headApproximationVertices;
+        public int excludedFrameVertices;
         public int pitchLevels;
         public string indexChannel = string.Empty;
         public int deltaTextureWidth;
@@ -329,8 +354,18 @@ namespace VLat.Editor.Authoring
                         if (dt[i] != Vector3.zero) tangentMorph[i] = true;
                     }
                 }
+            // Boneの分類: 頭部と、頭部に対して静的な子孫（行列で厳密）／頭部の部分木（頭部の枠で近似できる）。
+            var bones = skinned.bones;
+            var rigidBone = new bool[bones.Length];
+            var subtreeBone = new bool[bones.Length];
+            for (var b = 0; b < bones.Length; b++)
+            {
+                var bone = bones[b];
+                subtreeBone[b] = bone != null && (bone == head || bone.IsChildOf(head));
+                rigidBone[b] = subtreeBone[b] && !MovesRelativeToHead(bone, head, options.IsDynamicBone);
+            }
             var compact = new List<int>();
-            var sigmaTangent = new List<bool>();
+            var methods = new List<byte>();      // 頂点ごとの方式（delta textureのA）: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠
             for (var i = 0; i < n; i++)
             {
                 var any = false;
@@ -342,29 +377,39 @@ namespace VLat.Editor.Authoring
                 }
                 if (!any && !anyNormal) continue;
                 build.Report.keyformVertices++;
-                if (!HeadRigid(weights, i, headIndex)) { build.Report.excludedNonRigidVertices++; continue; }
-                if (matrix)
+                byte method;
+                if (OnlyOn(weights, i, rigidBone))
                 {
-                    // 行列の方式は法線・接線の長さを使わないので、表情が法線・接線を変える頂点も、法線長0の頂点も対象にできる。
-                    compact.Add(i);
-                    sigmaTangent.Add(false);
-                    build.Report.matrixVertices++;
-                    if (anyNormal) build.Report.normalDeltaVertices++;
+                    // 1・2: 頭部剛体（頭部と静的な子孫だけにweight）。
+                    if (!RigidMethod(build, matrix, normalMorph[i], tangentMorph[i], normals, tangents, n, i, out method)) continue;
+                }
+                else if (options.NonRigid == KakudollNonRigidPolicy.Exclude)
+                {
+                    build.Report.excludedNonRigidVertices++;
                     continue;
                 }
-                var useTangent = false;
-                if (normalMorph[i])
+                else if ((options.ForceLocalFrameForExpressionVertices || (!normalMorph[i] && !tangentMorph[i])) && FrameUsable(normals, tangents, n, i))
                 {
-                    if (tangents.Length == n && !tangentMorph[i] && tangents[i].sqrMagnitude > 0) useTangent = true;
-                    else { build.Report.excludedExpressionVertices++; continue; }
+                    // 3: 表情が法線・接線を変えない非剛体の頂点（髪・衣服・首の境界の大半）。局所枠（S2）。
+                    method = 3;
+                    build.Report.localFrameVertices++;
                 }
-                // σの基準（bind時の法線・接線の長さ）が0の頂点（球の極など、面積0の三角形だけに接する頂点）は、差分を割れないので対象外にする。
-                var reference = useTangent ? ((Vector3)tangents[i]).magnitude : normals.Length == n ? normals[i].magnitude : 0f;
-                if (!(reference > 1e-6f)) { build.Report.excludedDegenerateVertices++; continue; }
+                else if (OnlyOn(weights, i, subtreeBone))
+                {
+                    // 4: 頭部の部分木のBoneだけ（表情が枠を変える、接線がないなど）。頭部の枠で近似（静止時は厳密、揺れで1次の誤差）。
+                    if (!RigidMethod(build, matrix, normalMorph[i], tangentMorph[i], normals, tangents, n, i, out method)) continue;
+                    build.Report.headApproximationVertices++;
+                }
+                else
+                {
+                    // 5: 対象外（数を報告する）。
+                    build.Report.excludedNonRigidVertices++;
+                    if (!FrameUsable(normals, tangents, n, i)) build.Report.excludedFrameVertices++;
+                    else build.Report.excludedExpressionVertices++;
+                    continue;
+                }
                 compact.Add(i);
-                sigmaTangent.Add(useTangent);
-                if (useTangent) build.Report.tangentSigmaVertices++;
-                else build.Report.normalLengthVertices++;
+                methods.Add(method);
                 if (anyNormal) build.Report.normalDeltaVertices++;
             }
             build.Report.affectedVertices = compact.Count;
@@ -425,9 +470,8 @@ namespace VLat.Editor.Authoring
                 var i = compact[c];
                 var tile = c / width;
                 var x = c - tile * width;
-                // 行列: 差分そのもの（方式0）。S1: 差分 / bind時の法線長（方式1）か接線長（方式2）。
-                var scale = matrix ? 1.0 : 1.0 / (sigmaTangent[c] ? ((Vector3)tangents[i]).magnitude : normals[i].magnitude);
-                var method = matrix ? 0f : sigmaTangent[c] ? 2f : 1f;
+                // 方式0（行列）: 差分そのもの。1・2（S1）: 差分 / bind時の法線長か接線長。3（局所枠）: bind時の枠 [t n b] での係数（βは√‖b‖を掛ける）。
+                var method = methods[c];
                 for (var k = 0; k < keys; k++)
                 {
                     var level = k / columns;
@@ -435,15 +479,16 @@ namespace VLat.Editor.Authoring
                     var texel = ((tile * rowsPerTile + level * rowsPerLevel + 1 + column) * width + x) * 4;
                     var d = deltas[k][i];
                     build.MaxDeltaLength = Math.Max(build.MaxDeltaLength, Math.Sqrt(d.LengthSquared));
-                    data[texel] = Mathf.FloatToHalf((float)(d.X * scale));
-                    data[texel + 1] = Mathf.FloatToHalf((float)(d.Y * scale));
-                    data[texel + 2] = Mathf.FloatToHalf((float)(d.Z * scale));
+                    var e = Encode(d, method, normals, tangents, i);
+                    data[texel] = Mathf.FloatToHalf((float)e.X);
+                    data[texel + 1] = Mathf.FloatToHalf((float)e.Y);
+                    data[texel + 2] = Mathf.FloatToHalf((float)e.Z);
                     data[texel + 3] = Mathf.FloatToHalf(method);
                     if (normalData == null) continue;
-                    var m = normalDeltas[k][i];
-                    normalData[texel] = Mathf.FloatToHalf((float)(m.X * scale));
-                    normalData[texel + 1] = Mathf.FloatToHalf((float)(m.Y * scale));
-                    normalData[texel + 2] = Mathf.FloatToHalf((float)(m.Z * scale));
+                    var m = Encode(normalDeltas[k][i], method, normals, tangents, i);
+                    normalData[texel] = Mathf.FloatToHalf((float)m.X);
+                    normalData[texel + 1] = Mathf.FloatToHalf((float)m.Y);
+                    normalData[texel + 2] = Mathf.FloatToHalf((float)m.Z);
                 }
             }
             build.DeltaTexture = DeltaTexture("Kakudoll Delta", width, height, data);
@@ -456,10 +501,15 @@ namespace VLat.Editor.Authoring
             build.Report.deltaTextureWidth = width;
             build.Report.deltaTextureHeight = height;
             build.Report.deltaTextureBytes = (long)width * height * 8 * (normalData != null ? 2 : 1);
+            if (build.Report.localFrameVertices > 0)
+                build.Report.warnings.Add(build.Report.localFrameVertices + " 頂点は頭部剛体でないため、skinning後の法線・接線の枠（S2）で差分を運びます。静止姿勢で厳密、Boneが頭部に対して回ると近似（30°・2 Boneで差分の約3.5%）になります。");
+            if (build.Report.headApproximationVertices > 0)
+                build.Report.warnings.Add(build.Report.headApproximationVertices + " 頂点は表情が法線・接線を変えるなどで局所枠を使えないため、頭部の枠で近似します（静止姿勢で厳密、Boneの回転で1次の誤差）。");
             if (build.Report.excludedNonRigidVertices > 0)
-                build.Report.warnings.Add(build.Report.excludedNonRigidVertices + " 頂点は頭部以外のBoneにもweightがあるため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。");
+                build.Report.warnings.Add(build.Report.excludedNonRigidVertices + " 頂点は頭部剛体でなく、局所枠も頭部の枠での近似も使えないため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。" +
+                    (options.NonRigid == KakudollNonRigidPolicy.Exclude ? "（非剛体を対象外にする設定）" : string.Empty));
             if (build.Report.excludedExpressionVertices > 0)
-                build.Report.warnings.Add(build.Report.excludedExpressionVertices + " 頂点は表情BlendShapeが法線と接線の両方を変えるため、GPUでは形状を適用しません。");
+                build.Report.warnings.Add(build.Report.excludedExpressionVertices + " 頂点は表情BlendShapeが法線・接線を変えるため、GPUでは形状を適用しません。");
             if (build.Report.excludedDegenerateVertices > 0)
                 build.Report.warnings.Add(build.Report.excludedDegenerateVertices + " 頂点は法線の長さが0のため、GPUでは形状を適用しません（面積0の三角形だけに接する頂点など）。");
             if (hasNormals && build.Report.tangentSigmaVertices > 0)
@@ -489,16 +539,99 @@ namespace VLat.Editor.Authoring
             }
         }
 
-        private static bool HeadRigid(BoneWeight[] weights, int i, int head)
+        // weightが印のついたBoneだけにあるか（印のないBoneのweightの和が1e-5以下）。
+        private static bool OnlyOn(BoneWeight[] weights, int i, bool[] marked)
         {
             if (weights.Length == 0) return false;
             var w = weights[i];
             float other = 0;
-            if (w.boneIndex0 != head) other += w.weight0;
-            if (w.boneIndex1 != head) other += w.weight1;
-            if (w.boneIndex2 != head) other += w.weight2;
-            if (w.boneIndex3 != head) other += w.weight3;
+            if (!Marked(marked, w.boneIndex0)) other += w.weight0;
+            if (!Marked(marked, w.boneIndex1)) other += w.weight1;
+            if (!Marked(marked, w.boneIndex2)) other += w.weight2;
+            if (!Marked(marked, w.boneIndex3)) other += w.weight3;
             return other <= 1e-5f;
+        }
+
+        private static bool Marked(bool[] marked, int bone) => bone >= 0 && bone < marked.Length && marked[bone];
+
+        // 頭部からそのBoneまでの間（そのBoneを含み、頭部を含まない）に、頭部に対して動くTransformがあるか。
+        private static bool MovesRelativeToHead(Transform bone, Transform head, Func<Transform, bool> isDynamic)
+        {
+            if (isDynamic == null) return false;
+            for (var t = bone; t != null && t != head; t = t.parent)
+                if (isDynamic(t)) return true;
+            return false;
+        }
+
+        // 頭部剛体の頂点（と頭部の枠で近似する頂点）の方式。行列なら0。S1なら法線長（1）か、表情が法線を変える頂点は接線長（2）。使えなければfalse。
+        private static bool RigidMethod(KakudollGpuBuild build, bool matrix, bool normalMorph, bool tangentMorph, Vector3[] normals, Vector4[] tangents, int n, int i, out byte method)
+        {
+            method = 0;
+            if (matrix)
+            {
+                // 行列の方式は法線・接線の長さを使わないので、表情が法線・接線を変える頂点も、法線長0の頂点も対象にできる。
+                build.Report.matrixVertices++;
+                return true;
+            }
+            var useTangent = false;
+            if (normalMorph)
+            {
+                if (tangents.Length == n && !tangentMorph && tangents[i].sqrMagnitude > 0) useTangent = true;
+                else { build.Report.excludedExpressionVertices++; return false; }
+            }
+            // σの基準（bind時の法線・接線の長さ）が0の頂点（球の極など、面積0の三角形だけに接する頂点）は、差分を割れないので対象外にする。
+            var reference = useTangent ? ((Vector3)tangents[i]).magnitude : normals.Length == n ? normals[i].magnitude : 0f;
+            if (!(reference > 1e-6f)) { build.Report.excludedDegenerateVertices++; return false; }
+            method = useTangent ? (byte)2 : (byte)1;
+            if (useTangent) build.Report.tangentSigmaVertices++;
+            else build.Report.normalLengthVertices++;
+            return true;
+        }
+
+        // 局所枠を作れる頂点か: 法線・接線があり、平行でない（‖n × t‖ > 1e-3 ‖n‖‖t‖）。
+        private static bool FrameUsable(Vector3[] normals, Vector4[] tangents, int n, int i)
+        {
+            if (normals.Length != n || tangents.Length != n) return false;
+            var nn = normals[i];
+            var t = (Vector3)tangents[i];
+            var c = Vector3.Cross(nn, t).magnitude;
+            return nn.sqrMagnitude > 0 && t.sqrMagnitude > 0 && c > 1e-3 * nn.magnitude * t.magnitude;
+        }
+
+        // delta textureに焼く値。方式0: そのまま。1: / ‖n_bind‖。2: / ‖t_bind‖。3: 枠 [t n b]（b = n × t）での係数 (α, γ, β√‖b‖)。
+        internal static Float3 Encode(Float3 d, byte method, Vector3[] normals, Vector4[] tangents, int i)
+        {
+            switch (method)
+            {
+                case 1:
+                {
+                    var s = 1.0 / normals[i].magnitude;
+                    return new Float3(d.X * s, d.Y * s, d.Z * s);
+                }
+                case 2:
+                {
+                    var s = 1.0 / ((Vector3)tangents[i]).magnitude;
+                    return new Float3(d.X * s, d.Y * s, d.Z * s);
+                }
+                case 3:
+                {
+                    double nx = normals[i].x, ny = normals[i].y, nz = normals[i].z;
+                    double tx = tangents[i].x, ty = tangents[i].y, tz = tangents[i].z;
+                    // b = n × t
+                    double bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+                    // クラメルの公式: [t n b] (α, γ, β)ᵀ = d。det = t · (n × b)。
+                    double Det(double ax, double ay, double az, double cx, double cy, double cz, double ex, double ey, double ez) =>
+                        ax * (cy * ez - cz * ey) + ay * (cz * ex - cx * ez) + az * (cx * ey - cy * ex);
+                    var det = Det(tx, ty, tz, nx, ny, nz, bx, by, bz);
+                    var alpha = Det(d.X, d.Y, d.Z, nx, ny, nz, bx, by, bz) / det;
+                    var gamma = Det(tx, ty, tz, d.X, d.Y, d.Z, bx, by, bz) / det;
+                    var beta = Det(tx, ty, tz, nx, ny, nz, d.X, d.Y, d.Z) / det;
+                    var root = Math.Sqrt(Math.Sqrt(bx * bx + by * by + bz * bz));
+                    return new Float3(alpha, gamma, beta * root);
+                }
+                default:
+                    return d;
+            }
         }
 
         internal static Matrix4x4 HeadBindpose(SkinnedMeshRenderer renderer, Transform head)

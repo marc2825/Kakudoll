@@ -34,7 +34,10 @@ namespace VLat.Tests.Edit
         public void Geometry_MatchesDoubleReference()
         {
             using var rig = new Rig();
-            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            // 事前登録（v0.3）の G1-x は「非剛体の頂点を対象外にして動かさない」規則（K-042）を確かめる。2026-12-02 から既定は局所枠（K-065）なので、
+            // この試験は以前の規則を明示して、記録した判定をそのまま再現する。
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers,
+                new KakudollGpuCompileOptions { NonRigid = KakudollNonRigidPolicy.Exclude });
             Assert.That(build.GeometryMesh, Is.Not.Null, string.Join("\n", build.Report.unsupported));
             Assert.That(build.Report.excludedNonRigidVertices, Is.EqualTo(rig.NonRigidWithDelta), "G1-x: 報告の数");
             var csv = new StringBuilder("pose,yaw,camera,max_error_mm,mean_error_mm,neutral_max_m,nonrigid_moved\n");
