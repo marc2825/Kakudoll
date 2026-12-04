@@ -23,6 +23,7 @@ import collect_preflight_p4 as collect  # noqa: E402
 import fill_attestation_p4 as fill  # noqa: E402
 import use_sdk_for_material_contacts as mc_sdk  # noqa: E402
 import judge_captures_p4 as judge  # noqa: E402
+import measure_tiles_p4 as tiles  # noqa: E402
 
 SETUP = (HERE / "Overlay/Editor/ClientP4Setup.cs").read_text(encoding="utf-8")
 BASE = (HERE.parent / "VRCClientValidation/Overlay/Editor/ClientAvatarAssets.cs").read_text(encoding="utf-8")
@@ -326,6 +327,39 @@ class MaterialContactsSdkTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mc_sdk.use_sdk(new, self.project(tmp / "plain", "3.10.5", inputs=False))
             self.assertEqual(mc_sdk.use_sdk(new, p4)["sdk_after"]["com.vrchat.base"]["version"], "3.11.0")
+
+
+class TileColourTests(unittest.TestCase):
+    @staticmethod
+    def card_with_header(s1, negative, mirror):
+        import card_p3
+        px, margin = 6, 60
+        bits = card_p3.word(card_p3.pack({"card_id": 20}))
+        image = card_p3.render(bits, px, mirror=mirror, margin=margin, rng=np.random.default_rng(1))
+        colour = {"cyan": (0, 250, 250), "magenta": (250, 0, 250)}
+        for (x0, x1), name in (((24, 28), s1), ((28, 32), negative)):
+            for gx in range(x0, x1):
+                x = margin + ((card_p3.GRID_W - gx - 1) if mirror else gx) * px
+                image[margin - 6 * px:margin, x:x + px] = colour[name]
+        return image
+
+    def test_reads_the_tiles_of_normal_and_mirrored_cards(self):
+        import card_p3
+        for mirror in (False, True):
+            image = self.card_with_header("cyan", "magenta", mirror)
+            found = card_p3.decode_all(image)
+            self.assertEqual(len(found), 1)
+            out = tiles.tile_colours(image, found[0]["corners"])
+            self.assertEqual((out["s1"], out["negative"], found[0]["mirrored"]), ("cyan", "magenta", mirror))
+        image = self.card_with_header("magenta", "cyan", False)
+        out = tiles.tile_colours(image, card_p3.decode_all(image)[0]["corners"])
+        self.assertEqual((out["s1"], out["negative"]), ("magenta", "cyan"))
+
+    def test_summary_needs_every_card_to_agree(self):
+        one = {"cards": [{"s1": "cyan", "negative": "magenta"}, {"s1": "cyan", "negative": "magenta"}]}
+        self.assertEqual(tiles.summary([one])["negative_tile_colour"], "magenta")
+        bad = {"cards": [{"s1": "cyan", "negative": "cyan"}]}
+        self.assertIsNone(tiles.summary([one, bad])["negative_tile_colour"])
 
 
 class PreflightCheckTests(unittest.TestCase):

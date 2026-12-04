@@ -154,14 +154,14 @@
     "attested": true
   },
   "negative_tile": {
-    "verdict": "UNASSESSED",
+    "verdict": "PASS",
     "why": "operator attestation (visual)",
-    "attested": null
+    "attested": "magenta"
   },
   "proof_texture": {
     "verdict": "PASS",
     "why": "operator attestation (visual)",
     "attested": true
   },
-  "attestation_complete": false
+  "attestation_complete": true
 }

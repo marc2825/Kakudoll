@@ -7,7 +7,10 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
 - ファイルと VRChat のログから [fill_attestation_p4.py](../../fill_attestation_p4.py) で埋めた部分: 日時・SHA-256・画像の大きさ・クライアントの版・Desktop・Build & Test のアバター。
 - 操作者の申告: スケール 1.2、識別子 owner、手順からのずれ。
 - 操作者の答え（**撮影 1〜3 の約 30 分後に記憶で**。手順は撮影の直後）: 撮影 2 で鏡の中の頭が傾いて見えた、長い腕の球が輪の中心にあった、
-  照準の輪が同心円だった、点滅が見えた、市松模様が見えた。**タイルの色（S1・負対照）は覚えていない**ので空のまま。
+  照準の輪が同心円だった、点滅が見えた、市松模様が見えた。
+- タイルの色（S1・負対照）: 操作者は覚えていなかったので、画像から測った値を、操作者の了承を得て使った。
+  [measure_tiles_p4.py](../../measure_tiles_p4.py) が、撮影 1〜4 で復号できた 18 枚の card のすべてで、見出しの S1 のタイル（25 点）をシアン、
+  負対照のタイル（25 点）をマゼンタと読んだ（[tiles.json](tiles.json)）。
 
 - アバター: Build & Test のみ（アップロードしていない）。card 24 が Material Contacts の variant（status の bit 6）なので P4 の build。
 - クライアント: VRChat 2026.4.2p1-1954-15415d008d-Release（Unity 6000.0.67f1-DWR、Steam、standalonewindows、Direct3D 11.0）、Desktop
@@ -48,10 +51,9 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
 | 視点（手持ち Camera、P5 の基準） | **事後の確認のみ**（判定にしない） | card 20〜23・25: mirror mode 0、camera mode 2、効果あり、描画位置と写真の Camera の差 0 mm。規則は photo3 を見た後に書いた |
 | VR | UNASSESSED | 撮っていない（後日） |
 | S1（長い腕）・照準の輪・proof の模様 | PASS | 操作者の答え（記憶による） |
-| 負対照のタイル | UNASSESSED | 操作者が色を覚えていない |
+| 負対照のタイル | PASS | マゼンタ（画像から測った値。操作者が了承） |
 
-`attestation_complete` は false（タイルの色が空）。目視の項目は、負対照のタイルがマゼンタであることを前提にしている（シアンなら無効）。
-画像から読める色（操作者の証明ではない）は下の「記録だけの値」にある。
+`attestation_complete` は true（目視の項目は記憶による答えと画像から測った値。手順からのずれとして証明に書いた）。
 
 `verdicts-p4.json` の `view_handheld_camera_p5` は PASS と出るが、上のとおり事後の確認で、判定ではない。
 
