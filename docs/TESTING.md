@@ -57,6 +57,11 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 | テスト | 実行した場所 | 結果 | 日付・コミット・環境 |
 |---|---|---|---|
+| Unity 不要のテスト | 手元 | 合格 30 件（P3・P4 の実機診断の試験、GPU の頑健性、形式 0.5 の Schema を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-04、`af6e584`（ブランチ `integrate/audit-2026-12`、監査の修正 W1〜W10 の統合）、WSL2、.NET SDK 10、Python 3.12 |
+| Core .NET（NUnit） | 手元 | 195 件すべて合格 | 同上 |
+| Unity EditMode（lilToon 2.3.4・NDMF 1.15.1 あり） | 手元 | 589 件すべて合格。統合の前の W10 の 567 件・W7 の 535 件の試験がすべて含まれることを名前で確かめた | 2026-12-04、`af6e584` と同じ木、Windows、Unity 2022.3.62f3、D3D11 |
+| Unity EditMode（lilToon・NDMF・Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 あり） | 手元 | 593 件すべて合格 | 同上 |
+| Unity PlayMode（lilToon・NDMF あり） | 手元 | 5 件すべて合格 | 同上 |
 | Unity 不要のテスト | 手元 | 合格 24 件（v0.4 Schema と、v0.4・lilToon の検証結果の再判定を含む）。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-01、`87c8727`（ブランチ `feature/v0.4-editing-and-integrations`）、WSL2、.NET SDK 10、Python 3.12 |
 | Core .NET（NUnit） | 手元 | 185 件すべて合格（v0.4 の形式・Pitch の格子・移行の見通しを含む） | 同上 |
 | Unity EditMode | 手元 | 506 件すべて合格（lilToon・NDMF のない環境。lilToon・NDMF の試験はコンパイルされない） | 2026-12-01、`87c8727`、Windows、Unity 2022.3.62f3、D3D11 |
