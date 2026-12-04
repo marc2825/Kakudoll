@@ -201,7 +201,7 @@ namespace VLat.Editor.Authoring
                 // 差し替え画像のうち一時的なTexture（プロジェクトの外の画像・埋め込み画像）も保存する。保存したMaterialが参照するため
                 // （保存しないと、保存したMaterialの差し替え画像の参照が失われていた）。
                 if (saveAsset != null)
-                    foreach (var texture in textures)
+                    foreach (var texture in plan.Textures)
                         if (VlatAuthoringTextures.IsTemporary(texture))
                         {
                             texture.hideFlags = HideFlags.None;
