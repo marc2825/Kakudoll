@@ -110,6 +110,24 @@ class CaptureToolTests(unittest.TestCase):
         found = card.decode_all(card.jpeg(card.blur(canvas, 0.6), 85))
         self.assertEqual(sorted((r["payload"]["card_id"], r["mirrored"]) for r in found), [(20, False), (21, True), (22, False)])
 
+    def test_decode_all_ignores_world_blobs_in_corner_colours(self):
+        # A real capture had a green hill touching one corner and a large yellow edge of another object: the old search ran out of tries.
+        rng = np.random.default_rng(8)
+        words = [card.word(card.pack({"card_id": i})) for i in (30, 31)]
+        images = [card.render(w, 2.7, rotation_deg=rng.uniform(-5, 5), mirror=True, rng=rng) for w in words]
+        canvas = np.full((max(i.shape[0] for i in images) + 60, sum(i.shape[1] for i in images) + 80, 3), 90.0)
+        canvas[:30, :] = (40, 160, 40)            # green background along the top
+        canvas[:, :8] = (230, 220, 30)            # yellow strip at the left
+        for k in range(240):                      # small blobs in corner colours, mostly green (the dithered hill gave 86 green fragments)
+            y, x = rng.integers(0, canvas.shape[0] - 3), rng.integers(0, canvas.shape[1] - 3)
+            canvas[y:y + 3, x:x + 3] = card.COLOURS["green"] if k % 3 else list(card.COLOURS.values())[rng.integers(0, 4)]
+        x = 30
+        for im in images:
+            canvas[20:20 + im.shape[0], x:x + im.shape[1]] = im
+            x += im.shape[1] + 10
+        found = card.decode_all(card.jpeg(card.blur(canvas, 0.5), 90))
+        self.assertEqual(sorted(r["payload"]["card_id"] for r in found), [30, 31])
+
     def test_judge_needs_evidence_and_recognises_h1(self):
         import judge_captures_p3 as judge
         empty = judge.judge(None, None, None, None)

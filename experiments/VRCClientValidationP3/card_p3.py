@@ -328,35 +328,50 @@ def find_corners(image: np.ndarray):
     return found
 
 
-def decode_all(image: np.ndarray, min_area: int = 4, max_candidates: int = 400) -> list:
-    """Decode every card in a capture: try corner-blob quadruples whose distances match the grid (red-green 36 cells,
-    red-yellow 26, red-blue 44.4, each within 35 %); keep those that pass the CRC. Duplicates (same bits) are reported once."""
+def decode_all(image: np.ndarray, min_area: int = 4, tolerance: float = 0.3) -> list:
+    """Decode every card in a capture. For each red/green blob pair (36 cells apart) whose blob areas fit a 2 x 2-cell corner,
+    predict where yellow and blue must be (26 cells along the perpendicular, either side, so mirrored cards are found too),
+    take the nearest blobs of the right size within 30 % of the card height, and keep the quadruples that pass the CRC.
+    Blobs from the world or other objects in corner colours are skipped by size and position. Duplicates are reported once."""
     image = np.asarray(image, np.float64)
     blobs = {}
     for name, mask in _classify(image).items():
-        blobs[name] = [(p[:, 1].mean() + 0.5, p[:, 0].mean() + 0.5) for p in _components(mask) if len(p) >= min_area]
-    found, seen, tried = [], set(), 0
-    for r in blobs["red"]:
-        for g in blobs["green"]:
-            cell = math.dist(r, g) / 36.0
-            if cell < 0.8:
+        blobs[name] = [(p[:, 1].mean() + 0.5, p[:, 0].mean() + 0.5, len(p)) for p in _components(mask) if len(p) >= min_area]
+    found, seen = [], set()
+
+    def fits(area, cell):
+        expected = (2 * cell) ** 2
+        return 0.2 * expected <= area <= 3.0 * expected
+
+    def nearest(name, point, radius, cell):
+        best, best_d = None, radius
+        for x, y, area in blobs[name]:
+            d = math.dist((x, y), point)
+            if d <= best_d and fits(area, cell):
+                best, best_d = (x, y), d
+        return best
+
+    for rx, ry, ra in blobs["red"]:
+        for gx, gy, ga in blobs["green"]:
+            cell = math.dist((rx, ry), (gx, gy)) / 36.0
+            if cell < 0.8 or not fits(ra, cell) or not fits(ga, cell):
                 continue
-            ys = [y for y in blobs["yellow"] if abs(math.dist(r, y) / (26.0 * cell) - 1) < 0.35]
-            bs = [b for b in blobs["blue"] if abs(math.dist(r, b) / (math.hypot(36, 26) * cell) - 1) < 0.35]
-            for y in ys:
-                for b in bs:
-                    tried += 1
-                    if tried > max_candidates:
-                        return found
-                    result = decode_image(image, corners={"red": r, "green": g, "blue": b, "yellow": y})
-                    if not result["accepted"]:
-                        continue
-                    key = to_bytes(result["bits"]).hex()
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    result["corners"] = {"red": r, "green": g, "blue": b, "yellow": y}
-                    found.append(result)
+            vx, vy = (gx - rx) * 26 / 36, (gy - ry) * 26 / 36
+            for sx, sy in ((-vy, vx), (vy, -vx)):
+                yellow = nearest("yellow", (rx + sx, ry + sy), tolerance * 26 * cell, cell)
+                blue = nearest("blue", (gx + sx, gy + sy), tolerance * 26 * cell, cell)
+                if yellow is None or blue is None:
+                    continue
+                corners = {"red": (rx, ry), "green": (gx, gy), "blue": blue, "yellow": yellow}
+                result = decode_image(image, corners=corners)
+                if not result["accepted"]:
+                    continue
+                key = to_bytes(result["bits"]).hex()
+                if key in seen:
+                    continue
+                seen.add(key)
+                result["corners"] = corners
+                found.append(result)
     return found
 
 

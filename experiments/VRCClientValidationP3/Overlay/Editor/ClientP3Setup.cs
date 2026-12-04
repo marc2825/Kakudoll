@@ -203,7 +203,13 @@ namespace VLat.HeadFrameExperiment
                 Mesh mesh = Build("P3Card" + id, node, bones, pos, uv, rest, new[] { 0, 2, 1 }, n, t, bw);
                 Transform rootBone = id == 21 ? proxy2 : (id == 25 ? chest : proxy);
                 Material m = Card(id, 0, Bake(node, rootBone, bones[0], mesh, TestDeltaWorld), proof);
-                if (id == 24) m.EnableKeyword("KD_P3_MC");
+                if (id == 24)
+                {
+                    // Keyword and its [Toggle] property together: Unity resets the keyword to the property's value when it validates the
+                    // material (the first client screenshot on 2026-12-04 showed card 24 without the Material Contacts variant).
+                    m.SetFloat("_MaterialContacts", 1);
+                    m.EnableKeyword("KD_P3_MC");
+                }
                 if (id == 29)
                 {
                     // Golden vector (card_p3 test_card_p3.REFERENCE): must decode to the frozen 34 bytes.
