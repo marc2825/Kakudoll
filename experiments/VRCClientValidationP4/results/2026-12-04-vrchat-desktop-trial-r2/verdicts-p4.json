@@ -68,7 +68,8 @@
   },
   "view_handheld_camera": {
     "verdict": "UNASSESSED",
-    "why": "no card decoded in capture 4"
+    "why": "no card decoded directly in capture 4 (point the camera at the avatar, not at a mirror)",
+    "mirrored_cards_not_used": []
   },
   "VR_stereo": {
     "verdict": "UNASSESSED",

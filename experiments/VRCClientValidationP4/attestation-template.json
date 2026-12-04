@@ -15,20 +15,20 @@
   },
   "capture2": {
     "file_sha256": "",
-    "method": "Windows screen capture right after capture 1, same place and scale, looking down about 30 deg in the mirror (PNG)",
+    "method": "Windows screen capture right after capture 1, same place and scale, looking down about 10 deg in the mirror (all six board cards readable) (PNG)",
     "looked_down_deg": null,
     "head_tilt_visible_in_mirror": null,
     "notes": ""
   },
   "capture3": {
     "file_sha256": "",
-    "method": "Windows screen capture right after capture 2, same place, looking down until card 26 is in the middle of the screen (PNG)",
+    "method": "Windows screen capture right after capture 2, same place, looking down about 70-80 deg until card 26 is in the middle of the screen (PNG)",
     "card26_fully_visible": null,
     "notes": ""
   },
   "capture4": {
     "file_sha256": "",
-    "method": "VRChat handheld camera photo with the mirror in view (PNG)",
+    "method": "VRChat handheld camera photo pointed at the avatar's front (about 0.7-1 m, chest height, no mirror) (PNG)",
     "vr_or_desktop": "",
     "notes": ""
   },

@@ -7,7 +7,7 @@ P3 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定した結果を、基
   （card 24 の Material Contacts の variant が外れる不具合を直した 00c2b1d より前）。
 - クライアント: VRChat Desktop。Windows の画面キャプチャ（PNG）4 枚。
 - 画像はリポジトリに入れない。記録するのは復号の結果（`trial*.decoded.json`）と画像の SHA-256（各 JSON の `sha256`）。
-  この SHA-256 は作業のセッションに貼られた画像の写しのもので、操作者の手元の元ファイルとは異なりうる。
+  この SHA-256 は操作者の手元の元ファイルのものと一致する（元ファイルから計算し直して確かめた）。
 - 復号器: `card_p3.py`（00c2b1d 以降の `decode_all`）。CRC の通った card だけを数えている。
 
 ## 復号できた card

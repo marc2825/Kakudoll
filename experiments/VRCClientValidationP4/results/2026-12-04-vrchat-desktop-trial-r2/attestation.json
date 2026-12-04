@@ -1,0 +1,122 @@
+{
+  "protocol": "P4 (VLP3 v1 cards; experiments/VRCClientValidationP4/CRITERIA.md, frozen 2026-12-04)",
+  "operator": "owner",
+  "date": "2026-12-04",
+  "client_build": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+  "avatar": "SDK: VLatClientDiagnosticP4 (Build & Test, local:sdk_, not uploaded)",
+  "capture1": {
+    "file_sha256": "fa91fc7d8f75b7d437be95183738df8dcdef063b2f90daa33af2aec9a2eaeee9",
+    "mode": "Desktop",
+    "method": "Windows screen capture (PNG, not the VRChat camera), looking level at the mirror",
+    "avatar_scale_setting": 1.2,
+    "distance_to_mirror_m": null,
+    "material_contacts_receiver": false,
+    "notes": "",
+    "file_name": "スクリーンショット 2026-12-04 183155.png",
+    "image_size": [
+      1920,
+      1041
+    ],
+    "captured_at": "2026-12-04T18:31:55",
+    "captured_at_source": "file name"
+  },
+  "capture2": {
+    "file_sha256": "d161dc99a2a9ecf5d7f87d755ae3490f275eb817c5026beebae508a6e00092f9",
+    "method": "Windows screen capture right after capture 1, same place and scale, looking down about 10 deg in the mirror (all six board cards readable) (PNG)",
+    "looked_down_deg": null,
+    "head_tilt_visible_in_mirror": null,
+    "notes": "",
+    "file_name": "スクリーンショット 2026-12-04 183206.png",
+    "image_size": [
+      1920,
+      1041
+    ],
+    "captured_at": "2026-12-04T18:32:06",
+    "captured_at_source": "file name",
+    "mode": "Desktop"
+  },
+  "capture3": {
+    "file_sha256": "904da10df186d4a220399c3118796c1780b6b2fa46478d80a93de9b6a9970c6e",
+    "method": "Windows screen capture right after capture 2, same place, looking down about 70-80 deg until card 26 is in the middle of the screen (PNG)",
+    "card26_fully_visible": null,
+    "notes": "",
+    "file_name": "スクリーンショット 2026-12-04 183224.png",
+    "image_size": [
+      1920,
+      1041
+    ],
+    "captured_at": "2026-12-04T18:32:24",
+    "captured_at_source": "file name",
+    "mode": "Desktop"
+  },
+  "capture4": {
+    "file_sha256": "",
+    "method": "VRChat handheld camera photo pointed at the avatar's front (about 0.7-1 m, chest height, no mirror) (PNG)",
+    "vr_or_desktop": "",
+    "notes": ""
+  },
+  "capture5a": {
+    "file_sha256": "",
+    "method": "SteamVR mirror view (both eyes), looking down at card 26 (PNG)",
+    "headset": "",
+    "notes": ""
+  },
+  "capture5b": {
+    "file_sha256": "",
+    "method": "SteamVR mirror view (both eyes), in front of the mirror (PNG)",
+    "notes": ""
+  },
+  "visual": {
+    "long_arm_centred": null,
+    "aiming_rings_concentric": null,
+    "s1_tile_colour": null,
+    "negative_tile_colour": null,
+    "blink_seen": null,
+    "proof_texture_seen": null
+  },
+  "deviations_from_procedure": "One extra screen capture between captures 2 and 3 (18:32:16, card 25 only); not used. Material Contacts receiver not added (SDK 3.10.5).",
+  "metadata": {
+    "log_file": "output_log_2026-12-04_18-29-01.txt",
+    "environment": {
+      "VRChat Build": "2026.4.2p1-1954-15415d008d-Release",
+      "Unity Version": "6000.0.67f1-DWR",
+      "Store": "Steam",
+      "Platform": "standalonewindows",
+      "Graphics Device Version": "Direct3D 11.0 [level 11.1]",
+      "XR Device": "None"
+    },
+    "no_vr_argument": true,
+    "mode": "Desktop",
+    "local_test_avatar": {
+      "name": "SDK: VLatClientDiagnosticP4",
+      "loaded_at": "2026-12-04T18:29:52"
+    }
+  },
+  "filled_by": {
+    "script": "experiments/VRCClientValidationP4/fill_attestation_p4.py",
+    "fields": [
+      "capture1.file_name",
+      "capture1.file_sha256",
+      "capture1.image_size",
+      "capture1.captured_at",
+      "capture2.file_name",
+      "capture2.file_sha256",
+      "capture2.image_size",
+      "capture2.captured_at",
+      "capture3.file_name",
+      "capture3.file_sha256",
+      "capture3.image_size",
+      "capture3.captured_at",
+      "date",
+      "client_build",
+      "capture1.mode",
+      "capture2.mode",
+      "capture3.mode",
+      "avatar",
+      "capture1.avatar_scale_setting (operator's value)",
+      "operator (operator's value)",
+      "deviations_from_procedure (operator's value)"
+    ],
+    "not_filled": "fields only the operator can see or know stay null (visual items, head tilt in capture 2, distances)"
+  }
+}

@@ -31,8 +31,8 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 | 1 | Preview と参照計算を突き合わせる | 完了（2026-10） |
 | 2 | ゲーム実行中に GPU で変形する（一般 Unity） | 完了（0.0036 mm、Pitch の格子 0.004 mm） |
 | 3 | 複数の Camera と、同時に見ている複数の人 | 一般 Unity の複数 Camera は完了（GPU）。VRChat の複数観測者は未確認 |
-| 4 | VRChat の制約を調べる（全 pass、Head Chop、PhysBone、GPU skinning、lilToon・NDMF・Avatar Optimizer） | 一部（P2 の 1 枚目の撮影。lilToon・NDMF は一般 Unity まで）。2026-12-04 に P4 の診断（[手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)）で VRChat Desktop を撮影し、鏡と一人称（Head Chop 中）で P1・P2・H1・視点を確認（操作者の証明はまだ）。手持ち Camera・VR・Material Contacts は未確認 |
-| 5 | VRChat とヘッドセットで確かめる（[手順](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） | 未実施 |
+| 4 | VRChat の制約を調べる（全 pass、Head Chop、PhysBone、GPU skinning、lilToon・NDMF・Avatar Optimizer） | 一部（P2 の 1 枚目の撮影。lilToon・NDMF は一般 Unity まで）。2026-12-04 に P4 の診断（[手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)）で VRChat Desktop を撮影し、鏡と一人称（Head Chop 中）で P1・P2・H1・視点を確認（証明はファイルとログから埋めた部分だけで、目視の項目は未記入）。手持ち Camera・Material Contacts は未確認。VR は後日（行 5） |
+| 5 | VRChat とヘッドセットで確かめる（[手順](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） | 未実施。P4 の VR の撮影（[撮影 5a・5b](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)）は後日に行う |
 
 ## 3. 残っている項目
 

@@ -1,8 +1,9 @@
 # P4 実機診断の手順（撮影 5 回・6 枚、約 1 時間）
 
 この手順は人が行う（VRChat へのログイン、Build & Test、撮影）。アップロードはしない（Build & Test だけ）。
-判定の基準は撮影の前に凍結してある（[CRITERIA.md](CRITERIA.md)）。先に [attestation-template.json](attestation-template.json) を写して、
-名前・日付・クライアントの版を書いておく。
+判定の基準は撮影の前に凍結してある（[CRITERIA.md](CRITERIA.md)）。操作者の証明（attestation）のうち、日時・画像の SHA-256・クライアントの版・
+Desktop か VR か・Build & Test のアバターは、撮影の後に [fill_attestation_p4.py](fill_attestation_p4.py) がファイル名と VRChat のログから埋める（下の 4）。
+人が書くのは、スケールの設定値と、目で見たこと（撮影 2 の頭の傾き、目視の項目）だけ。
 
 | 段階 | 時間の目安 |
 |---|---|
@@ -81,7 +82,11 @@ Desktop の撮影（1・2・3）は、`Win + Shift + S`（Snipping Tool）で**�
 
 ### 撮影 4（手持ち Camera）
 
-1. VRChat の Camera を出し、鏡が画面に入るように構えて写真を撮る（PNG で保存される設定にする）。
+1. VRChat の Camera を出し、**レンズを自分（アバターの正面）に向ける**（自撮りの向き）。鏡は写さない（鏡に写った card は判定に使わない。
+   鏡の中の card は鏡用の Camera で描かれ、写真の Camera の位置と一致しないため）。
+2. 胸の高さで、正面から（斜め 30° 以内）、**約 0.7〜1 m** 離して構え、板の 6 枚が写真の高さの半分くらいを占めるようにする。
+   頭の card も写真には写る（一人称と違い、写真の Camera では頭が縮まない）。
+3. 写真を撮る（PNG で保存される設定にする）。
 
 ### 撮影 5a・5b（VR、SteamVR の両眼ミラー表示）
 
@@ -97,10 +102,27 @@ Desktop の撮影（1・2・3）は、`Win + Shift + S`（Snipping Tool）で**�
 復号器は P3 のもの（VLP3。P4 で変えていない）を使う。
 
 ```bash
-D=/mnt/c/Users/<あなた>/Pictures/p4      # 撮影した PNG（capture1.png〜capture5b.png）と attestation.json を置いたフォルダ
+D=/mnt/c/Users/<あなた>/Pictures/p4      # 撮影した PNG を capture1.png〜capture5b.png の名前で置いたフォルダ
 for n in 1 2 3 4 5a 5b; do
   python3 experiments/VRCClientValidationP3/decode_card_p3.py "$D/capture$n.png" --out "$D/capture$n.decoded.json"
 done
+```
+
+証明の機械で読める部分を埋める。ファイル名の時刻を使うので、**元のファイル名のまま**渡す（名前を変えたファイルは、ファイルの更新時刻を使う）。
+ログは撮影した日の VRChat のログのフォルダ（Windows の `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat`）を渡す。
+表示名・ID・world の名前・他のアバターの名前・PNG の中の文字情報（VRChat の写真には撮った人と world が入る）は読まない・写さない。
+
+```bash
+S=/mnt/c/Users/<あなた>/Pictures/Screenshots     # 元のファイル名のままの PNG
+python3 experiments/VRCClientValidationP4/fill_attestation_p4.py \
+  --capture1 "$S/<撮影 1 の元のファイル名>.png" --capture2 "$S/<撮影 2>.png" --capture3 "$S/<撮影 3>.png" \
+  --log-dir /mnt/c/Users/<あなた>/AppData/LocalLow/VRChat/VRChat --scale 1.2 --operator <識別子> --out "$D/attestation.json"
+```
+
+`$D/attestation.json` を開き、目で見たこと（`capture2.head_tilt_visible_in_mirror`、`visual` の各項目）を `true` / `false` / 色の名前で書く。
+空（null）のままの項目は UNASSESSED になる。それから判定する。
+
+```bash
 python3 experiments/VRCClientValidationP4/judge_captures_p4.py \
   --capture1 "$D/capture1.decoded.json" --capture2 "$D/capture2.decoded.json" --capture3 "$D/capture3.decoded.json" \
   --capture4 "$D/capture4.decoded.json" --capture5a "$D/capture5a.decoded.json" --capture5b "$D/capture5b.decoded.json" \
@@ -112,8 +134,39 @@ python3 experiments/VRCClientValidationP4/judge_captures_p4.py \
 
 ## Material Contacts（MC-1〜MC-4、別の日でよい）
 
-**未実施・未確認の手順**。VRChat SDK 3.10.6 以上の分離プロジェクトで、上の 1 の後に、頭部に Contact Receiver を足し、
-Material Contacts（Write to Shaders）の対象 Renderer に `P4Card24` を、名前に `KdHead` を指定する（Shader の配列は
-`_VRChatContact_Transforms_KdHead[9]`）。SDK 3.10.6 の画面の項目名は、手元の SDK（3.10.5）では確かめられないため、実際の画面で合わせること。
-receiver がないと card 24 は「行列なし」になり、MC-1 は FAIL ではなく UNASSESSED として扱う。receiver を付けたら、証明の
-`capture1.material_contacts_receiver` を `true` にする。
+**未実施・未確認の手順**。必要なのは VRChat SDK を 3.10.6 以上にすることだけで、Unity は **2022.3.22f1 のまま**にする
+（VRChat のクライアントは Unity 6 に移ったが、アバターを作る側は 2022.3.22f1 のままで、Unity 6 からのアップロードは受け付けられない）。
+商用のアバターが入っている既存のプロジェクトは開かない・更新しない。
+
+公開の資料（Contacts の Material Contacts の節、SDK 3.10.6 の release notes）から分かること:
+
+- Contact Receiver の「Write to Shaders」を有効にすると、receiver の近くの Contact Sender の情報が、指定した Renderer（4 つまで）の Material に渡る。
+- Shader の配列は `float4x4 _VRChatContact_Transforms_<名前>[9]` と `float4 _VRChatContact_Data_<名前>[9]`。0〜7 が近い sender（8 つまで）、
+  **8 が receiver の root の Transform**。`<名前>` は receiver の Parameter、または「Shader Parameter Override」に書いた名前。
+  宣言は `Packages/com.vrchat.base/ShaderLibrary/VRCContacts.cginc` にある。
+- card 24 は `_VRChatContact_Transforms_KdHead[8]`（receiver の root）を読むので、名前を `KdHead` にする。
+- 資料に書いていないこと: 行列がアバタースケールを含むか（MC-2）、他人のアバター・鏡・Camera でも更新されるか（MC-4）。これを確かめるのが MC の撮影。
+
+手順:
+
+1. VRChat Creator Companion（VCC）で、**新しい空の** Avatar のプロジェクトを作る（例: `C:\Temp\VLat-SDK-MC`、Unity 2022.3.22f1）。
+   「Manage Project」で VRChat SDK - Base と Avatars が **3.10.6 以上**であることを確かめる（古ければ更新する）。このプロジェクトは SDK の取得元にするだけ。
+2. 上の 1 と同じ手順で、**別の**隔離プロジェクトを作る（SDK の取得元は 3.10.5 のプロジェクトのまま。prepare は 3.10.5 に固定している）。
+
+   ```bash
+   python3 experiments/VRCClientValidationP4/prepare_client_p4_project.py \
+     --sdk-project '<SDK 3.10.5 のプロジェクト>' --output /mnt/c/Temp/VLat-Client-P4-MC
+   python3 experiments/VRCClientValidationP4/use_sdk_for_material_contacts.py \
+     --sdk-project /mnt/c/Temp/VLat-SDK-MC --project /mnt/c/Temp/VLat-Client-P4-MC
+   ```
+
+   2 つ目のコマンドが、SDK の 2 つのパッケージだけを 3.10.6 以上のものに置き換え、版と SHA-256 を `material-contacts-sdk.json` に書く。
+   `VRCContacts.cginc` が見つからないという警告が出たら、SDK の資料と合わせる。
+3. 上の 1 の Unity の batch（`RunBatch`）と `collect_preflight_p4.py` を、`VLat-Client-P4-MC` に対して実行し、`PASS 36/36` を確かめる（SDK を変えても card が同じに描かれること）。
+4. Unity Hub で `C:\Temp\VLat-Client-P4-MC` を開き、`VLatClientDiagnosticP4` の頭の骨（Hierarchy で `Head` を検索）に **VRC Contact Receiver** を足す。
+   - 形は球、半径 0.1 くらい。Collision Tags に任意の名前（例: `KdTest`）。**Allow Self** を有効にする。
+   - **Write to Shaders** を有効にし、Renderer に `P4Card24` を入れ、名前（Parameter か Shader Parameter Override）を **`KdHead`** にする。
+   - sender が 1 つもないと配列が埋まらない場合に備えて、胸の骨（`Chest`）に **VRC Contact Sender** を足し、同じ Collision Tag、receiver に届く半径にする。
+   - SDK 3.10.6 の画面の項目名は、手元の SDK（3.10.5）では確かめられないため、実際の画面で合わせる。
+5. Build & Test して、上の 3 の撮影 1 と同じように撮る（スケール ≠ 1）。証明の `capture1.material_contacts_receiver` を `true` にする。
+   receiver がないと card 24 は「行列なし」になり、MC-1 は FAIL ではなく UNASSESSED として扱う。

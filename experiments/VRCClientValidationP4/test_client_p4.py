@@ -4,10 +4,14 @@ The card protocol and decoder are P3's (experiments/VRCClientValidationP3, teste
 """
 from __future__ import annotations
 
+import json
 import math
 import re
+import struct
 import sys
+import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "VRCClientValidationP3"))
 import collect_preflight_p4 as collect  # noqa: E402
+import fill_attestation_p4 as fill  # noqa: E402
+import use_sdk_for_material_contacts as mc_sdk  # noqa: E402
 import judge_captures_p4 as judge  # noqa: E402
 
 SETUP = (HERE / "Overlay/Editor/ClientP4Setup.cs").read_text(encoding="utf-8")
@@ -174,11 +180,137 @@ class JudgeTests(unittest.TestCase):
     def test_camera_and_vr_captures(self):
         photo = {"cards": [entry(20, False, camera_mode=1, d_photo=0.0002)]}
         self.assertEqual(judge.judge(None, None, None, photo, None, None)["view_handheld_camera"]["verdict"], "PASS")
+        # A card seen in a mirror inside the photo is drawn by the mirror camera (about 2 m from the photo camera): not used, not a FAIL.
+        with_mirror = {"cards": photo["cards"] + [entry(20, True, mirror_mode=2, camera_mode=2, d_photo=1.9)]}
+        out = judge.judge(None, None, None, with_mirror, None, None)["view_handheld_camera"]
+        self.assertEqual((out["verdict"], out["mirrored_cards_not_used"]), ("PASS", [(2, 2)]))
+        only_mirror = {"cards": [entry(20, True, mirror_mode=2, camera_mode=2, d_photo=1.9)]}
+        self.assertEqual(judge.judge(None, None, None, only_mirror, None, None)["view_handheld_camera"]["verdict"], "UNASSESSED")
+        wrong = {"cards": [entry(20, False, camera_mode=0, d_photo=0.0)]}
+        self.assertEqual(judge.judge(None, None, None, wrong, None, None)["view_handheld_camera"]["verdict"], "FAIL")
         down, mirror = {"cards": [entry(26, False, stereo=1, ipd=0.063)]}, {"cards": [entry(20, True, mirror_mode=1, d_mirror=0.0316)]}
         out = judge.judge(None, None, None, None, judge.merge(down, mirror), None)
         self.assertEqual((out["VR_stereo"]["verdict"], out["view_VR_mirror"]["verdict"]), ("PASS", "PASS"))
         self.assertEqual(judge.judge(None, None, None, None, judge.merge(None, mirror), None)["VR_stereo"]["verdict"], "UNASSESSED")
         self.assertIsNone(judge.merge(None, None))
+
+
+def png_with_text(width, height, text):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    raw = b"".join(b"\0" + b"\0\0\0" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"tEXt", text.encode()) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+# Fake IDs are built at run time so that no ID-shaped literal sits in the repository (check_public_export.py).
+FAKE_UUID = "-".join(c * n for c, n in zip("01234", (8, 4, 4, 4, 12)))
+FAKE_LOG = """2026.12.04 18:29:05 Debug      -  Arg: --no-vr
+2026.12.04 18:29:07 Debug      -  [UserInfoLogger] Environment Info:
+    VRChat Build: 2026.4.2p1-1954-15415d008d-Release
+    Unity Version: 6000.0.67f1-DWR
+    Store: Steam
+    Platform: standalonewindows
+    Device Model: SomeVendor Desktop XYZ
+    Graphics Device Version: Direct3D 11.0 [level 11.1]
+    XR Device: None
+2026.12.04 18:29:20 Debug      -  [Behaviour] Joining wrld_{id}:12345~private(usr_{id})
+2026.12.04 18:29:21 Debug      -  [Behaviour] Entering Room: Secret World Name
+2026.12.04 18:29:27 Debug      -  [Behaviour] Switching SomeDisplayName to avatar MyOwnAvatarName
+2026.12.04 18:29:51 Debug      -  [Behaviour] Switching SomeDisplayName to avatar SDK: VLatClientDiagnosticP4
+2026.12.04 18:29:52 Debug      -  Loading Avatar Data:local:sdk_VLatClientDiagnosticP4
+2026.12.04 18:30:10 Debug      -  [Behaviour] Switching OtherPlayer to avatar avtr_{id}
+2026.12.04 18:40:00 Debug      -  [Behaviour] OnPlayerLeft SomeDisplayName (usr_{id})
+""".replace("{id}", FAKE_UUID)
+SECRETS = ("SomeDisplayName", "MyOwnAvatarName", "OtherPlayer", "Secret World Name", "wrld_", "usr_", "avtr_", FAKE_UUID, "SomeVendor", "Author")
+
+
+class FillAttestationTests(unittest.TestCase):
+    def test_fills_metadata_and_never_copies_names_or_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            (tmp / "logs/output_log_2026-12-04_18-29-01.txt").write_text(FAKE_LOG, encoding="utf-8")
+            (tmp / "logs/output_log_2026-12-04_14-16-29.txt").write_text("2026.12.04 14:16:30 Debug - x\n2026.12.04 14:34:00 Debug - y\n")
+            files = {}
+            for name, stamp in (("capture1", "183155"), ("capture2", "183206"), ("capture3", "183224")):
+                files[name] = tmp / ("Screenshot 2026-12-04 %s.png" % stamp)
+                files[name].write_bytes(png_with_text(4, 3, "Author\0SomeDisplayName wrld_" + FAKE_UUID + " Secret World Name"))
+            template = json.loads((HERE / "attestation-template.json").read_text(encoding="utf-8"))
+            out = fill.fill(template, files, tmp / "logs", 1.2, "owner", None)
+        text = json.dumps(out, ensure_ascii=False)
+        for secret in SECRETS:
+            self.assertNotIn(secret, text)
+        self.assertEqual(out["date"], "2026-12-04")
+        self.assertEqual(out["client_build"],
+                         "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])")
+        self.assertEqual(out["avatar"], "SDK: VLatClientDiagnosticP4 (Build & Test, local:sdk_, not uploaded)")
+        self.assertEqual(out["metadata"]["log_file"], "output_log_2026-12-04_18-29-01.txt")
+        self.assertEqual((out["capture1"]["captured_at"], out["capture1"]["captured_at_source"]), ("2026-12-04T18:31:55", "file name"))
+        self.assertEqual((out["capture3"]["mode"], out["capture1"]["image_size"]), ("Desktop", [4, 3]))
+        self.assertEqual(out["capture1"]["avatar_scale_setting"], 1.2)
+        for human in (out["capture2"]["head_tilt_visible_in_mirror"], *out["visual"].values()):
+            self.assertIsNone(human)
+        # metadata fills the header, not the visual items, so the attestation is not complete
+        self.assertFalse(judge.judge(None, None, None, None, None, out)["attestation_complete"])
+        out["visual"] = {k: True for k in out["visual"]}
+        self.assertTrue(judge.judge(None, None, None, None, None, out)["attestation_complete"])
+
+    def test_capture_time_from_vrchat_photo_names(self):
+        for name in ("VRChat_2026-12-04_18-40-12.345_1920x1080.png", "VRChat_1920x1080_2026-12-04_18-40-12.345.png"):
+            self.assertEqual(fill.NAME_TIME.search(name).groups(), ("2026", "12", "04", "18", "40", "12"))
+
+    def test_vr_from_xr_device(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "output_log_x.txt"
+            log.write_text(FAKE_LOG.replace("Arg: --no-vr", "Arg: --foo").replace("XR Device: None", "XR Device: OpenXR Display"))
+            self.assertEqual(fill.read_log(log, fill.dt.datetime(2026, 12, 4, 18, 35))["mode"], "VR (XR device: OpenXR Display)")
+            # a test avatar loaded after the capture is not reported
+            self.assertIsNone(fill.read_log(log, fill.dt.datetime(2026, 12, 4, 18, 29, 40))["local_test_avatar"])
+
+
+class MaterialContactsSdkTests(unittest.TestCase):
+    @staticmethod
+    def project(root, version, inputs=True, include=False):
+        for name in mc_sdk.PACKAGES:
+            (root / "Packages" / name).mkdir(parents=True)
+            (root / "Packages" / name / "package.json").write_text(json.dumps({"name": name, "version": version}))
+        if include:
+            (root / "Packages" / mc_sdk.CONTACTS_INCLUDE).parent.mkdir(parents=True)
+            (root / "Packages" / mc_sdk.CONTACTS_INCLUDE).write_text("// contacts")
+        if inputs:
+            (root / "client-p4-inputs.json").write_text("{}")
+        return root
+
+    def test_replaces_only_the_sdk_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            sdk = self.project(tmp / "sdk", "3.10.6", inputs=False, include=True)
+            p4 = self.project(tmp / "p4", "3.10.5")
+            (p4 / "Assets").mkdir()
+            (p4 / "Assets/keep.txt").write_text("keep")
+            record = mc_sdk.use_sdk(sdk, p4)
+            self.assertEqual((record["sdk_before"]["com.vrchat.base"]["version"], record["sdk_after"]["com.vrchat.avatars"]["version"]),
+                             ("3.10.5", "3.10.6"))
+            self.assertTrue(record["contacts_include_present"])
+            self.assertEqual((p4 / "Assets/keep.txt").read_text(), "keep")
+            self.assertTrue((p4 / "material-contacts-sdk.json").is_file())
+
+    def test_refuses_old_or_mixed_sdk_and_unprepared_projects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            p4 = self.project(tmp / "p4", "3.10.5")
+            old = self.project(tmp / "old", "3.10.5", inputs=False)
+            with self.assertRaises(SystemExit):
+                mc_sdk.use_sdk(old, p4)
+            mixed = self.project(tmp / "mixed", "3.10.6", inputs=False)
+            (mixed / "Packages/com.vrchat.avatars/package.json").write_text(json.dumps({"version": "3.10.5"}))
+            with self.assertRaises(SystemExit):
+                mc_sdk.use_sdk(mixed, p4)
+            new = self.project(tmp / "new", "3.11.0", inputs=False)
+            with self.assertRaises(SystemExit):
+                mc_sdk.use_sdk(new, self.project(tmp / "plain", "3.10.5", inputs=False))
+            self.assertEqual(mc_sdk.use_sdk(new, p4)["sdk_after"]["com.vrchat.base"]["version"], "3.11.0")
 
 
 class PreflightCheckTests(unittest.TestCase):

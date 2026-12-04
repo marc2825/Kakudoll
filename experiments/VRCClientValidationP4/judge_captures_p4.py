@@ -160,13 +160,19 @@ def judge(c1, c2, c3, c4, c5, attestation):
         out["MC-2"] = verdict("UNASSESSED", "needs MC-1")
     out["MC-3"] = verdict("UNASSESSED", "lag needs a fast head turn (optional video); not decided from still captures")
     out["MC-4"] = verdict("UNASSESSED", "needs a second client (optional)")
-    photo = [c["fields"] for c in (c4 or {}).get("cards", [])]
+    # Capture 4: only cards the photo camera sees DIRECTLY. A card seen in a mirror inside the photo is drawn by the mirror's camera,
+    # which sits behind the mirror, so its distance to the photo camera is never 0 (changed 2026-12-04 before any capture 4).
+    photo = [c["fields"] for c in (c4 or {}).get("cards", []) if not c["mirrored"]]
+    in_mirror = [c["fields"] for c in (c4 or {}).get("cards", []) if c["mirrored"]]
+    mirror_modes = [(f["mirror_mode"], f["camera_mode"]) for f in in_mirror]
     if photo:
         ok = all(f["camera_mode"] in (1, 2) and f["view_valid"] == 1 and f["d_photo"] <= SAME_POINT_M for f in photo)
         out["view_handheld_camera"] = verdict("PASS" if ok else "FAIL", "handheld camera: camera mode 1/2, effect on, draw position = photo camera",
-                                              modes=[(f["mirror_mode"], f["camera_mode"]) for f in photo], d_photo=[f["d_photo"] for f in photo])
+                                              modes=[(f["mirror_mode"], f["camera_mode"]) for f in photo], d_photo=[f["d_photo"] for f in photo],
+                                              mirrored_cards_not_used=mirror_modes)
     else:
-        out["view_handheld_camera"] = verdict("UNASSESSED", "no card decoded in capture 4")
+        out["view_handheld_camera"] = verdict("UNASSESSED", "no card decoded directly in capture 4 (point the camera at the avatar, not at a mirror)",
+                                              mirrored_cards_not_used=mirror_modes)
     vr_direct = [c["fields"] for c in (c5 or {}).get("cards", []) if not c["mirrored"]]
     vr_mirror = [c["fields"] for c in (c5 or {}).get("cards", []) if c["mirrored"]]
     ipd = next((f["ipd"] for f in vr_direct if f["stereo"] == 1 and f["ipd"] > 0), None)
@@ -186,7 +192,10 @@ def judge(c1, c2, c3, c4, c5, attestation):
                             ("negative_tile", "negative_tile_colour", "magenta"), ("proof_texture", "proof_texture_seen", True)):
         value = visual.get(key)
         out[item] = verdict("UNASSESSED" if value is None else ("PASS" if value == good else "FAIL"), "operator attestation (visual)", attested=value)
-    out["attestation_complete"] = bool(attestation) and all((attestation or {}).get(k) for k in ("operator", "date", "client_build"))
+    # Informational (not a criterion): the header is filled AND the operator has answered every visual item.
+    # Metadata alone (fill_attestation_p4.py) fills the header but never the visual items.
+    out["attestation_complete"] = (bool(attestation) and all((attestation or {}).get(k) for k in ("operator", "date", "client_build"))
+                                   and bool(visual) and all(v is not None for v in visual.values()))
     return out
 
 

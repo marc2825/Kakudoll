@@ -84,7 +84,7 @@ def main() -> int:
         marker["problems"] = check_marker(card.read_png(source / marker["file"]), marker)
         failures += bool(marker["problems"])
         print(("FAIL " if marker["problems"] else "PASS ") + marker["file"], marker["problems"], marker.get("offset_px"))
-    for extra in ("preflight-p4.json", "p4-avatar-preview.png", "../client-p4-inputs.json"):   # inputs: overlay SHA-256 and commit
+    for extra in ("preflight-p4.json", "p4-avatar-preview.png", "../client-p4-inputs.json", "../material-contacts-sdk.json"):   # inputs: overlay SHA-256 and commit
         if (source / extra).exists():
             shutil.copy2(source / extra, target / Path(extra).name)
     total = len(rows) + len(first_person) + len(markers)

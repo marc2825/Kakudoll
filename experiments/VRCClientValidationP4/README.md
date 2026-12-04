@@ -1,7 +1,9 @@
 # P4 実機診断（P3 の作り直し: 一人称の card 26 と、変化で測る P1）
 
-状態（2026-12-04）: VRChat Desktop で撮り直した 4 枚で、**Desktop の項目（鏡と一人称）がすべて PASS**（操作者の証明はまだない。[記録](results/2026-12-04-vrchat-desktop-trial-r2/README.md)）。
-**手持ち Camera・VR・目視の項目・Material Contacts は未実施**。以下は作成時（同日）の状態:作ったのは、診断アバター（Unity Editor の preflight まで）、
+状態（2026-12-04）: VRChat Desktop で撮り直した 4 枚で、**Desktop の項目（鏡と一人称）がすべて PASS**（証明はファイルとログから埋めた部分だけで、目視の項目は空。
+[記録](results/2026-12-04-vrchat-desktop-trial-r2/README.md)）。**手持ち Camera・目視の項目・Material Contacts は未実施。VR（撮影 5a・5b）は後日**。
+撮影 4 は、撮る前に判定の誤り（写真の中の鏡に写った card は必ず FAIL になる）に気づき、アバターを直接撮る形に変えた（[CRITERIA.md](CRITERIA.md) の変更の注）。
+以下は作成時（同日）の状態:作ったのは、診断アバター（Unity Editor の preflight まで）、
 判定基準（[CRITERIA.md](CRITERIA.md)、凍結）、撮影の手順（[CAPTURE_PROCEDURE.md](CAPTURE_PROCEDURE.md)、撮影 5 回・6 枚・約 1 時間）、判定のスクリプトと試験。
 Material Contacts の card（MC-1〜MC-4）は、VRChat SDK 3.10.6 以上の分離プロジェクトが要るため **未実施**（card 24 の Material だけ作った。receiver は付けていない）。
 
@@ -49,7 +51,9 @@ card の符号（VLP3）・復号器・Shader は P3（[../VRCClientValidationP3
 | `collect_preflight_p4.py` | preflight の画像を復号して期待値と比べ、summary.json と SHA256SUMS を書く（P3 の確認に、鏡像でないこと・一人称の再現を足した） |
 | `judge_captures_p4.py` | 撮影（1・2・3・4・5a・5b）の復号結果と操作者の証明から、[CRITERIA.md](CRITERIA.md) の判定を出す |
 | `test_client_p4.py` | card 26 の配置（Setup のコードから数値を読む）、判定、preflight の確認の試験 |
-| `attestation-template.json` | 操作者の証明の雛形（撮影の前に書き始める） |
+| `attestation-template.json` | 操作者の証明の雛形 |
+| `fill_attestation_p4.py` | 証明の機械で読める部分（日時・SHA-256・クライアントの版・Desktop か VR か・Build & Test のアバター）を、ファイル名と VRChat のログから埋める。表示名・ID・world の名前・PNG の文字情報は読まない |
+| `use_sdk_for_material_contacts.py` | 別の隔離プロジェクトの SDK パッケージだけを 3.10.6 以上に置き換える（Material Contacts 用。未実施） |
 
 撮影した PNG の復号には P3 の [decode_card_p3.py](../VRCClientValidationP3/decode_card_p3.py) を使う。
 
@@ -64,7 +68,7 @@ card 26 がちょうど 1 回、鏡像でなく読め、値（列の長さ・‖
 
 | 試験 | 判定 | 値 | 基準（測定の前に固定） |
 |---|---|---|---|
-| 単体試験（`test_client_p4.py`） | **PASS** | 11 件 | |
+| 単体試験（`test_client_p4.py`） | **PASS** | 17 件（証明の自動入力が名前・ID を写さないこと、撮影 4 で鏡に写った card を使わないこと、SDK の差し替えを含む） | |
 | Unity Editor の preflight 1 回目（2022.3.22f1、SDK 3.10.5） | **FAIL** | 32 / 36。card 28 枚・marker 4 枚は PASS。一人称の再現 4 枚で card 26 が読めない: z 0.25 に置いた card 26 が、土台のアバターの診断用の card（z 0.23 の壁）に半分隠れた。card 26 を壁の手前に移し、壁と交わらないことを単体試験に足した | [collect_preflight_p4.py](collect_preflight_p4.py) の許容 |
 | 2 回目 | **FAIL** | 35 / 36。一人称の再現はスケール 1 の 3 枚が PASS（1 セル 8.3〜9.2 px、鏡像でない）。スケール 2 の 1 枚で ‖n‖・world スケールが 1.0（期待 2.0）: preflight 全体が Editor の 1 フレームの中で動き、Unity は Renderer を有効にし直したときだけ skinning をやり直すため、スケール 1 の skinning のまま描かれた（Editor の preflight だけの問題）。描く前に Renderer を有効にし直すようにした | 同上 |
 | 3 回目 | 自動の確認は **PASS**、全体の画像に不具合 | 36 / 36（一人称の再現 4 枚とも card 26 が鏡像でなく読め、1 セル 8.3〜9.2 px、値も期待どおり）。ただし確認していない全体の画像（`p4-avatar-preview.png`）が、最後の一人称の再現（スケール 2、頭を縮めた状態）の skinning のまま描かれていた（体が大きく、頭の箱がない）。描く前に、有効な skinned Renderer をすべて有効にし直すようにした（画像を描くたびに） | 同上 |
@@ -72,7 +76,8 @@ card 26 がちょうど 1 回、鏡像でなく読め、値（列の長さ・‖
 | Player 用の Shader のコンパイル（AssetBundle） | **PASS** | | |
 | VRChat クライアント（2026-12-04 の試し撮り、Desktop 4 枚、証明なし） | 一部 | scale・P2・H1（H1）・鏡の視点が PASS。P1 は撮影 2 を trial2 とすると PASS（R = 8.57°）、手順どおりの trial3 では card 20 が読めず UNASSESSED（同じ頭の frame の card 23 では R = 21.45°）。一人称（card 26）は撮れていない（約 40° しか見下ろしていない）。card 24 は MC の variant で「行列なし」（receiver なし、設計どおり）。[記録](results/2026-12-04-vrchat-desktop-trial/README.md) | [CRITERIA.md](CRITERIA.md) |
 | VRChat クライアント（2026-12-04 の撮り直し、Desktop 4 枚、証明なし） | Desktop の項目はすべて PASS | scale・P2・H1（H1）・**P1（R = 9.10°）**・鏡の視点・**通常の pass・Head Chop（card 26、1 セル 7.9 px）**・P2（一人称）が PASS。MC は receiver なしで UNASSESSED（設計どおり）。[記録](results/2026-12-04-vrchat-desktop-trial-r2/README.md) | [CRITERIA.md](CRITERIA.md) |
-| VRChat クライアント（手持ち Camera・VR、目視の証明） | **未実施** | | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（手持ち Camera、目視の証明） | **未実施** | | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（VR、撮影 5a・5b） | **未実施**（後日） | | [CRITERIA.md](CRITERIA.md) |
 | Material Contacts（SDK 3.10.6 以上） | **未実施** | | |
 
 結果のフォルダ: [results/](results/)（preflight は画像・summary.json・SHA256SUMS）。
