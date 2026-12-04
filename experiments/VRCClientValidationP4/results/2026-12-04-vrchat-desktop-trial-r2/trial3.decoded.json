@@ -1,0 +1,43 @@
+{
+  "file": "trial3 (screenshot pasted into the working session; image not kept in the repository)",
+  "sha256": "0fd9ac082f3af81086dbca98c3836566e23216080f780035a93ebf5ad84c8bea",
+  "width": 1920,
+  "height": 1041,
+  "cards": [
+    {
+      "card_id": 25,
+      "mirrored": true,
+      "px_per_cell": 6.81,
+      "equalised": false,
+      "fields": {
+        "version": 1,
+        "card_id": 25,
+        "mirror_mode": 2,
+        "camera_mode": 0,
+        "face_mirror": 0,
+        "stereo": 0,
+        "eye_index": 2,
+        "view_valid": 1,
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.2044812144289743,
+        "tangent_len": 1.2044812144289743,
+        "world_scale": 1.2044812144289743,
+        "s1_ratio": 1.0,
+        "yaw": 0.703125,
+        "pitch": 7.714285714285708,
+        "d_mirror": 1.7236281407424317e-06,
+        "d_screen": 1.8901757989730326,
+        "d_photo": 0.0,
+        "d_mid_screen": 0.0,
+        "ipd": 0.0,
+        "status": 58,
+        "time": 174.8125,
+        "reserved": 0
+      },
+      "word": "1660b0004001000408b022c08b00040445783d6468000000001d05768000dbe96d3f"
+    }
+  ],
+  "decoder": "card_p3 VLP3 v1"
+}
