@@ -54,10 +54,10 @@ namespace VLat.Core.Evaluation
             _pitchWeights = new double[Math.Max(1, _pitchKeys.Length)];
         }
 
-        /// <summary>Yawの支持区間の開始。</summary>
         /// <summary>キーとキーの間が直線か（v0.5）。</summary>
         public bool Linear { get; }
 
+        /// <summary>Yawの支持区間の開始。</summary>
         public double SupportStart { get; }
 
         /// <summary>Yawの支持区間の終了。</summary>
