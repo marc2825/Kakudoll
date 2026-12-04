@@ -1,10 +1,13 @@
-# 2026-12-04 VRChat クライアントでの P4 の撮り直し（Desktop、4 枚）
+# 2026-12-04 VRChat クライアントでの P4 の撮り直し（Desktop、画面 4 枚と手持ち Camera の写真 3 枚）
 
 1 回目の試し撮り（[../2026-12-04-vrchat-desktop-trial/README.md](../2026-12-04-vrchat-desktop-trial/README.md)）の後、撮影 2・3 の目安を直した手順で撮り直した。
-P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変えていない。
-操作者の証明（[attestation.json](attestation.json)）は、ファイルと VRChat のログから機械で読める部分だけを
-[fill_attestation_p4.py](../../fill_attestation_p4.py) で埋めたもの（日時・SHA-256・画像の大きさ・クライアントの版・Desktop・Build & Test のアバター）と、
-操作者の申告（スケール 1.2、識別子 owner、手順からのずれ）。**目視の項目と「撮影 2 で鏡の中の頭が傾いて見えたか」は空のまま**で、目視の項目は UNASSESSED。
+P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変えていない。同じ VRChat のセッションで、手持ち Camera の写真（撮影 4）も撮った。
+操作者の証明（[attestation.json](attestation.json)）:
+
+- ファイルと VRChat のログから [fill_attestation_p4.py](../../fill_attestation_p4.py) で埋めた部分: 日時・SHA-256・画像の大きさ・クライアントの版・Desktop・Build & Test のアバター。
+- 操作者の申告: スケール 1.2、識別子 owner、手順からのずれ。
+- 操作者の答え（**撮影 1〜3 の約 30 分後に記憶で**。手順は撮影の直後）: 撮影 2 で鏡の中の頭が傾いて見えた、長い腕の球が輪の中心にあった、
+  照準の輪が同心円だった、点滅が見えた、市松模様が見えた。**タイルの色（S1・負対照）は覚えていない**ので空のまま。
 
 - アバター: Build & Test のみ（アップロードしていない）。card 24 が Material Contacts の variant（status の bit 6）なので P4 の build。
 - クライアント: VRChat 2026.4.2p1-1954-15415d008d-Release（Unity 6000.0.67f1-DWR、Steam、standalonewindows、Direct3D 11.0）、Desktop
@@ -14,6 +17,8 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
   この SHA-256 は操作者の手元の元ファイルのものと一致する（元ファイルから計算し直して確かめた）。
 - 番号は撮った順（ファイル名の時刻 18:31:55・18:32:06・18:32:16・18:32:24）。同じ場所（鏡の Camera と画面の Camera の距離 1.882〜1.899 m）。
 - 撮影 1 = trial1（水平）、撮影 2 = trial2（少し見下ろす）、撮影 3 = trial4（ほぼ真下）。trial3（その間、card 25 だけ）は判定に使わない。
+- VRChat の手持ち Camera の写真（PNG、1920 × 1080）3 枚: photo1（18:55:44）・photo2（18:56:19）は鏡を撮ったもの（前の手順）、
+  **photo3（18:57:33）がアバターを直接撮った撮影 4**。ログは同じセッション（Desktop）。
 
 ## 復号できた card
 
@@ -23,6 +28,9 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
 | trial2 | 少し見下ろす | 鏡の中の 20・21・23・24・25 | 6.0〜6.7 |
 | trial3 | さらに見下ろす | 鏡の中の 25 | 6.8 |
 | trial4 | ほぼ真下（一人称） | **直接の 26** | 7.9 |
+| photo1 | 手持ち Camera で鏡を撮る | 鏡の中の 20〜22 | 10.7〜10.8 |
+| photo2 | 同上 | 鏡の中の 20〜25 | 9.7〜10.6 |
+| photo3 | 手持ち Camera でアバターを直接撮る（撮影 4） | 直接の 20〜25（**画像は鏡像として読まれた**、下） | 8.8〜9.4 |
 
 ## P4 の基準での判定（[verdicts-p4.json](verdicts-p4.json)）
 
@@ -36,10 +44,26 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
 | 視点（通常の pass・Head Chop） | **PASS** | card 26（直接、鏡像でない）: mirror mode 0、camera mode 0、効果あり、描画位置と画面の Camera の差 0 mm。status 42（行列あり・効果あり・画面の Camera の位置あり、鏡の Camera の位置なし）。直接読めた頭の card 0 枚 |
 | P2（一人称） | **PASS** | card 26: ‖n‖ / world スケール = 1.000（1.204 / 1.2045） |
 | MC-1・MC-2 | UNASSESSED | card 24: Material Contacts の variant、行列なし（receiver を付けていない。設計どおり） |
-| 手持ち Camera・VR | UNASSESSED | 撮っていない（VR は後日） |
-| 目視の項目 | UNASSESSED | 証明の目視の項目が空 |
+| 視点（手持ち Camera、P4 の基準） | UNASSESSED | photo3 の 6 枚とも、復号器が鏡像と読んだので「直接写った card」が 0 枚（下） |
+| 視点（手持ち Camera、P5 の基準） | **事後の確認のみ**（判定にしない） | card 20〜23・25: mirror mode 0、camera mode 2、効果あり、描画位置と写真の Camera の差 0 mm。規則は photo3 を見た後に書いた |
+| VR | UNASSESSED | 撮っていない（後日） |
+| S1（長い腕）・照準の輪・proof の模様 | PASS | 操作者の答え（記憶による） |
+| 負対照のタイル | UNASSESSED | 操作者が色を覚えていない |
 
-`attestation_complete` は false（ヘッダーは埋まっているが、目視の項目に答えがない）。
+`attestation_complete` は false（タイルの色が空）。目視の項目は、負対照のタイルがマゼンタであることを前提にしている（シアンなら無効）。
+画像から読める色（操作者の証明ではない）は下の「記録だけの値」にある。
+
+`verdicts-p4.json` の `view_handheld_camera_p5` は PASS と出るが、上のとおり事後の確認で、判定ではない。
+
+## 撮影 4（手持ち Camera）で分かったこと
+
+1. **VRChat が保存した写真は左右が反転していた。** photo3 の card は、Shader の報告では写真の Camera が直接描いたもの（mirror mode 0、camera mode 2、
+   描画位置と `_VRChatPhotoCameraPos` の差 0 mm）なのに、画像では 6 枚とも鏡像に読めた。背景の world の文字も反転している。
+   P4 の判定は「鏡に写った card を除く」を画像の左右で行っていたので、1 枚も使えず UNASSESSED になった。
+2. **card 24 は写真でも効果なし**（Material Contacts の receiver がないため。設計どおり）。P4 の「全 card が効果あり」は、1 を直しても card 24 で FAIL になっていた。
+3. 1 と 2 を直した規則を P5 として凍結した（[CRITERIA.md](../../CRITERIA.md) の P5 の注）。P5 の判定には、凍結の後に撮る写真がもう 1 枚要る。
+4. 鏡を撮った写真（photo1・photo2）では、鏡の中の card が mirror mode 2、camera mode 2、描画位置と鏡の Camera の差 0 mm、写真の Camera との差 1.31 m・1.46 m。
+   写真のための鏡の pass は、鏡の Camera の位置で描かれる。撮影の前に直した点（鏡の中の card は写真の Camera の位置と一致しない）のとおりだった。
 
 記録だけの値（判定には使わない）:
 

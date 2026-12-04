@@ -24,6 +24,19 @@ P4 は P3（[../VRCClientValidationP3/CRITERIA.md](../VRCClientValidationP3/CRIT
 判定には直接写った card だけを使うようにした。写真の中の鏡に写った card は、鏡の向こうにある鏡用の Camera で描かれるので、
 描画位置と `_VRChatPhotoCameraPos` の差が 0 にならず（約 2 m）、「差 ≤ 1 mm」の基準で必ず FAIL になる。設計の誤りで、撮る前に気づいた。
 
+**P5（手持ち Camera の項目だけ。2026-12-04、最初の撮影 4 の後に凍結）**: 撮影 4（18:57 の写真）で、P4 の判定の誤りが 2 つ見つかった。
+この版の判定 `view_handheld_camera` は変えずに残し、その写真の結果は P4 の基準のまま（UNASSESSED）報告する。
+
+1. 「直接写った card」を、復号器の「鏡像か」（画像の左右）で選んでいた。VRChat が保存した写真は左右が反転していて（背景の文字も反転）、
+   写真の Camera が直接描いた card（Shader の mirror mode 0、描画位置と写真の Camera の差 0 mm）も鏡像として読まれ、1 枚も使われなかった。
+2. 「全 card が効果あり」としていたが、card 24 は Material Contacts の receiver がないと設計どおり効果なし（MC-1 と同じ理由）になる。
+   1 を直しても、card 24 のために FAIL になっていた。
+
+P5 の判定 `view_handheld_camera_p5`: 撮影 4 の card のうち、**Shader が鏡の pass でないと報告した card（mirror mode 0）**から card 24 を除いたものが、
+すべて camera mode 1 か 2、効果あり、描画位置と `_VRChatPhotoCameraPos` の差 ≤ 1 mm → PASS。1 枚でも満たさなければ FAIL。該当する card がなければ UNASSESSED。
+閾値は P4 と同じ。この規則は 18:57 の写真を見た後に書いたので、その写真に当てはめた結果は**事後の確認**で、判定にはしない。
+P5 の判定には、この規則の凍結の後に撮る写真が要る（手順は撮影 4 と同じ）。
+
 判定は 3 種類: **PASS**（基準を満たす証拠がある）、**FAIL**（反対の証拠がある）、**UNASSESSED**（証拠がない・足りない）。
 証拠のない項目を PASS にしない。CRC が通らない card は使わない（復号器は CRC の通った card だけを返す）。
 
@@ -49,6 +62,7 @@ P4 は P3（[../VRCClientValidationP3/CRITERIA.md](../VRCClientValidationP3/CRIT
 | 視点（Desktop の鏡） | 鏡の pass で効果が止まらず、描画位置 = 鏡の Camera の位置か | 撮影 1 の card 20（鏡の中）: mirror mode 2、camera mode 0、効果あり（view_valid）、描画位置と `_VRChatMirrorCameraPos` の差 ≤ 1 mm |
 | 視点（通常の pass・Head Chop） | 一人称（頭部が縮む）で破綻しないか | 撮影 3 の card 26（直接）: mirror 0、camera 0、効果あり、描画位置と `_VRChatScreenCameraPos` の差 ≤ 1 mm |
 | 視点（手持ち Camera） | 撮影で効果が止まらないか | 撮影 4 の直接写った全 card: camera mode 1 か 2、効果あり、描画位置と `_VRChatPhotoCameraPos` の差 ≤ 1 mm（鏡に写った card は使わない） |
+| 視点（手持ち Camera、P5） | 同じ | 撮影 4 の、Shader が mirror mode 0 と報告した card（card 24 を除く）: camera mode 1 か 2、効果あり、描画位置と `_VRChatPhotoCameraPos` の差 ≤ 1 mm（上の P5 の注。2026-12-04 18:57 の写真には事後の確認としてだけ当てはめる） |
 | VR のステレオ | ステレオの配列が届くか | 撮影 5a・5b の直接の card: stereo = 1、両眼の距離 45〜80 mm |
 | 視点（VR の鏡） | VR の鏡で中点を使えるか | 撮影 5a・5b の鏡の中の card: mirror mode 1、camera mode 0、描画位置（片眼）と `_VRChatMirrorCameraPos` の差 = 両眼の距離の半分 ± 5 mm |
 | MC-1 | Material Contacts の行列が Shader に届くか | 操作者が receiver を付けたと証明し、撮影 1 の card 24 が CRC を通り、行列あり（status bit 1）と Material Contacts（bit 6）→ PASS。行列なし → FAIL。receiver の証明がない・card 24 が読めない → UNASSESSED |

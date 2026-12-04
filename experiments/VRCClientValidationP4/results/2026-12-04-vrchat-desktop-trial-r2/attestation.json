@@ -24,7 +24,7 @@
     "file_sha256": "d161dc99a2a9ecf5d7f87d755ae3490f275eb817c5026beebae508a6e00092f9",
     "method": "Windows screen capture right after capture 1, same place and scale, looking down about 10 deg in the mirror (all six board cards readable) (PNG)",
     "looked_down_deg": null,
-    "head_tilt_visible_in_mirror": null,
+    "head_tilt_visible_in_mirror": true,
     "notes": "",
     "file_name": "スクリーンショット 2026-12-04 183206.png",
     "image_size": [
@@ -50,10 +50,17 @@
     "mode": "Desktop"
   },
   "capture4": {
-    "file_sha256": "",
+    "file_sha256": "fdfc727ea2568f9627621be53118f03fc5f3ff2372b105f31de61625b5f76759",
     "method": "VRChat handheld camera photo pointed at the avatar's front (about 0.7-1 m, chest height, no mirror) (PNG)",
-    "vr_or_desktop": "",
-    "notes": ""
+    "vr_or_desktop": "Desktop",
+    "notes": "The saved photo is flipped left-right: the cards drawn directly by the photo camera decode as mirror images, and world text is reversed.",
+    "file_name": "VRChat_2026-12-04_18-57-33.542_1920x1080.png",
+    "image_size": [
+      1920,
+      1080
+    ],
+    "captured_at": "2026-12-04T18:57:33",
+    "captured_at_source": "file name"
   },
   "capture5a": {
     "file_sha256": "",
@@ -67,14 +74,14 @@
     "notes": ""
   },
   "visual": {
-    "long_arm_centred": null,
-    "aiming_rings_concentric": null,
+    "long_arm_centred": true,
+    "aiming_rings_concentric": true,
     "s1_tile_colour": null,
     "negative_tile_colour": null,
-    "blink_seen": null,
-    "proof_texture_seen": null
+    "blink_seen": true,
+    "proof_texture_seen": true
   },
-  "deviations_from_procedure": "One extra screen capture between captures 2 and 3 (18:32:16, card 25 only); not used. Material Contacts receiver not added (SDK 3.10.5).",
+  "deviations_from_procedure": "One extra screen capture between captures 2 and 3 (18:32:16, card 25 only); not used. Two VRChat photos of the mirror before capture 4 (18:55:44, 18:56:19; the earlier procedure); not used for capture 4. Material Contacts receiver not added (SDK 3.10.5). Visual items answered from memory about 30 minutes after captures 1-3 (at 19:03) (the procedure asks for right after); tile colours not remembered.",
   "metadata": {
     "log_file": "output_log_2026-12-04_18-29-01.txt",
     "environment": {
@@ -107,16 +114,24 @@
       "capture3.file_sha256",
       "capture3.image_size",
       "capture3.captured_at",
+      "capture4.file_name",
+      "capture4.file_sha256",
+      "capture4.image_size",
+      "capture4.captured_at",
       "date",
       "client_build",
       "capture1.mode",
       "capture2.mode",
       "capture3.mode",
+      "capture4.vr_or_desktop",
       "avatar",
       "capture1.avatar_scale_setting (operator's value)",
       "operator (operator's value)",
-      "deviations_from_procedure (operator's value)"
+      "deviations_from_procedure (operator's value)",
+      "capture2.head_tilt_visible_in_mirror (operator's answer, from memory)",
+      "visual.long_arm_centred, aiming_rings_concentric, blink_seen, proof_texture_seen (operator's answers, from memory)",
+      "capture4.notes (from the decoded photo)"
     ],
-    "not_filled": "fields only the operator can see or know stay null (visual items, head tilt in capture 2, distances)"
+    "not_filled": "visual.s1_tile_colour and visual.negative_tile_colour (not remembered); distances"
   }
 }

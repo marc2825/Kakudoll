@@ -173,6 +173,22 @@ def judge(c1, c2, c3, c4, c5, attestation):
     else:
         out["view_handheld_camera"] = verdict("UNASSESSED", "no card decoded directly in capture 4 (point the camera at the avatar, not at a mirror)",
                                               mirrored_cards_not_used=mirror_modes)
+    # P5 rule for the same question (frozen 2026-12-04 AFTER the first capture 4; CRITERIA.md "P5"). The P4 item above is kept unchanged.
+    # A direct card is one the shader says was not drawn in a mirror pass (mirror mode 0): VRChat's saved photo can be flipped left-right,
+    # so the image's handedness does not say whether a card was seen in a mirror. Card 24 is left out: its effect needs a Material Contacts
+    # receiver, not a camera.
+    all_cards = [(c["card_id"], c["fields"]) for c in (c4 or {}).get("cards", [])]
+    direct = [(i, f) for i, f in all_cards if f["mirror_mode"] == 0 and i != 24]
+    if direct:
+        ok = all(f["camera_mode"] in (1, 2) and f["view_valid"] == 1 and f["d_photo"] <= SAME_POINT_M for _, f in direct)
+        out["view_handheld_camera_p5"] = verdict(
+            "PASS" if ok else "FAIL", "P5: cards drawn outside a mirror pass (shader mirror mode 0), card 24 excluded: camera mode 1/2, effect on, "
+            "draw position = photo camera", cards=[i for i, _ in direct], camera_modes=[f["camera_mode"] for _, f in direct],
+            view_valid=[f["view_valid"] for _, f in direct], d_photo=[f["d_photo"] for _, f in direct],
+            image_mirrored=[c["mirrored"] for c in c4["cards"] if c["fields"]["mirror_mode"] == 0 and c["card_id"] != 24])
+    else:
+        out["view_handheld_camera_p5"] = verdict("UNASSESSED", "P5: no card drawn outside a mirror pass in capture 4 (card 24 excluded)",
+                                                 mirror_pass_cards=[i for i, f in all_cards if f["mirror_mode"] != 0])
     vr_direct = [c["fields"] for c in (c5 or {}).get("cards", []) if not c["mirrored"]]
     vr_mirror = [c["fields"] for c in (c5 or {}).get("cards", []) if c["mirrored"]]
     ipd = next((f["ipd"] for f in vr_direct if f["stereo"] == 1 and f["ipd"] > 0), None)

@@ -188,6 +188,21 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(judge.judge(None, None, None, only_mirror, None, None)["view_handheld_camera"]["verdict"], "UNASSESSED")
         wrong = {"cards": [entry(20, False, camera_mode=0, d_photo=0.0)]}
         self.assertEqual(judge.judge(None, None, None, wrong, None, None)["view_handheld_camera"]["verdict"], "FAIL")
+
+    def test_camera_p5_uses_the_shader_mirror_mode_and_skips_card_24(self):
+        # The 2026-12-04 photo: drawn directly by the photo camera (mirror mode 0, d_photo 0) but the saved image is flipped,
+        # so the decoder reads every card as a mirror image. Card 24 has no receiver, so its effect is off.
+        flipped = {"cards": [entry(i, True, mirror_mode=0, camera_mode=2, d_photo=0.0) for i in (20, 21, 22, 23, 25)]
+                   + [entry(24, True, mirror_mode=0, camera_mode=2, d_photo=0.0, view_valid=0)]}
+        out = judge.judge(None, None, None, flipped, None, None)
+        self.assertEqual(out["view_handheld_camera"]["verdict"], "UNASSESSED")       # P4 rule (image handedness), kept as it was
+        self.assertEqual((out["view_handheld_camera_p5"]["verdict"], out["view_handheld_camera_p5"]["cards"]), ("PASS", [20, 21, 22, 23, 25]))
+        mirror_only = {"cards": [entry(20, True, mirror_mode=2, camera_mode=2, d_photo=1.3)]}
+        self.assertEqual(judge.judge(None, None, None, mirror_only, None, None)["view_handheld_camera_p5"]["verdict"], "UNASSESSED")
+        not_camera = {"cards": [entry(20, True, mirror_mode=0, camera_mode=0, d_photo=0.0)]}
+        self.assertEqual(judge.judge(None, None, None, not_camera, None, None)["view_handheld_camera_p5"]["verdict"], "FAIL")
+        only_24 = {"cards": [entry(24, False, camera_mode=2, d_photo=0.0, view_valid=0)]}
+        self.assertEqual(judge.judge(None, None, None, only_24, None, None)["view_handheld_camera_p5"]["verdict"], "UNASSESSED")
         down, mirror = {"cards": [entry(26, False, stereo=1, ipd=0.063)]}, {"cards": [entry(20, True, mirror_mode=1, d_mirror=0.0316)]}
         out = judge.judge(None, None, None, None, judge.merge(down, mirror), None)
         self.assertEqual((out["VR_stereo"]["verdict"], out["view_VR_mirror"]["verdict"]), ("PASS", "PASS"))
