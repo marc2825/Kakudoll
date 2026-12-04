@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Judge the three P3 captures against the frozen CRITERIA.md (thresholds below are the same numbers; change neither after capturing).
 
-    python3 experiments/VRCClientValidationP3/judge_captures_p3.py --capture1 c1.decoded.json --capture2 c2.decoded.json \
-        --capture3 c3.decoded.json --attestation attestation.json --out verdicts.json
+    python3 experiments/VRCClientValidationP3/judge_captures_p3.py --capture1 c1.decoded.json --capture1b c1b.decoded.json \
+        --capture2 c2.decoded.json --capture3 c3.decoded.json --attestation attestation.json --out verdicts.json
+
+Capture 1b (added 2026-12-04, before any procedure capture): the same place and scale as capture 1, looking down about 50 deg so that
+the chest card 25 is seen directly (at 30 deg it is below the frame with the default 60 deg field of view).
 
 Inputs are the JSON files written by decode_card_p3.py and the operator's attestation (template: attestation-template.json).
 A missing input makes the items that need it UNASSESSED; nothing is ever reported as PASS without its evidence.
@@ -46,7 +49,7 @@ def verdict(status, why, **values):
     return {"verdict": status, "why": why, **values}
 
 
-def judge(c1, c2, c3, attestation):
+def judge(c1, c2, c3, attestation, c1b=None):
     out = {}
     head = first(c1, 20, True)              # head-rigid card seen in the mirror (capture 1)
     chest = first(c1, 25, False) or first(c1, 25, True)
@@ -93,13 +96,16 @@ def judge(c1, c2, c3, attestation):
                                              mirror_mode=head["mirror_mode"], camera_mode=head["camera_mode"], d_mirror=head["d_mirror"])
     else:
         out["view_desktop_mirror"] = verdict("UNASSESSED", "card 20 not decoded in the mirror of capture 1")
-    direct = first(c1, 25, False)
+    # Card 25 seen directly: capture 1b (looking down about 50 deg); capture 1 only if it happens to show it.
+    source = c1b if first(c1b, 25, False) else c1
+    direct = first(source, 25, False)
     if direct:
         ok = direct["mirror_mode"] == 0 and direct["camera_mode"] == 0 and direct["view_valid"] == 1 and direct["d_screen"] <= SAME_POINT_M
         out["view_normal_pass_and_head_chop"] = verdict("PASS" if ok else "FAIL", "normal pass (first person, Head Chop active): chest card decodes, effect on, draw position = screen camera",
-                                                        d_screen=direct["d_screen"], head_cards_seen_directly=len([c for c in (c1 or {}).get("cards", []) if c["card_id"] in (20, 21, 22, 23) and not c["mirrored"]]))
+                                                        d_screen=direct["d_screen"], head_cards_seen_directly=len([c for c in (source or {}).get("cards", []) if c["card_id"] in (20, 21, 22, 23) and not c["mirrored"]]),
+                                                        capture="1b" if source is c1b else "1")
     else:
-        out["view_normal_pass_and_head_chop"] = verdict("UNASSESSED", "chest card 25 not decoded directly in capture 1")
+        out["view_normal_pass_and_head_chop"] = verdict("UNASSESSED", "chest card 25 not decoded directly in capture 1b (or 1)")
     mc = first(c1, 24, True)
     receiver = (attestation or {}).get("capture1", {}).get("material_contacts_receiver")
     if mc and receiver is not True:
@@ -149,11 +155,11 @@ def judge(c1, c2, c3, attestation):
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("capture1", "capture2", "capture3", "attestation"):
+    for name in ("capture1", "capture1b", "capture2", "capture3", "attestation"):
         p.add_argument("--" + name, type=Path)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    verdicts = judge(load(a.capture1), load(a.capture2), load(a.capture3), load(a.attestation))
+    verdicts = judge(load(a.capture1), load(a.capture2), load(a.capture3), load(a.attestation), load(a.capture1b))
     a.out.write_text(json.dumps(verdicts, indent=2) + "\n")
     for k, v in verdicts.items():
         print(k, v if isinstance(v, bool) else v["verdict"])

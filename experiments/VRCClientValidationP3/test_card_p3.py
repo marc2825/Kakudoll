@@ -143,6 +143,12 @@ class CaptureToolTests(unittest.TestCase):
                              entry(22, True, normal_len=100 * s, world_scale=s), entry(25, False, mirror_mode=0, pitch=5.0)]}
         out = judge.judge(capture, None, None, {"capture1": {"looked_down_deg": 30}})
         self.assertEqual((out["P2"]["verdict"], out["H1_H2"]["answer"], out["P1"]["verdict"]), ("PASS", "H1", "PASS"))
+        self.assertEqual(out["view_normal_pass_and_head_chop"]["capture"], "1")
+        # Capture 1b (looking down about 50 deg): the chest card seen directly; it takes precedence over capture 1.
+        down = {"cards": [entry(25, False, mirror_mode=0, d_screen=0.0005)]}
+        with_1b = judge.judge(capture, None, None, None, down)
+        self.assertEqual((with_1b["view_normal_pass_and_head_chop"]["verdict"], with_1b["view_normal_pass_and_head_chop"]["capture"]), ("PASS", "1b"))
+        self.assertEqual(judge.judge({"cards": []}, None, None, None, None)["view_normal_pass_and_head_chop"]["verdict"], "UNASSESSED")
         normalised = {"cards": [entry(20, True, world_scale=s), entry(21, True, world_scale=s), entry(22, True, normal_len=100.0, world_scale=s)]}
         self.assertEqual(judge.judge(normalised, None, None, None)["P2"]["verdict"], "FAIL")
 

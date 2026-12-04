@@ -3,6 +3,10 @@
 **凍結: 2026-12-02、撮影の前。** 撮影した後にこの表と [judge_captures_p3.py](judge_captures_p3.py) の数値を変えない。変える必要が出たら、
 新しい版（P4）として作り直し、この版の結果はこの版の基準で報告する。
 
+**変更（2026-12-04、手順どおりの撮影はまだない）**: 撮影 1 に「1b」を足した。既定の視野（縦 60°）では、約 30° 見下ろすと胸の card 25 が画面の下の外に出て
+（目の位置から約 55° 下・横に 0.42 m）、約 50° 見下ろすと鏡の中の頭の card が画面の上の外に出るため、1 枚では両方を撮れない。
+数値の基準は変えていない。「視点（通常の pass・Head Chop）」の card 25 を読む撮影を 1 から 1b に移しただけ。
+
 判定は 3 種類: **PASS**（基準を満たす証拠がある）、**FAIL**（反対の証拠がある）、**UNASSESSED**（証拠がない・足りない）。
 証拠のない項目を PASS にしない。CRC が通らない card は使わない（復号器は CRC の通った card だけを返す）。
 
@@ -10,7 +14,8 @@
 
 | 撮影 | 撮り方（[CAPTURE_PROCEDURE.md](CAPTURE_PROCEDURE.md)） | 使う card |
 |---|---|---|
-| 1 | Desktop、**Windows の画面キャプチャ**、鏡から約 0.6 m、約 30° 見下ろす、**アバタースケール ≠ 1**、効果あり | 鏡の中の 20〜24、直接見える 25 |
+| 1 | Desktop、**Windows の画面キャプチャ**、鏡から約 0.6 m、約 30° 見下ろす、**アバタースケール ≠ 1**、効果あり | 鏡の中の 20〜25 |
+| 1b | 1 と同じ場所・スケールのまま、約 50° 見下ろす（胸の card 25 が直接見える） | 直接見える 25 |
 | 2 | VRChat の手持ち Camera の写真、鏡を画面に入れる | 写っているすべて |
 | 3 | SteamVR の両眼ミラー表示を、鏡の前で | 直接見える card と鏡の中の card |
 
@@ -23,7 +28,7 @@
 | H1 / H2 | model 行列は TRS(rootBone, 1) か、lossy スケールを含むか | card 20・21 の列の長さがともに 1 ± 1 % → H1。card 20 が world スケール、card 21 が 2 × world スケール（± 1 %）→ H2。どちらでもなければ UNASSESSED |
 | P1 | model 行列の回転は頭（rootBone）に付くか | 操作者が約 30° 見下ろしたことを証明し、card 20（頭）と card 25（胸）の Pitch の差が 10° 以上 → PASS。2° 以下（見下ろしが 20° 以上なのに）→ FAIL |
 | 視点（Desktop の鏡） | 鏡の pass で効果が止まらず、描画位置 = 鏡の Camera の位置か | card 20（鏡の中）: mirror mode 2、camera mode 0、効果あり（view_valid）、描画位置と `_VRChatMirrorCameraPos` の差 ≤ 1 mm |
-| 視点（通常の pass・Head Chop） | 一人称（頭部が縮む）で破綻しないか | card 25（直接）: mirror 0、camera 0、効果あり、描画位置と `_VRChatScreenCameraPos` の差 ≤ 1 mm |
+| 視点（通常の pass・Head Chop） | 一人称（頭部が縮む）で破綻しないか | 撮影 1b の card 25（直接。1b になければ撮影 1 の直接の card 25）: mirror 0、camera 0、効果あり、描画位置と `_VRChatScreenCameraPos` の差 ≤ 1 mm |
 | 視点（手持ち Camera） | 撮影で効果が止まらないか | 撮影 2 の全 card: camera mode 1 か 2、効果あり、描画位置と `_VRChatPhotoCameraPos` の差 ≤ 1 mm |
 | VR のステレオ | ステレオの配列が届くか | 撮影 3 の直接の card: stereo = 1、両眼の距離 45〜80 mm |
 | 視点（VR の鏡） | VR の鏡で中点を使えるか | 撮影 3 の鏡の中の card: mirror mode 1、camera mode 0、描画位置（片眼）と `_VRChatMirrorCameraPos` の差 = 両眼の距離の半分 ± 5 mm |
@@ -39,7 +44,7 @@
 ## 操作者の証明
 
 [attestation-template.json](attestation-template.json) を、撮影の**前に**写して書き始め、撮影の直後に完成させる。
-名前（または識別子）、日付、VRChat のクライアントの版、Desktop / VR、アバタースケールの設定、鏡からの距離、見下ろした角度、撮り方（3 枚それぞれ）、
+名前（または識別子）、日付、VRChat のクライアントの版、Desktop / VR、アバタースケールの設定、鏡からの距離、見下ろした角度、撮り方（1・1b・2・3 のそれぞれ）、
 目視の項目を書く。証明がない撮影の目視の項目は UNASSESSED にする（2026-11-30 の UNASSESSED を繰り返さないため）。
 
 ## 記録の方針

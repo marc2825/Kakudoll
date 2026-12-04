@@ -1,7 +1,7 @@
 # P3 実機診断（VLP3 card）
 
 状態（2026-12-02）: **VRChat クライアントでの項目はすべて未実施**。作ったのは、診断アバター（Unity Editor の preflight まで）、
-card の符号化と復号器、合成画像での復号器の受け入れ試験、判定基準（[CRITERIA.md](CRITERIA.md)、凍結）、撮影の手順（[CAPTURE_PROCEDURE.md](CAPTURE_PROCEDURE.md)、3 枚・約 1 時間）。
+card の符号化と復号器、合成画像での復号器の受け入れ試験、判定基準（[CRITERIA.md](CRITERIA.md)、凍結）、撮影の手順（[CAPTURE_PROCEDURE.md](CAPTURE_PROCEDURE.md)、撮影 3 回・4 枚（撮影 1 は 30° と 50° の 2 枚）・約 1 時間）。
 Material Contacts の card（MC-1〜MC-4）は、VRChat SDK 3.10.6 以上の分離プロジェクトが要るため **未実施**（card 24 の Material だけ作った。receiver は付けていない）。
 
 凍結済みの [VRCClientValidation](../VRCClientValidation/README.md)（土台の診断アバター）と [VRCClientValidationP2](../VRCClientValidationP2/README.md)（VLP2 card）は
@@ -48,7 +48,7 @@ Material Contacts の card（MC-1〜MC-4）は、VRChat SDK 3.10.6 以上の分�
 | `Overlay/Editor/ClientP3Setup.cs` | P3 Prefab の生成と Editor の preflight（card の画像、golden vector、Player 用の AssetBundle） |
 | `collect_preflight_p3.py` | preflight の画像を復号して期待値と比べ、summary.json と SHA256SUMS を書く |
 | `decode_card_p3.py` | 撮影した PNG の全 card を復号する（CRC が通ったものだけ） |
-| `judge_captures_p3.py` | 3 枚の復号結果と操作者の証明から、[CRITERIA.md](CRITERIA.md) の判定を出す |
+| `judge_captures_p3.py` | 撮影（1・1b・2・3）の復号結果と操作者の証明から、[CRITERIA.md](CRITERIA.md) の判定を出す |
 | `attestation-template.json` | 操作者の証明の雛形（撮影の前に書き始める） |
 
 ## 結果
