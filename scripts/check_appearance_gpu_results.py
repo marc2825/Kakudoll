@@ -17,14 +17,22 @@ def rows(path: Path):
         return list(csv.DictReader(f))
 
 
+def worst(values) -> float:
+    """最大値。NaNが1つでもあればNaNを返す（Pythonのmax()は並び順によってNaNを落とすため）。NaNとの比較は偽なので判定はFAILになる。"""
+    values = [float(v) for v in values]
+    if any(v != v for v in values):
+        return float("nan")
+    return max(values)
+
+
 def verdicts(root: Path) -> list[str]:
     out = []
     geometry = rows(root / "geometry.csv")
-    rigid = max(float(r["max_error_mm"]) for r in geometry)
+    rigid = worst(r["max_error_mm"] for r in geometry)
     single = [r for r in geometry if r["camera"] == "single"]
-    neutral = max(float(r["neutral_max_m"]) for r in single)
+    neutral = worst(r["neutral_max_m"] for r in single)
     moved = max(int(r["nonrigid_moved"]) for r in single)
-    same = max(float(r["max_error_mm"]) for r in geometry if r["camera"].startswith("same-frame"))
+    same = worst(r["max_error_mm"] for r in geometry if r["camera"].startswith("same-frame"))
     report = json.loads((root / "build-report.json").read_text(encoding="utf-8"))
     out.append(f"G1 {'PASS' if rigid <= 0.1 else 'FAIL'} max {rigid:.5f} mm (threshold 0.1 mm, {len(geometry)} rows, 4 poses)")
     out.append(f"G1-n {'PASS' if neutral <= 1e-6 else 'FAIL'} max {neutral:.3e} m outside support (threshold 1e-6 m)")
@@ -35,13 +43,13 @@ def verdicts(root: Path) -> list[str]:
         switch = [float(r["switch_error_deg"]) for r in lut if r["samples"] == samples and r["kind"] == "visibility"]
         sw_limit = 180.0 / int(samples) + 0.01
         if value_limit is not None:
-            out.append(f"A1 {'PASS' if max(values) <= value_limit else 'FAIL'} {samples} samples max {max(values):.3e} (threshold {value_limit})")
+            out.append(f"A1 {'PASS' if worst(values) <= value_limit else 'FAIL'} {samples} samples max {worst(values):.3e} (threshold {value_limit})")
         else:
-            out.append(f"A1-{samples} RECORDED max {max(values):.3e} (predicted <= 5e-4: {'AS PREDICTED' if max(values) <= 5e-4 else 'NOT AS PREDICTED'})")
-        out.append(f"A2 {'PASS' if max(switch) <= sw_limit else 'FAIL'} {samples} samples switch error {max(switch):.3f} deg (threshold {sw_limit:.3f})")
+            out.append(f"A1-{samples} RECORDED max {worst(values):.3e} (predicted <= 5e-4: {'AS PREDICTED' if worst(values) <= 5e-4 else 'NOT AS PREDICTED'})")
+        out.append(f"A2 {'PASS' if worst(switch) <= sw_limit else 'FAIL'} {samples} samples switch error {worst(switch):.3f} deg (threshold {sw_limit:.3f})")
         frame = [float(r["max_abs_error"]) for r in lut if r["samples"] == samples and r["kind"].startswith("same-frame")]
         if samples == "256":
-            out.append(f"A3 {'PASS' if max(frame) <= 2e-3 and same <= 0.1 else 'FAIL'} same-frame 3 cameras: appearance {max(frame):.3e}, geometry {same:.5f} mm")
+            out.append(f"A3 {'PASS' if worst(frame) <= 2e-3 and same <= 0.1 else 'FAIL'} same-frame 3 cameras: appearance {worst(frame):.3e}, geometry {same:.5f} mm")
     cpu = rows(root / "cpu-per-camera.csv")
     per = [r for r in cpu if r["mode"] == "PerCameraAppearance"]
     ok = all(int(r["observed_r"]) >= 253 and ((int(r["observed_g"]) <= 2) if r["expected_red"] == "True" else (int(r["observed_g"]) >= 253)) for r in per)
@@ -61,7 +69,7 @@ def verdicts(root: Path) -> list[str]:
     demo = root / "demo-cpu-vs-gpu.csv"
     if demo.exists():
         d = rows(demo)
-        mean = max(float(r["mean_abs"]) for r in d)
+        mean = worst(r["mean_abs"] for r in d)
         p99 = max(int(r["p99_abs"]) for r in d)
         out.append(f"I5 {'PASS' if mean <= 2 and p99 <= 32 else 'FAIL'} demo CPU vs GPU over {len(d)} yaws: worst mean {mean:.4f}/255, worst p99 {p99}/255 "
                    f"(thresholds 2 and 32), worst single pixel {max(int(r['max_abs']) for r in d)}/255")

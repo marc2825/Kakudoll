@@ -1,0 +1,30 @@
+{
+  "name": "VLat.Editor.AvatarOptimizer",
+  "rootNamespace": "VLat.Editor.AvatarOptimizer",
+  "references": [
+    "VLat.Core",
+    "VLat.Runtime",
+    "VLat.Editor",
+    "VRM10",
+    "com.anatawa12.avatar-optimizer.api.editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "KAKUDOLL_AAO"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.anatawa12.avatar-optimizer",
+      "expression": "1.8.0",
+      "define": "KAKUDOLL_AAO"
+    }
+  ],
+  "noEngineReferences": false
+}

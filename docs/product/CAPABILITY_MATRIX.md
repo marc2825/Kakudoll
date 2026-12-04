@@ -49,5 +49,5 @@
   [REAL_AVATAR_V04.md](../experiments/REAL_AVATAR_V04.md)）。lilToon 1.x・他の 2.x・URP/HDRP・lilToon のシェーダー設定の最適化は Not Verified。
 - 輪郭線・陰影の semantic は Shader プロファイル（Kakudoll Toon・lilToon 2.x・MToon 1.0・MToon 0.x・Standard）で解決する。プロパティ名に Outline を含むだけの Shader は
   対象にしない（プロファイルのない Shader は「未対応」と報告）。MToon は公開仕様のプロパティ名で実装したが試験していない（Not Verified）。
-- NDMF の「Supported」は NDMF 1.15.1 の Generic platform（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。Modular Avatar・Avatar Optimizer との組み合わせは Not Verified。
+- NDMF の「Supported」は NDMF 1.15.1 の Generic platform（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 との組み合わせは Generic platform で検証（[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。VRChat platform では Not Verified。
 - 測定値: [VIEW_EDITING_V04_VALIDATION.md](../experiments/VIEW_EDITING_V04_VALIDATION.md)、[APPEARANCE_GPU_VALIDATION.md](../experiments/APPEARANCE_GPU_VALIDATION.md)。

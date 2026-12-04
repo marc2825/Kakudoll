@@ -59,6 +59,10 @@ Runtime の生成物（texture、Material、Mesh）は .vlat に保存せず、�
 - LUT の値は元の値に合成済みの最終値。Shader は LUT の値をそのまま使う（係数として掛けない）。
 - LUT はビルド時の元の値で焼く。実行中に他の仕組みが同じプロパティを変えても LUT には反映されない（CPU Runtime は反映する）。
 
+**2026-12-02 の変更**（K-066、[検証](../experiments/GPU_LUT.md)）: 上の 2 行目・3 行目は改めた。LUT は色・数値・ベクトルでは元の値 b への
+アフィン作用 `M·b + N` を持ち、Shader は実行中の元の値に作用させる（Animator の変更に追従する）。色は元の値を sRGB に直して作用させ、
+linear に戻す（HDR の色は変換しない）。Pitch は論理行ごとに Yaw だけ・解析・密を選び、LUT の先頭の header 行に配置を置く。
+
 ## 5. 対応表
 
 v0.4 で表が大きくなったため、機能 × 環境（Editor・CPU・GPU・lilToon・VRChat・NDMF）の一覧は [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) に移した。

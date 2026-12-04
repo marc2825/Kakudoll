@@ -103,5 +103,47 @@ namespace VLat.Tests.Ndmf
             }
             finally { Object.DestroyImmediate(processed); }
         }
+
+        /// <summary>
+        /// Modular Avatar・Avatar OptimizerのないNDMFのビルド（Resolvingで永続IDを書き、Optimizingで焼く2回の処理）が、
+        /// 1回で元のMeshに焼く処理（以前の結果）と同じ生成物（頂点番号・delta texture・Materialの値）になり、IDの印を残さないことを検証します。
+        /// </summary>
+        [Test]
+        public void GenericPlatform_TwoPassEqualsSinglePass()
+        {
+            var processed = AvatarProcessor.ManualProcessAvatar(_avatar, GenericPlatform.Instance);
+            var single = Object.Instantiate(_avatar);
+            try
+            {
+                var report = KakudollAvatarBuild.BuildGeneric(single, _ => { });
+                Assert.That(report.errors, Is.Empty, string.Join("\n", report.errors));
+                Assert.That(report.buildOrder, Is.EqualTo("single"));
+                var a = processed.GetComponentInChildren<SkinnedMeshRenderer>();
+                var b = single.GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.That(a.sharedMesh.vertexCount, Is.EqualTo(b.sharedMesh.vertexCount));
+                for (var c = 4; c <= 7; c++)
+                {
+                    var attribute = (UnityEngine.Rendering.VertexAttribute)((int)UnityEngine.Rendering.VertexAttribute.TexCoord0 + c);
+                    Assert.That(a.sharedMesh.HasVertexAttribute(attribute), Is.EqualTo(b.sharedMesh.HasVertexAttribute(attribute)), "uv" + c + " の有無");
+                    if (!a.sharedMesh.HasVertexAttribute(attribute)) continue;
+                    var ua = new System.Collections.Generic.List<Vector4>(); var ub = new System.Collections.Generic.List<Vector4>();
+                    a.sharedMesh.GetUVs(c, ua); b.sharedMesh.GetUVs(c, ub);
+                    Assert.That(ua, Is.EqualTo(ub), "uv" + c + " の値（頂点番号）");
+                    Assert.That(ua.Count(v => v.z == KakudollPersistentIds.Tag), Is.Zero, "IDの印が残らない");
+                }
+                var ma = a.sharedMaterial; var mb = b.sharedMaterial;
+                foreach (var name in new[] { "_KdHeadBind0", "_KdHeadBind1", "_KdHeadBind2", "_KdSupport", "_KdLayout", "_KdKeys0", "_KdPitch", "_KdRowsA", "_KdLutSize" })
+                    Assert.That(ma.GetVector(name), Is.EqualTo(mb.GetVector(name)), name);
+                Assert.That(ma.GetFloat("_KdIndexSource"), Is.EqualTo(mb.GetFloat("_KdIndexSource")));
+                Assert.That(ma.shaderKeywords, Is.EquivalentTo(mb.shaderKeywords));
+                var ta = (Texture2D)ma.GetTexture("_KdDelta"); var tb = (Texture2D)mb.GetTexture("_KdDelta");
+                Assert.That(ta.GetPixelData<ushort>(0).ToArray(), Is.EqualTo(tb.GetPixelData<ushort>(0).ToArray()), "delta texture");
+            }
+            finally
+            {
+                Object.DestroyImmediate(processed);
+                Object.DestroyImmediate(single);
+            }
+        }
     }
 }

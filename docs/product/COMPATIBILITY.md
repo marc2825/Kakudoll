@@ -14,7 +14,7 @@
 | VRChat診断Unity | 2022.3.22f1 | 既存S1/S2証拠の版。今回VLat baselineをこれへ変更しない |
 | lilToon | 2.3.4 | 2026-12-01: 一般 Unity で拡張 Shader を検証（[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)）。2.3.2・1.x・他の 2.x は未検証 |
 | NDMF | 1.15.1 | 2026-12-01: Generic platform の手動焼き込みで検証（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。`nadena.dev.ndmf` 1.10.0 以上でコンパイル（versionDefines）。VRChat platform は NOT RUN |
-| Modular Avatar / Avatar Optimizer | 未導入 | 組み合わせは NOT RUN。将来導入時に固定・再監査 |
+| Modular Avatar / Avatar Optimizer | 試験用プロジェクトだけに導入（MA 1.19.3、AAO 1.9.25。VPM の zip の SHA-256 を [NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md) に記録） | NDMF の Generic platform で PASS。VRChat platform は NOT RUN。版を上げるときは同じ試験を再実行する |
 
 API照合:
 

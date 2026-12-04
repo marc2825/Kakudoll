@@ -1,8 +1,13 @@
 // Kakudoll View-Dependent GPU Runtime（一般Unity向け）の頂点・外観フック。Kakudoll Toonと、lilToonの拡張Shaderが共有する。
-// 形状: S1（‖normalOS‖ × Q × D/‖n_bind‖）+ S5（RGBAHalfのdelta texture、Load 2回・Pitchの格子は4回）。Qと頭部の行列はC#（KakudollGpuRenderer）が毎フレーム渡す。
-// 法線差分（v0.4）: 同じ配置のdelta textureで n += σ × Q × Δn/‖n_bind‖。σは編集前の法線（または接線）から取り、接線は新しい法線に直交させる（wは保つ）。
-// 外観: Appearance LUT（行=適用先、列=Yaw 0〜360°の標本。Pitchを使う文書では各行がPitchの標本を縦に持つ）。値は焼いた時点の元の値に対する最終値。
-// Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点はCameraごと（VRではステレオの中点）。
+// 頭部の行列: world 行列を _VRChatContact_Transforms_KdHead[8] で受ける。一般UnityではC#（KakudollGpuRenderer）が毎フレーム書き、
+// VRChatではContact ReceiverのMaterial Contacts（Write to Shaders）が同じ名前の配列を書く想定（VRChatクライアントでは未確認）。
+// 形状: delta textureのAが方式の番号。0: 行列（G = M⁻¹·H·B で差分を運ぶ。スケール・非一様スケールも厳密）、
+// 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長、
+// 3: 局所枠（S2、頭部剛体でない頂点。skinning後の法線・接線の枠で運ぶ）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
+// 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
+// 外観: Appearance LUT（論理行=適用先、列=Yaw 0〜360°の標本）。色・数値・ベクトルは元の値へのアフィン作用（M·b + N）で、実行中の元の値に追従する。
+// Pitchは論理行ごとに持ち方を選ぶ（Yawだけ・解析・密）。header行に論理行ごとの位置と持ち方を置く。
+// Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
 #ifndef KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 #define KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 
@@ -11,15 +16,21 @@ Texture2D<float4> _KdNormalDelta;
 Texture2D<float4> _KdLut;
 SamplerState kd_linear_repeat_sampler;
 
-float4x4 _KdHeadFromWorld;          // world -> Head local（Transform.InverseTransformPointと同じ）
-float4 _KdQ0, _KdQ1, _KdQ2;         // Qの行（object <- head bind の直交部）
+float4x4 _VRChatContact_Transforms_KdHead[9];   // [8]: 頭部のworld行列（Transform.localToWorldMatrix）。未設定（0）なら効果なし
+float4 _KdHeadBind0, _KdHeadBind1, _KdHeadBind2; // 頭部Boneのbindpose（Meshのbindposes[頭部]）の線形部の行。Compilerが焼く
+float4 _KdViewRotation;             // 視点の枠（頭部局所 → 視点の枠）の回転（四元数 xyzw）。0なら単位（頭部Boneの軸そのまま）
+float4 _KdViewOrigin;               // 視点の原点（頭部局所、xyz）。0なら頭部Boneの原点
+// VRChatのShaderのglobal（一般Unityでは未設定で0）。視点の選び方だけに使う。
+float _VRChatMirrorMode;            // 0: 鏡でない、1: VRの鏡、2: Desktopの鏡
+float _VRChatCameraMode;            // 0: 通常、1: VRの手持ちCamera、2: Desktopの手持ちCamera、3: スクリーンショット
+float3 _VRChatMirrorCameraPos;      // 鏡の中の視点（VRでは左右の中点）
 float4 _KdKeys0, _KdKeys1, _KdKeys2, _KdKeys3;   // Yawの列（格子でも段ごとに同じ）
 float4 _KdSupport;                  // x Yaw支持開始, y Yaw支持終了, z Yawの列数, w 影響頂点数（compact）
 float4 _KdPitch;                    // x Pitch支持開始, y Pitch支持終了, z Pitchの段数（0: Yawだけ）, w 法線差分あり(1)
 float4 _KdPitchKeys;                // Pitchの段（最大4）
 float4 _KdLayout;                   // x タイル幅, y 段あたりの行（列数+2）
 float _KdGeometry;                  // 1: このMaterialで形状を適用する
-float4 _KdLutSize;                  // x Yaw標本数, y 行数, z Pitch標本数（1: Yawだけ）
+float4 _KdLutSize;                  // x Yaw標本数, y 高さ（texelの行）, z headerの行数, w 論理行の数
 float4 _KdRowsA;                    // x 可視性, y 不透明度, z 主色, w 影色（-1: なし）
 float4 _KdRowsB;                    // x 発光色, y 輪郭線幅, z 輪郭線色, w 輪郭線の表示
 float4 _KdRowsC;                    // x 陰影の境界, y 陰影のぼかし, z 光の向き, w 深度オフセット
@@ -37,26 +48,58 @@ struct KdViewAngles
     float valid;
 };
 
+// 評価に使う視点: いま描いている画像の投影中心。ただしステレオの片方なら左右の中点（左右で別々に評価すると奥行きが歪む）。
+// VRの鏡（mirror 1）は左右の目ごとにmonoのpassで描かれるため、VRChatが渡す中点（_VRChatMirrorCameraPos）を使う。
+// 撮影Camera・スクリーンショット（camera ≠ 0）はmonoの画像なので、鏡の中でもそのpassの投影中心が正しい（鏡と撮影のflagが同時でも止めない）。
 float3 KdViewCenterWS()
 {
 #if defined(USING_STEREO_MATRICES)
     return 0.5 * (unity_StereoWorldSpaceCameraPos[0] + unity_StereoWorldSpaceCameraPos[1]);
 #else
+    if (_VRChatMirrorMode > 0.5 && _VRChatMirrorMode < 1.5 && _VRChatCameraMode < 0.5 && dot(_VRChatMirrorCameraPos, _VRChatMirrorCameraPos) > 0)
+        return _VRChatMirrorCameraPos;
     return _WorldSpaceCameraPos;
 #endif
 }
 
-// 視点のYaw・Pitch（度）。CPUのAngleEvaluatorと同じく、視点が頭部原点に重なるときだけvalid=0（すべて中立）。
+float4x4 KdHeadMatrix() { return _VRChatContact_Transforms_KdHead[8]; }
+
+// 視点の枠の回転（四元数）。全成分0なら単位として扱う（値のないMaterialでも頭部Boneの軸のまま）。
+float3 KdRotateView(float3 v)
+{
+    float4 q = _KdViewRotation;
+    if (dot(q, q) < 1e-12) return v;
+    q *= rsqrt(dot(q, q));
+    float3 t = 2 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
+
+// 視点のYaw・Pitch（度）。頭部局所の視点の位置 L⁻¹(c − o) の向きを、余因子（列の外積）で求める（割り算なし、スケール → 0 でも安全）。
+// CPUの Transform.InverseTransformPoint と同じ向き（非一様スケールの頭部でも一致する）。
+// 視点が頭部原点に重なるときと、頭部の行列が届いていない・潰れている（det ≈ 0）ときは valid=0（すべて中立）。
 // 真上・真下（x=z=0）のYawはCPUのMath.Atan2(0,0)=0に合わせて0°とする。Pitchは視点が上で正。
 KdViewAngles KdView()
 {
     KdViewAngles v;
-    float3 h = mul(_KdHeadFromWorld, float4(KdViewCenterWS(), 1)).xyz;
+    float4x4 H = KdHeadMatrix();
+    float3 c0 = H._m00_m10_m20, c1 = H._m01_m11_m21, c2 = H._m02_m12_m22;
+    float3 r0 = cross(c1, c2), r1 = cross(c2, c0), r2 = cross(c0, c1);   // 行: det × L⁻¹ の行
+    float det = dot(c0, r0);
+    float3 d = KdViewCenterWS() - mul(H, float4(_KdViewOrigin.xyz, 1)).xyz;
+    float3 h = KdRotateView(float3(dot(r0, d), dot(r1, d), dot(r2, d)) * (det < 0 ? -1.0 : 1.0));
     float len2 = dot(h, h);
-    v.valid = len2 > 1e-12 && _KdEnabled > 0.5 ? 1 : 0;
+    // |L⁻¹(c − o)|² > 1e-12 と同じ（hは|det|倍）。
+    v.valid = abs(det) > 1e-30 && len2 > 1e-12 * det * det && _KdEnabled > 0.5 ? 1 : 0;
     v.yaw = (h.x * h.x + h.z * h.z) > 0 ? degrees(atan2(h.x, h.z)) : 0;
     v.pitch = len2 > 0 ? degrees(asin(clamp(h.y * rsqrt(len2), -1, 1))) : 0;
     return v;
+}
+
+// 頭部剛体の頂点の差分を object 空間へ運ぶ線形変換 G = M⁻¹·H·B（M: object → world、H: 頭部のworld行列、B: 頭部のbindpose）。
+float3x3 KdHeadG()
+{
+    float3x3 bind = float3x3(_KdHeadBind0.xyz, _KdHeadBind1.xyz, _KdHeadBind2.xyz);
+    return mul((float3x3)unity_WorldToObject, mul((float3x3)KdHeadMatrix(), bind));
 }
 
 // 従来のAPI（Yawだけ）。
@@ -153,7 +196,7 @@ bool KdCompact(uint id, float4 indexUv, out uint c)
 #endif
 }
 
-// 段jのYaw補間した差分（posとnormal）。段が範囲外（中立）なら0。alphaは接線長をσにする頂点の印。
+// 段jのYaw補間した差分（posとnormal）。段が範囲外（中立）なら0。alphaは方式の番号（中立の行は0なので max で取る）。
 void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
 {
     pos = 0; nrm = 0;
@@ -172,7 +215,25 @@ void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
     }
 }
 
-// 形状（と法線差分）を適用する。σは編集前の法線長（delta textureのA=1の頂点は接線長）。
+// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠（S2）。
+// σ・n・tは編集前（法線差分を足す前）のskinning後の値。
+// 局所枠: d = (α, γ, β′) は bind 時の枠 [t n b] での係数。δ = α t′ + γ n′ + β′ b′/√‖b′‖（b′ = n′ × t′）。
+// 静止姿勢（skinningが相似変換）で厳密。枠が潰れる（‖b′‖ → 0、Head Chop・スケール0）ときはβの項を捨て、NaNを出さない。
+float3 KdCarry(float3 d, float method, float3x3 G, float sigma, float3 n, float3 t)
+{
+    if (method < 0.5) return mul(G, d);
+    if (method > 2.5)
+    {
+        float3 b = cross(n, t);
+        float b2 = dot(b, b);
+        float3 gb = b2 > 1e-30 ? b * pow(b2, -0.25) : 0;
+        return d.x * t + d.y * n + d.z * gb;
+    }
+    float c = pow(abs(determinant(G)), 1.0 / 3.0);
+    return c > 0 ? sigma * mul(G, d) / c : 0;
+}
+
+// 形状（と法線差分）を適用する。
 void KdDeformView(inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS, float4 indexUv, uint id, KdViewAngles v)
 {
     if (_KdGeometry < 0.5 || v.valid < 0.5) return;
@@ -188,11 +249,13 @@ void KdDeformView(inout float3 positionOS, inout float3 normalOS, inout float4 t
         d = float4(pa.xyz + sp * (pb.xyz - pa.xyz), max(pa.w, pb.w));
         dn = na + sp * (nb - na);
     }
-    float sigma = d.w > 0.5 ? length(tangentOS.xyz) : length(normalOS);
-    positionOS += sigma * float3(dot(_KdQ0.xyz, d.xyz), dot(_KdQ1.xyz, d.xyz), dot(_KdQ2.xyz, d.xyz));
+    float3x3 G = KdHeadG();
+    float3 n0 = normalOS, t0 = tangentOS.xyz;
+    float sigma = d.w > 1.5 ? length(t0) : length(n0);
+    positionOS += KdCarry(d.xyz, d.w, G, sigma, n0, t0);
     if (_KdPitch.w > 0.5 && dot(dn, dn) > 0)
     {
-        normalOS += sigma * float3(dot(_KdQ0.xyz, dn), dot(_KdQ1.xyz, dn), dot(_KdQ2.xyz, dn));
+        normalOS += KdCarry(dn, d.w, G, sigma, n0, t0);
         float3 nn = normalize(normalOS);
         float tl = length(tangentOS.xyz);
         float3 to = tangentOS.xyz - nn * dot(nn, tangentOS.xyz);
@@ -212,31 +275,147 @@ float3 KdDeform(float3 positionOS, float3 normalOS, float4 tangentOS, float4 ind
     return p;
 }
 
-// LUTの縦の座標（行rowのPitch標本の位置）。Pitchの標本jは -90 + 180 j/(P-1) 度。
-float KdLutV(float row, float pitch)
+// ---- Appearance LUT ----
+// 先頭の header 行に、論理行ごとに 4 texel: t0 (先頭の行 = x·256 + y, 持ち方, 段の数か標本数), t1 (Pitchの支持区間の開始・終了, アフィン, sRGBで作用),
+// t2 (Pitchの段 4 つ), t3 (焼いた時点の元の値。試験・診断用)。
+// 持ち方: 0 = Yawだけ（1行）、1 = 解析（両端の中立 + 段 = 段の数 + 2 行。Pitchの区間とsmoothstepをここで計算する）、2 = 密（Pitchの標本の行、bilinear）。
+// アフィンの行（色・数値・ベクトル）は係数 M のブロックと切片 N のブロックを続けて持ち、最終値 = M·元の値 + N（元の値は実行中のMaterialの値）。
+// sRGBで作用させる行（Linearの色空間の色）は、元の値を sRGB に直して作用させ、linear に戻す（キーの値は sRGB の数値で定義されている）。
+// アフィンでない行（不透明度の係数・crossfadeの重み）は値そのもの。最近傍の行（可視性・switch）は KdLutNearestView4。
+
+struct KdLutRowInfo
 {
-    float p = max(_KdLutSize.z, 1);
-    float pc = p > 1.5 ? clamp((pitch + 90.0) / 180.0 * (p - 1), 0, p - 1) : 0;
-    return (row * p + pc + 0.5) / (_KdLutSize.y * p);
+    float start;        // 最初のブロックの先頭のtexel行
+    float kind;         // 0 Yawだけ、1 解析、2 密
+    float count;        // 解析: 段の数、密: Pitchの標本数
+    float pitchStart, pitchEnd;
+    float affine;       // 1: M と N のブロック
+    float convert;      // 1: sRGBで作用させる
+    float4 pitchKeys;
+    float4 baked;       // 焼いた時点の元の値（sRGBの数値）
+};
+
+float4 KdLutHeader(float row, uint j)
+{
+    uint w = (uint)(_KdLutSize.x + 0.5);
+    uint i = (uint)(row + 0.5) * 4 + j;
+    return _KdLut.Load(int3(i % w, i / w, 0));
 }
 
-// LUTの値（YawとPitchでbilinear）。行が負なら fallback。
-float4 KdLutView(float row, KdViewAngles v, float4 fallback)
+KdLutRowInfo KdLutRow(float row)
+{
+    float4 t0 = KdLutHeader(row, 0), t1 = KdLutHeader(row, 1);
+    KdLutRowInfo r;
+    r.start = t0.x * 256 + t0.y;
+    r.kind = t0.z;
+    r.count = t0.w;
+    r.pitchStart = t1.x; r.pitchEnd = t1.y;
+    r.affine = t1.z; r.convert = t1.w;
+    r.pitchKeys = KdLutHeader(row, 2);
+    r.baked = KdLutHeader(row, 3);
+    return r;
+}
+
+float KdLutBlockRows(KdLutRowInfo r) { return r.kind < 0.5 ? 1 : (r.kind < 1.5 ? r.count + 2 : r.count); }
+
+float4 KdLutAt(float physicalRow, float u)
+{
+    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, (physicalRow + 0.5) / _KdLutSize.y), 0);
+}
+
+float KdLutKey(float4 keys, int j) { return j == 0 ? keys.x : (j == 1 ? keys.y : (j == 2 ? keys.z : keys.w)); }
+
+// 論理行のブロック（0: 値か係数M、1: 切片N）を、視点のYaw（bilinear）とPitch（持ち方ごと）で読む。
+float4 KdLutBlock(KdLutRowInfo r, float block, KdViewAngles v)
+{
+    float u = frac((v.yaw + 180.0) / 360.0);
+    float base = r.start + block * KdLutBlockRows(r);
+    if (r.kind < 0.5) return KdLutAt(base, u);
+    if (r.kind < 1.5)
+    {
+        // 解析: 行0 = 支持区間の開始（中立）、行 j+1 = 段 j、行 L+1 = 支持区間の終了（中立）。KdPitchInterval・ViewKeyGridと同じ区間とsmoothstep。
+        int levels = (int)(r.count + 0.5);
+        if (v.pitch <= r.pitchStart) return KdLutAt(base, u);
+        if (v.pitch >= r.pitchEnd) return KdLutAt(base + levels + 1, u);
+        int ia = levels;
+        float lo = levels > 0 ? KdLutKey(r.pitchKeys, levels - 1) : r.pitchStart, hi = r.pitchEnd;
+        float previous = r.pitchStart;
+        [loop] for (int j = 0; j < levels; j++)
+        {
+            float key = KdLutKey(r.pitchKeys, j);
+            if (v.pitch <= key) { ia = j; lo = previous; hi = key; break; }
+            previous = key;
+        }
+        float t = (v.pitch - lo) / (hi - lo);
+        float s = t * t * (3 - 2 * t);
+        return lerp(KdLutAt(base + ia, u), KdLutAt(base + ia + 1, u), s);
+    }
+    // 密: Pitchの標本（−90〜90°、両端を含む等間隔）を縦の bilinear で。
+    float pc = clamp((v.pitch + 90.0) / 180.0 * (r.count - 1), 0, r.count - 1);
+    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, (base + pc + 0.5) / _KdLutSize.y), 0);
+}
+
+// sRGB ↔ linear（UnityのColor.linear・gammaと同じ区分の式。負の値は符号を保つ）。
+float3 KdLinearToSrgb(float3 c)
+{
+    float3 a = abs(c);
+    float3 g = a <= 0.0031308 ? a * 12.92 : 1.055 * pow(a, 1.0 / 2.4) - 0.055;
+    return c < 0 ? -g : g;
+}
+
+float3 KdSrgbToLinear(float3 c)
+{
+    float3 a = abs(c);
+    float3 l = a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4);
+    return c < 0 ? -l : l;
+}
+
+// M·b + N（sRGBで作用させる行は、b を sRGB に直してから作用させ、結果を linear に戻す）。
+float4 KdLutAffine(KdLutRowInfo r, KdViewAngles v, float4 b)
+{
+    float4 m = KdLutBlock(r, 0, v), n = KdLutBlock(r, 1, v);
+#if !defined(UNITY_COLORSPACE_GAMMA)
+    if (r.convert > 0.5)
+    {
+        b.rgb = KdLinearToSrgb(b.rgb);
+        float4 o = m * b + n;
+        o.rgb = KdSrgbToLinear(o.rgb);
+        return o;
+    }
+#endif
+    return m * b + n;
+}
+
+// LUTの値。アフィンの行は実行中の元の値 base に作用させた最終値、アフィンでない行は値そのもの。行が負・視点が無効なら base。
+float4 KdLutView(float row, KdViewAngles v, float4 base)
+{
+    if (row < 0 || v.valid < 0.5) return base;
+    KdLutRowInfo r = KdLutRow(row);
+    return r.affine > 0.5 ? KdLutAffine(r, v, base) : KdLutBlock(r, 0, v);
+}
+
+// 焼いた時点の元の値に作用させた最終値（試験・診断用。製品のShaderは KdLutView で実行中の値を使う）。sRGBで作用させる行は linear で返す。
+float4 KdLutBaked(float row, KdViewAngles v, float4 fallback)
 {
     if (row < 0 || v.valid < 0.5) return fallback;
-    float u = frac((v.yaw + 180.0) / 360.0);
-    return _KdLut.SampleLevel(kd_linear_repeat_sampler, float2(u, KdLutV(row, v.pitch)), 0);
+    KdLutRowInfo r = KdLutRow(row);
+    if (r.affine < 0.5) return KdLutBlock(r, 0, v);
+    float4 b = r.baked;
+#if !defined(UNITY_COLORSPACE_GAMMA)
+    if (r.convert > 0.5) b.rgb = KdSrgbToLinear(b.rgb);
+#endif
+    return KdLutAffine(r, v, b);
 }
 
 // 最近傍の標本（補間しない）。可視性の0/1・切り替えを途中の値にしない。
 float4 KdLutNearestView4(float row, KdViewAngles v, float4 fallback)
 {
     if (row < 0 || v.valid < 0.5) return fallback;
+    KdLutRowInfo r = KdLutRow(row);
     float n = _KdLutSize.x;
     int i = clamp((int)floor(frac((v.yaw + 180.0) / 360.0) * n), 0, (int)n - 1);
-    float p = max(_KdLutSize.z, 1);
-    int j = p > 1.5 ? clamp((int)round((v.pitch + 90.0) / 180.0 * (p - 1)), 0, (int)p - 1) : 0;
-    return _KdLut.Load(int3(i, (int)(row * p) + j, 0));
+    int j = r.kind > 1.5 ? clamp((int)round((v.pitch + 90.0) / 180.0 * (r.count - 1)), 0, (int)r.count - 1) : 0;
+    return _KdLut.Load(int3(i, (int)(r.start + 0.5) + j, 0));
 }
 
 float KdLutNearestView(float row, KdViewAngles v, float fallback)

@@ -207,3 +207,44 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   「効果を含めない」と報告する（C# なしの VRChat 向け Runtime は実機検証まで正式な方式にしない）。Transforming phase で Modular Avatar の後に動く。
 - K-061: Recovery manifest を v5 にする（v0.4 のフィールドを旧実装が黙って落とさない）。v1〜v4 は読める。
 - K-062: `.gitignore` の `[Bb]uild/` が `Packages/jp.vlat.core/Editor/Build/` を無視し、6b5185b（main では f982766）に Compiler が入っていなかった。この folder だけを例外にする。
+
+## 2026-12-02 — 独立監査を受けた修正（所有者の決定）
+
+2026-12-02 の独立技術監査の指摘と、所有者が決めた 4 点（視点の選び方、非剛体の頂点、離散値の切り替え、外観 LUT の色の空間）を受けた変更。
+検証: [GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md)。**VRChat クライアントでは未確認**。
+
+- K-063（所有者の決定）: 評価に使う視点は「いま描いている画像の投影中心。ステレオの片方なら左右の中点」とする。
+  VR の鏡（`_VRChatMirrorMode` = 1 かつ `_VRChatCameraMode` = 0）だけ `_VRChatMirrorCameraPos`（VRChat が渡す左右の中点）を使う。
+  **鏡と撮影の flag が同時に立っても効果を止めない**（撮影 Camera・スクリーンショットは mono の画像なので、その pass の投影中心が正しい）。
+  2026-11-30 の撮影（Desktop の鏡をスクリーンショットで写した pass）では `_WorldSpaceCameraPos` と `_VRChatMirrorCameraPos` が 1e-6 m 以内で一致しており、
+  止める理由は情報の不足ではなかった。実験の Shader（`experiments/VRCViewContext`）の「競合なら status 2」は診断としてそのまま残し、製品には使わない。
+- K-064: 頭部の行列を Shader の配列 `_VRChatContact_Transforms_KdHead[9]` の 9 番目で受ける（VRChat の Material Contacts の名前の形）。
+  一般 Unity では `KakudollGpuRenderer` が頭部の world 行列を書き、Q と `_KdHeadFromWorld` は渡さない（K-050 を改める）。
+  頭部の bindpose の線形部は Compiler が Material に焼く（`_KdHeadBind0〜2`）。形状の差分は delta texture の A の番号で運び方を選ぶ:
+  0 = 行列（`G = M⁻¹·H·B`、一般 Unity の既定。非一様スケール・表情が法線を変える頂点・法線長 0 の頂点も厳密）、1・2 = S1（法線長・接線長。K-039・K-041 の方式。
+  頭部の行列がスケールを持たない環境のために残す）。法線差分（K-058）も同じ方式で運ぶ。視点の角度は頭部の行列の余因子で求め、
+  CPU の `Transform.InverseTransformPoint` と同じ向きにする（非一様スケールの頭部でも一致）。VRChat で Material Contacts がこの配列を
+  実際に書くか、スケールを含むかは実機で確かめる（MC-1〜MC-4）。それまで NDMF の VRChat platform は今のとおり Kakudoll を外す（K-060）。
+- K-065（所有者の決定）: 頭部剛体でない頂点にも形状を適用する（K-042 を改める）。頂点ごとに、行列（頭部と静的な子孫の Bone だけ）→
+  局所枠（S2、表情がその頂点の法線・接線を変えない）→ 頭部の枠での近似（Bone が頭部の部分木の中）→ 対象外、の順に選ぶ。
+  局所枠は静止姿勢で厳密、2 Bone・30° で差分の約 3.5%（[GPU_NONRIGID.md](../experiments/GPU_NONRIGID.md) で 0.33 mm / 10 mm）。
+  頭部に対して動く Bone の指定（`IsDynamicBone`）は既定で「なし」。以前の規則は `NonRigid = Exclude` で選べる。
+  S2-A・S3 は入れない（K-042 のまま）。CTT は数理実験の段階で、製品には入れていない。
+- K-066（所有者の決定を含む）: GPU の外観の LUT を、色・数値・ベクトルでは元の値へのアフィン作用（`M·b + N`）にする（K-051 を改める）。
+  実行中に Animator などが元の値を変えても追従する。色は **sRGB の数値で作用させ、linear に戻す**（所有者の決定。キーの値は Inspector と同じ sRGB の数値）。
+  HDR の色は Unity が linear に変換しないので変換しない。Pitch は論理行ごとに、Yaw だけ／解析（Pitch を使うトラックが適用先に 1 本）／密（91 標本）を選び、
+  LUT の先頭の header 行に配置を置く。監査の案（段が同じなら解析）は、multiply の積が Pitch の重みについて 1 次でないため採らない。
+  検証: [GPU_LUT.md](../experiments/GPU_LUT.md)。
+- K-067: NDMF の一般 Unity のビルドを 2 つの pass に分ける（K-060 の「Transforming で Modular Avatar の後」を改める）。
+  Resolving（NDMF の EditorOnly の除去と Modular Avatar の解決の後）で文書を読み、完全一致のハッシュで Mesh を照合し、Mesh の複製の空いている UV4〜UV7 に
+  頂点の永続 ID（元の頂点番号、meshBinding + 1、印、Player の番号）を書く。Optimizing（Modular Avatar・Avatar Optimizer の後）で最終の Mesh から ID を読み、
+  頂点（形状）と slot（外観。最終の三角形が元のどの slot から来たかの多数決）の対応を作って焼き、ID のチャンネルを compact index で上書きする。
+  差分は `L = B_final⁻¹·B_original`（同じ頭部 Bone の bindpose）で最終の Mesh の空間へ運ぶ。複製された頂点は同じ差分、消えた頂点は数を報告する。
+  理由: Modular Avatar の Mesh Cutter・Shape Changer の削除は Transforming で顔の Mesh を変えるので、以前の順では文書と照合できない（試験で再現）。
+  Avatar Optimizer の Merge Skinned Mesh の後は、以前の順（結合の前に焼く）でも一致した（監査の予想は再現せず。番号の UV は頂点と一緒に運ばれ、
+  AAO が `KakudollGpuRenderer` の参照を結合後の Renderer へ写す）が、最終の Mesh に焼けば、結合で他の Mesh の面が同じ slot に入る場合や
+  頂点 ID の方式、法線を単位長に直す変換でも正しい。VRChat platform は変えない（Kakudoll を外す。K-060）。
+  Avatar Optimizer があるときだけコンパイルされる部品（`VLat.Editor.AvatarOptimizer`）で、Kakudoll の部品の依存と参照 Shader の頂点 ID の使用を知らせる。
+  texture と UV の使用は知らせない（知らせると全 texture の列挙が要る。知らせなければ AAO はその Material の UV を動かさない）。
+  監査の案の Asset Description の Meaningless Components は使わない（CPU Runtime の Player の GameObject を AAO が消せるようになるため）。
+  検証: [NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)。

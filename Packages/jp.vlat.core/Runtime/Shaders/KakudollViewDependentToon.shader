@@ -37,6 +37,12 @@ Shader "Kakudoll/View-Dependent Toon"
         [HideInInspector] _KdLut ("Kakudoll LUT", 2D) = "white" {}
         [HideInInspector] _KdGeometry ("Kakudoll Geometry", Float) = 0
         [HideInInspector] _KdEnabled ("Kakudoll Enabled", Float) = 1
+        [HideInInspector] _KdIndexSource ("Kakudoll Index Source", Float) = 0
+        // Properties にない値は、Materialをアセットとして保存すると失われる（NDMFのビルドで Yaw の列が0になっていた。W10 で発見）。
+        [HideInInspector] _KdKeys0 ("Kakudoll Yaw Keys 0", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdKeys1 ("Kakudoll Yaw Keys 1", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdKeys2 ("Kakudoll Yaw Keys 2", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdKeys3 ("Kakudoll Yaw Keys 3", Vector) = (0, 0, 0, 0)
         [HideInInspector] _KdSupport ("Kakudoll Support", Vector) = (0, 0, 0, 0)
         [HideInInspector] _KdPitch ("Kakudoll Pitch", Vector) = (0, 0, 0, 0)
         [HideInInspector] _KdPitchKeys ("Kakudoll Pitch Keys", Vector) = (0, 0, 0, 0)
@@ -47,6 +53,11 @@ Shader "Kakudoll/View-Dependent Toon"
         [HideInInspector] _KdRowsC ("Kakudoll Rows C", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdRowsD ("Kakudoll Rows D", Vector) = (-1, -1, -1, -1)
         [HideInInspector] _KdTexBlend ("Kakudoll Texture Blend", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind0 ("Kakudoll Head Bind 0", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind1 ("Kakudoll Head Bind 1", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdHeadBind2 ("Kakudoll Head Bind 2", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewRotation ("Kakudoll View Rotation", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _KdViewOrigin ("Kakudoll View Origin", Vector) = (0, 0, 0, 0)
     }
 
     CGINCLUDE

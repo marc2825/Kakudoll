@@ -30,31 +30,36 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
+def nan_max(values):
+    """最大値。NaNが1つでもあればNaNを返す（Pythonのmax()は並び順によってNaNを落とすため）。"""
+    values = [float(v) for v in values]
+    if any(v != v for v in values):
+        return float("nan")
+    return max(values)
+
+
 def verdicts(directory: Path):
     out = []
     geometry = rows(directory / "v04-geometry.csv")
     def worst(column):
-        values = [float(r[column]) for r in geometry]
-        if any(v != v for v in values):
-            return float("nan")
-        return max(values)
+        return nan_max(r[column] for r in geometry)
     for vid, column, key in (("G1-P", "max_error_mm", "G1-P"), ("N1", "normal_max_deg", "N1"),
                              ("N2-dot", "tangent_dot_max", "N2-dot"), ("N2-length", "tangent_length_max", "N2-length")):
         value = worst(column)
         ok = value == value and value <= THRESHOLDS[key]
         out.append(f"{vid} {'PASS' if ok else 'FAIL'} max={value:.6g} threshold={THRESHOLDS[key]}")
     lut = rows(directory / "v04-lut.csv")
-    value = max(float(r["max_abs_error"]) for r in lut if r["kind"] == "value")
-    nearest = max(float(r["max_abs_error"]) for r in lut if r["kind"] == "nearest")
+    value = nan_max(r["max_abs_error"] for r in lut if r["kind"] == "value")
+    nearest = nan_max(r["max_abs_error"] for r in lut if r["kind"] == "nearest")
     out.append(f"A1-P {'PASS' if value <= THRESHOLDS['A1-P'] else 'FAIL'} max={value:.6g} threshold={THRESHOLDS['A1-P']}")
     out.append(f"A2-P {'PASS' if nearest <= THRESHOLDS['A2-P'] else 'FAIL'} max={nearest:.6g} threshold={THRESHOLDS['A2-P']}")
     report = json.loads((directory / "v04-lut-report.json").read_text(encoding="utf-8"))
     r1 = any("Render Queue" in u for u in report["unsupported"])
     out.append(f"R1 {'PASS' if r1 else 'FAIL'} renderQueue reported unsupported on GPU")
     neutral = rows(directory / "liltoon-neutral.csv")
-    l1 = max(float(r["max"]) for r in neutral)
+    l1 = nan_max(r["max"] for r in neutral)
     out.append(f"L1 {'PASS' if l1 <= THRESHOLDS['L1'] else 'FAIL'} max={l1:g} threshold={THRESHOLDS['L1']}")
-    l2 = max(float(r["max"]) for r in rows(directory / "liltoon-out-of-support.csv"))
+    l2 = nan_max(r["max"] for r in rows(directory / "liltoon-out-of-support.csv"))
     out.append(f"L2 {'PASS' if l2 <= THRESHOLDS['L2'] else 'FAIL'} max={l2:g} threshold={THRESHOLDS['L2']}")
     for path in sorted(directory.glob("liltoon-gpu-cpu-*.csv")):
         r = rows(path)[0]

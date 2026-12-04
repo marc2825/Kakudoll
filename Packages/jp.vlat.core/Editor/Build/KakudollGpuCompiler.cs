@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VLat.Core.Evaluation;
@@ -29,6 +30,50 @@ namespace VLat.Editor.Authoring
 
         /// <summary>lilToonのMaterialを、lilToonの拡張Shader（Kakudoll/lilToon）で描くか。見つからなければ参照Shaderで描く。</summary>
         internal bool PreferLilToonVariant = true;
+
+        /// <summary>頭部剛体の頂点の差分の運び方。一般Unityの既定は行列（頭部のworld行列を毎フレーム受ける）。</summary>
+        internal KakudollGeometryMethod GeometryMethod = KakudollGeometryMethod.Matrix;
+
+        /// <summary>頭部剛体でない頂点（髪・首の境界など）の扱い。既定は局所枠（S2）。Excludeは以前の規則（K-042、対象外にして数を報告）。</summary>
+        internal KakudollNonRigidPolicy NonRigid = KakudollNonRigidPolicy.LocalFrame;
+
+        /// <summary>
+        /// 頭部に対して動く（PhysBone・Constraint・Animatorが動かす）Boneか。nullなら頭部の子孫はすべて静的とみなす。
+        /// 静的なBoneだけにweightを持つ頂点は頭部剛体として扱う（行列で厳密）。NDMFのVRChat環境では部品から判定する実装を差す予定。
+        /// </summary>
+        internal Func<Transform, bool> IsDynamicBone;
+
+        /// <summary>診断用（試験の負対照）: 表情が法線・接線を変える頂点も局所枠にする。製品では使わない。</summary>
+        internal bool ForceLocalFrameForExpressionVertices;
+
+        /// <summary>診断用（試験の比較）: 外観のLUTのPitchを、解析で持てる行も密な標本で持つ。</summary>
+        internal bool ForceDenseLut;
+
+        /// <summary>
+        /// 生成したtexture（delta texture・LUT）のCPU側の写しを、GPUへ送った後に捨てるか（メモリが半分になる）。
+        /// アセットとして保存するビルド（NDMF）と、textureを読む試験ではfalseにする（写しがないと保存・読み出しができない）。
+        /// </summary>
+        internal bool ReleaseTextureCpuCopy = true;
+    }
+
+    /// <summary>頭部剛体でない頂点の扱い。</summary>
+    internal enum KakudollNonRigidPolicy
+    {
+        /// <summary>対象外にして数を報告する（K-042、2026-12-01 までの規則）。</summary>
+        Exclude = 0,
+
+        /// <summary>skinning後の法線・接線の枠（S2）で運ぶ。静止姿勢で厳密、Boneの相対回転で2次の誤差。表情が枠を変える頂点は頭部の枠で近似か対象外。</summary>
+        LocalFrame = 1,
+    }
+
+    /// <summary>形状の差分を object 空間へ運ぶ方式（delta textureのAに焼く番号）。</summary>
+    internal enum KakudollGeometryMethod
+    {
+        /// <summary>0: 行列 G = M⁻¹·H·B。スケール（非一様を含む）と表情の法線の変化に依存しない。頭部の行列にスケールが入っていることが前提。</summary>
+        Matrix = 0,
+
+        /// <summary>1・2: S1（σ = 法線長、表情が法線を変える頂点は接線長）。頭部の行列がスケールを持たない環境のための方式。一様スケールが前提。</summary>
+        NormalLength = 1,
     }
 
     /// <summary>ビルド報告。数と警告を利用者とテストに示す。</summary>
@@ -42,6 +87,12 @@ namespace VLat.Editor.Authoring
         public int excludedExpressionVertices;
         public int normalDeltaVertices;
         public int excludedDegenerateVertices;
+        public string geometryMethod = string.Empty;
+        public int matrixVertices;
+        public int normalLengthVertices;
+        public int localFrameVertices;
+        public int headApproximationVertices;
+        public int excludedFrameVertices;
         public int pitchLevels;
         public string indexChannel = string.Empty;
         public int deltaTextureWidth;
@@ -50,12 +101,62 @@ namespace VLat.Editor.Authoring
         public int lutSamples;
         public int lutPitchSamples;
         public int lutRows;
+        public int lutHeight;
+        public int lutHeaderLines;
+        public int lutAnalyticRows;
+        public int lutDenseRows;
         public long lutBytes;
         public int materialsCreated;
+        public int texturesCreated;
+        // 焼いた先: "original"（元のMeshにそのまま）か "persistent-id"（NDMFのビルドで、最適化の後の最終のMeshに永続IDで対応づけた）。
+        public string placement = "original";
+        // 永続IDの対応（placement が persistent-id のときだけ意味を持つ）。数はすべて形状のmeshBindingの頂点。
+        public int idTaggedVertices;          // 最終のMeshで、この文書の形状の印がある頂点
+        public int idResolvedVertices;        // そのうち、元の頂点の番号が範囲内の頂点
+        public int removedKeyformVertices;    // 差分を持つ元の頂点のうち、最終のMeshにない頂点（最適化・削除で消えた）
+        public int duplicatedKeyformVertices; // 差分を持つ元の頂点のうち、最終のMeshに2回以上ある頂点（同じ差分を焼く）
+        public int foreignVertices;           // 形状の最終のRendererにある、他のMeshから結合された頂点（差分なし）
+        public double placementResidual;      // 頭部剛体の頂点の位置の対応の残差 |p_final − L·p_original| の最大（bind-mesh-localの単位）
         public List<string> materials = new List<string>();
         public List<string> channels = new List<string>();
         public List<string> unsupported = new List<string>();
         public List<string> warnings = new List<string>();
+    }
+
+    /// <summary>
+    /// 焼く先の対応。NDMFのビルドでは、Modular Avatar・Avatar Optimizerが結合・削除・並べ替えをした後の最終のMeshに焼くため、
+    /// ビルドの最初に頂点へ書いた永続ID（<see cref="KakudollPersistentIds"/>）から作ります。
+    /// Compilerに渡さないときは、元のMesh（文書の完全一致のハッシュで照合したRenderer）にそのまま焼きます。
+    /// </summary>
+    internal sealed class KakudollGpuPlacement
+    {
+        /// <summary>文書のmeshBindingの元のslot → 最終のRendererとslot。最適化で消えたslotは入らない。</summary>
+        internal readonly Dictionary<(int binding, int slot), List<(Renderer renderer, int slot)>> Slots =
+            new Dictionary<(int, int), List<(Renderer, int)>>();
+
+        /// <summary>meshBindingごとの元のslotの数（解決できたmeshBindingだけ）。</summary>
+        internal readonly Dictionary<int, int> SlotCounts = new Dictionary<int, int>();
+
+        /// <summary>解決できないmeshBindingの理由。</summary>
+        internal readonly Dictionary<int, string> Failures = new Dictionary<int, string>();
+
+        /// <summary>形状の最終のRenderer。</summary>
+        internal SkinnedMeshRenderer GeometryRenderer;
+
+        /// <summary>最終のMeshの頂点 → 形状のmeshBindingの元の頂点の番号（−1: 他のMeshの頂点）。nullなら同じ番号（元のMeshのまま）。</summary>
+        internal int[] GeometryOriginal;
+
+        /// <summary>元のMeshの頭部Boneのbindpose。差分を最終のMeshの空間へ運ぶ L = B_final⁻¹·B_original に使う。</summary>
+        internal Matrix4x4 OriginalHeadBindpose = Matrix4x4.identity;
+
+        /// <summary>元のMeshの頂点の位置（対応の残差の診断に使う。nullなら計算しない）。</summary>
+        internal Vector3[] OriginalPositions;
+
+        /// <summary>compact indexを書くUVチャンネル（永続IDのチャンネルを上書きする）。−1なら空いているチャンネルを探す。</summary>
+        internal int IndexChannel = -1;
+
+        /// <summary>対応を作るときに見つかった注意（ビルド報告の警告に入る）。</summary>
+        internal readonly List<string> Warnings = new List<string>();
     }
 
     /// <summary>Compilerの結果。作った資源はすべて呼び出し側の所有で、元のMesh・Materialは変えない。</summary>
@@ -71,11 +172,17 @@ namespace VLat.Editor.Authoring
         internal readonly Dictionary<Renderer, Material[]> Materials = new Dictionary<Renderer, Material[]>();
         internal readonly Dictionary<Renderer, Material[]> OriginalMaterials = new Dictionary<Renderer, Material[]>();
         internal Mesh OriginalGeometryMesh;
+        // 頭部Boneのbindpose（形状のRendererのMeshのbindposes[頭部]）。MaterialにShaderの _KdHeadBind として焼く。
+        internal Matrix4x4 HeadBindpose = Matrix4x4.identity;
+        // 影響頂点の差分の最大の長さ（bind-mesh-localの単位、全キー）。Boundsを広げる量に使う。
+        internal double MaxDeltaLength;
         // LUTの各行のCPU参照（任意のYaw・Pitchで評価できる）と、最近傍で読む行（可視性・切り替え）かどうか。試験とビルド報告が使う。
         internal readonly List<Func<double, double, double[], bool>> RowReferences2D = new List<Func<double, double, double[], bool>>();
         // 従来のYawだけの参照（Pitchは0）。
         internal readonly List<Func<double, double[], bool>> RowReferences = new List<Func<double, double[], bool>>();
         internal readonly List<bool> RowIsVisibility = new List<bool>();
+        // 論理行ごとのPitchの持ち方（0 Yawだけ、1 解析、2 密）。
+        internal readonly List<int> RowLayouts = new List<int>();
 
         public void Dispose()
         {
@@ -91,6 +198,7 @@ namespace VLat.Editor.Authoring
     /// <remarks>
     /// <see cref="Apply"/>は渡したシーン上のアバター（複製を推奨）のRendererにだけ生成物を割り当てます。
     /// 形状は頭部Boneだけにweightを持つ頂点（頭部剛体）に限ります（K-042）。他はビルド報告に数を出して対象外にします。
+    /// 差分は既定で行列の方式（頭部のworld行列とMaterialに焼いたbindposeで運ぶ）で、スケール・表情の法線の変化に依存しません。
     /// lilToonのMaterialは、lilToonの拡張Shader（Kakudoll/lilToon、lilToon本体を変えないカスタムShader）があればそれで描き、
     /// lilToonのプロパティをすべて保ちます。なければ参照Shader（Kakudoll/View-Dependent Toon）で描きます（見た目は近似）。
     /// </remarks>
@@ -104,7 +212,7 @@ namespace VLat.Editor.Authoring
         // 参照Shaderどうしのとき（元が参照Shader）だけ写すv0.4のプロパティ。
         private static readonly string[] CopiedToonV04 = { "_ShadeSoftness", "_KdDepthOffset" };
 
-        private enum Hook
+        internal enum Hook
         {
             None, MainColor, ShadeColor, Emission, OutlineWidth, OutlineColor, ShadingThreshold, ShadingSoftness, LightDirection,
             DepthOffset, MainTexture, ShadowTexture, EmissionTexture,
@@ -119,7 +227,7 @@ namespace VLat.Editor.Authoring
             { "_MainTex", Hook.MainTexture }, { "_ShadeTex", Hook.ShadowTexture }, { "_EmissionMap", Hook.EmissionTexture },
         };
 
-        private static readonly Dictionary<string, Hook> LilToonHooks = new Dictionary<string, Hook>(StringComparer.Ordinal)
+        internal static readonly Dictionary<string, Hook> LilToonHooks = new Dictionary<string, Hook>(StringComparer.Ordinal)
         {
             { "_Color", Hook.MainColor }, { "_ShadowColor", Hook.ShadeColor }, { "_EmissionColor", Hook.Emission },
             { "_OutlineWidth", Hook.OutlineWidth }, { "_OutlineColor", Hook.OutlineColor }, { "_ShadowBorder", Hook.ShadingThreshold },
@@ -127,22 +235,39 @@ namespace VLat.Editor.Authoring
             { "_MainTex", Hook.MainTexture },
         };
 
+        // フックの値のLUTの行を渡すuniformの成分（Shaderの _KdRowsA〜D）。Materialへの書き込みはこの表から作る。
+        // lilToonの拡張版の包み直し（custom_insert.hlsl）が同じ成分を読むことを、試験で確かめる。
+        internal static readonly Dictionary<Hook, string> HookRows = new Dictionary<Hook, string>
+        {
+            { Hook.MainColor, "_KdRowsA.z" }, { Hook.ShadeColor, "_KdRowsA.w" }, { Hook.Emission, "_KdRowsB.x" }, { Hook.OutlineWidth, "_KdRowsB.y" },
+            { Hook.OutlineColor, "_KdRowsB.z" }, { Hook.ShadingThreshold, "_KdRowsC.x" }, { Hook.ShadingSoftness, "_KdRowsC.y" }, { Hook.LightDirection, "_KdRowsC.z" },
+            { Hook.DepthOffset, "_KdRowsC.w" }, { Hook.MainTexture, "_KdRowsD.x" }, { Hook.ShadowTexture, "_KdRowsD.y" }, { Hook.EmissionTexture, "_KdRowsD.z" },
+        };
+
+        // フックではない行（可視性・不透明度・輪郭線の表示）。
+        internal const string VisibilityRow = "_KdRowsA.x", OpacityRow = "_KdRowsA.y", OutlineVisibleRow = "_KdRowsB.w";
+
         internal static KakudollGpuBuild Compile(Transform avatarRoot, Transform head, VlatDocument document,
-            IReadOnlyList<byte[]> buffers, KakudollGpuCompileOptions options = null, IReadOnlyList<Texture> textures = null)
+            IReadOnlyList<byte[]> buffers, KakudollGpuCompileOptions options = null, IReadOnlyList<Texture> textures = null,
+            KakudollGpuPlacement placement = null)
         {
             options ??= new KakudollGpuCompileOptions();
             if (avatarRoot == null || head == null) throw new ArgumentException("アバターのルートと頭部が必要です。");
             var shader = Shader.Find(ShaderName);
             if (shader == null) throw new InvalidOperationException(ShaderName + " が見つかりません。");
-            var report = UniVrmAdapter.Resolve(avatarRoot, document);
+            var mapped = placement != null;
+            placement ??= FromResolution(document, UniVrmAdapter.Resolve(avatarRoot, document));
             var build = new KakudollGpuBuild();
             try
             {
-                var targets = ResolveTargets(build, document, report, options);
-                if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, report, head, options);
+                build.Report.placement = mapped ? "persistent-id" : "original";
+                build.Report.warnings.AddRange(placement.Warnings);
+                var targets = ResolveTargets(build, placement, options);
+                if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, placement, head, options);
                 var rows = document.AppearanceTracks.Count != 0
-                    ? CompileAppearance(build, document, report, options, targets, textures) : new Dictionary<(int, int), RowSet>();
-                CreateMaterials(build, shader, document, report, rows, options, targets);
+                    ? CompileAppearance(build, document, placement, options, targets, textures) : new Dictionary<(int, int), RowSet>();
+                CreateMaterials(build, shader, document, placement, rows, options, targets);
+                build.Report.texturesCreated = build.Created.Count(o => o is Texture);
                 return build;
             }
             catch
@@ -166,7 +291,7 @@ namespace VLat.Editor.Authoring
                     build.OriginalGeometryMesh = build.GeometryRenderer.sharedMesh;
                     build.GeometryRenderer.sharedMesh = build.GeometryMesh;
                     var bounds = build.GeometryRenderer.localBounds;
-                    bounds.Expand(0.2f);
+                    bounds.Expand(2f * BoundsMargin(build, head));
                     build.GeometryRenderer.localBounds = bounds;
                 }
                 var driver = renderer.GetComponent<KakudollGpuRenderer>() ?? renderer.gameObject.AddComponent<KakudollGpuRenderer>();
@@ -188,6 +313,20 @@ namespace VLat.Editor.Authoring
             build.OriginalMaterials.Clear();
         }
 
+        // Boundsを広げる量（rootBoneの局所空間）: 差分の最大の長さを、頭部のbind変換（H·B）でworldへ、rootBoneのスケールで局所へ直す。
+        // 固定値（以前は0.2）では、rootBoneのスケールが1でない階層（cm単位など）で、差分ではみ出た部分がカリングされる。
+        internal static float BoundsMargin(KakudollGpuBuild build, Transform head)
+        {
+            if (build.GeometryRenderer == null || head == null || build.MaxDeltaLength <= 0) return 0f;
+            var carry = head.localToWorldMatrix * build.HeadBindpose;
+            var stretch = Mathf.Max(((Vector3)carry.GetColumn(0)).magnitude, Mathf.Max(((Vector3)carry.GetColumn(1)).magnitude, ((Vector3)carry.GetColumn(2)).magnitude));
+            var root = build.GeometryRenderer.rootBone != null ? build.GeometryRenderer.rootBone : build.GeometryRenderer.transform;
+            var scale = root.lossyScale;
+            var smallest = Mathf.Min(Mathf.Abs(scale.x), Mathf.Min(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            if (!(smallest > 1e-12f)) return 0f;
+            return (float)(build.MaxDeltaLength * stretch / smallest);
+        }
+
         // slotごとの描く側のShader（lilToonの拡張版か参照Shaderか）。
         private sealed class Target
         {
@@ -196,70 +335,170 @@ namespace VLat.Editor.Authoring
             internal Dictionary<string, Hook> Hooks;
         }
 
-        private static Dictionary<(int, int), Target> ResolveTargets(KakudollGpuBuild build, VlatDocument document,
-            MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options)
+        // 元のMeshにそのまま焼くときの対応（文書の完全一致のハッシュで照合したRendererの、同じ番号のslot）。
+        private static KakudollGpuPlacement FromResolution(VlatDocument document, MeshBindingResolutionReport bindings)
         {
-            var targets = new Dictionary<(int, int), Target>();
+            var placement = new KakudollGpuPlacement();
+            var geometryBinding = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0].MeshBinding : -1;
             for (var b = 0; b < document.Metadata.TargetAvatar.MeshBindings.Count; b++)
             {
                 var resolved = bindings[b];
-                if (!resolved.IsSuccess) continue;
-                var materials = resolved.Renderer.sharedMaterials;
-                for (var s = 0; s < materials.Length; s++)
+                if (!resolved.IsSuccess)
                 {
-                    var target = new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
-                    var original = materials[s];
-                    if (options.PreferLilToonVariant && original != null && KakudollLilToonVariants.IsLilToon(original.shader))
-                    {
-                        var variant = KakudollLilToonVariants.Find(original.shader, out var reason);
-                        if (variant != null)
-                        {
-                            target.Family = KakudollShaderFamily.LilToon;
-                            target.LilToonVariant = variant;
-                            target.Hooks = LilToonHooks;
-                        }
-                        else build.Report.warnings.Add(original.name + ": " + reason + " 参照Shaderで描きます（lilToonの見た目は再現しません）。");
-                    }
-                    targets[(b, s)] = target;
+                    placement.Failures[b] = resolved.Message;
+                    continue;
                 }
+                var count = resolved.Renderer.sharedMaterials.Length;
+                placement.SlotCounts[b] = count;
+                for (var s = 0; s < count; s++) placement.Slots[(b, s)] = new List<(Renderer, int)> { (resolved.Renderer, s) };
+                if (b != geometryBinding) continue;
+                if (resolved.Renderer is SkinnedMeshRenderer skinned) placement.GeometryRenderer = skinned;
+                else placement.Failures[b] = resolved.Message;
+            }
+            return placement;
+        }
+
+        // 元のslotの最初の置き場所（なければnull）。
+        private static Material MaterialOf(KakudollGpuPlacement placement, int binding, int slot)
+        {
+            if (!placement.Slots.TryGetValue((binding, slot), out var list) || list.Count == 0) return null;
+            var (renderer, finalSlot) = list[0];
+            var materials = renderer.sharedMaterials;
+            return finalSlot >= 0 && finalSlot < materials.Length ? materials[finalSlot] : null;
+        }
+
+        private static Target TargetOf(Dictionary<(Renderer, int), Target> targets, KakudollGpuPlacement placement, int binding, int slot)
+        {
+            if (placement.Slots.TryGetValue((binding, slot), out var list) && list.Count != 0 && targets.TryGetValue(list[0], out var target)) return target;
+            return new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+        }
+
+        private static Dictionary<(Renderer, int), Target> ResolveTargets(KakudollGpuBuild build, KakudollGpuPlacement placement,
+            KakudollGpuCompileOptions options)
+        {
+            var targets = new Dictionary<(Renderer, int), Target>();
+            foreach (var list in placement.Slots.Values)
+            foreach (var place in list)
+            {
+                if (targets.ContainsKey(place)) continue;
+                var materials = place.renderer.sharedMaterials;
+                var target = new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+                var original = place.slot < materials.Length ? materials[place.slot] : null;
+                if (options.PreferLilToonVariant && original != null && KakudollLilToonVariants.IsLilToon(original.shader))
+                {
+                    var variant = KakudollLilToonVariants.Find(original.shader, out var reason);
+                    if (variant != null)
+                    {
+                        target.Family = KakudollShaderFamily.LilToon;
+                        target.LilToonVariant = variant;
+                        target.Hooks = LilToonHooks;
+                        if (variant.name.IndexOf("FakeShadow", StringComparison.OrdinalIgnoreCase) >= 0)
+                            build.Report.warnings.Add(original.name + ": lilToonのFakeShadowは独自の頂点関数で描くため、Kakudollの形状と外観は効きません（元の見た目のまま）。");
+                    }
+                    else build.Report.warnings.Add(original.name + ": " + reason + " 参照Shaderで描きます（lilToonの見た目は再現しません）。");
+                }
+                targets[place] = target;
             }
             return targets;
         }
 
         private static void CompileGeometry(KakudollGpuBuild build, VlatDocument document, IReadOnlyList<byte[]> buffers,
-            MeshBindingResolutionReport bindings, Transform head, KakudollGpuCompileOptions options)
+            KakudollGpuPlacement placement, Transform head, KakudollGpuCompileOptions options)
         {
             var group = document.KeyformGroups[0];
-            var resolved = bindings[group.MeshBinding];
-            if (!resolved.IsSuccess || !(resolved.Renderer is SkinnedMeshRenderer skinned))
+            var skinned = placement.GeometryRenderer;
+            if (skinned == null || skinned.sharedMesh == null)
             {
-                build.Report.unsupported.Add("形状: 対象のSkinnedMeshRendererを解決できません（" + resolved.Message + "）。");
+                placement.Failures.TryGetValue(group.MeshBinding, out var why);
+                build.Report.unsupported.Add("形状: 対象のSkinnedMeshRendererを解決できません（" + (why ?? "最終のアバターに対象の頂点がありません") + "）。");
                 return;
             }
-            var source = resolved.Mesh;
+            var source = skinned.sharedMesh;
             var headIndex = Array.IndexOf(skinned.bones, head);
             if (headIndex < 0)
             {
                 build.Report.unsupported.Add("形状: 頭部BoneがこのRendererのbonesにありません。");
                 return;
             }
-            CheckScale(build, skinned, head);
+            var matrix = options.GeometryMethod == KakudollGeometryMethod.Matrix;
+            build.Report.geometryMethod = matrix ? "matrix" : "normal-length";
+            build.HeadBindpose = HeadBindpose(skinned, head);
+            CheckScale(build, skinned, head, matrix);
             var n = source.vertexCount;
+            var map = placement.GeometryOriginal;
+            if (map != null && map.Length != n)
+            {
+                build.Report.unsupported.Add("形状: 永続IDの対応の長さ（" + map.Length + "）が最終のMeshの頂点数（" + n + "）と違います。");
+                return;
+            }
             var evaluator = new KeyformReferenceEvaluator(document, buffers);
             var grid = ViewKeyGrids.For(group);
             var keys = group.Keys.Count;
             var hasNormals = evaluator.HasNormals;
             var deltas = new Float3[keys][];
             var normalDeltas = new Float3[keys][];
+            var originalCount = map == null ? n : document.Metadata.TargetAvatar.MeshBindings[group.MeshBinding].VertexCount;
+            // 元のMeshの空間 → 最終のMeshの空間。同じ頭部Boneで B_final·p_final = B_original·p_original なので L = B_final⁻¹·B_original。
+            // 法線差分は向きなので、Lをスケールで割った回転で運ぶ（相似変換で厳密。結合で非一様の変換が入るときは近似）。
+            var carry = map == null ? Matrix4x4.identity : build.HeadBindpose.inverse * placement.OriginalHeadBindpose;
+            var normalCarry = NormalCarry(carry);
+            var occurrences = map == null ? null : new int[originalCount];
+            var hasDelta = map == null ? null : new bool[originalCount];
+            if (map != null)
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o >= 0 && o < originalCount) occurrences[o]++;
+                }
             for (var k = 0; k < keys; k++)
             {
                 // 格子の点ではそのキーの重みだけが1なので、評価値がキーの差分そのもの。
                 var yaw = group.Keys[k].Yaw;
                 var pitch = group.Keys[k].Pitch ?? 0;
+                var original = new Float3[originalCount];
+                evaluator.Evaluate(yaw, pitch, original);
+                var originalNormals = new Float3[originalCount];
+                if (hasNormals) evaluator.EvaluateNormals(yaw, pitch, originalNormals);
+                if (map == null)
+                {
+                    deltas[k] = original;
+                    normalDeltas[k] = originalNormals;
+                    continue;
+                }
+                // 最終の頂点ごとに、元の頂点の差分を運ぶ（複製された頂点は同じ差分、他のMeshの頂点は0）。
                 deltas[k] = new Float3[n];
-                evaluator.Evaluate(yaw, pitch, deltas[k]);
                 normalDeltas[k] = new Float3[n];
-                if (hasNormals) evaluator.EvaluateNormals(yaw, pitch, normalDeltas[k]);
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o < 0 || o >= originalCount) continue;
+                    deltas[k][i] = Multiply(carry, original[o]);
+                    normalDeltas[k][i] = Multiply(normalCarry, originalNormals[o]);
+                }
+                for (var o = 0; o < originalCount; o++)
+                    hasDelta[o] |= !original[o].Equals(default(Float3)) || !originalNormals[o].Equals(default(Float3));
+            }
+            if (map != null)
+            {
+                for (var o = 0; o < originalCount; o++)
+                {
+                    if (!hasDelta[o]) continue;
+                    if (occurrences[o] == 0) build.Report.removedKeyformVertices++;
+                    else if (occurrences[o] > 1) build.Report.duplicatedKeyformVertices++;
+                }
+                for (var i = 0; i < n; i++)
+                {
+                    if (map[i] < 0) build.Report.foreignVertices++;
+                    else
+                    {
+                        build.Report.idTaggedVertices++;
+                        if (map[i] < originalCount) build.Report.idResolvedVertices++;
+                    }
+                }
+                if (build.Report.removedKeyformVertices > 0)
+                    build.Report.warnings.Add(build.Report.removedKeyformVertices + " 頂点は差分を持ちますが、ビルドの最適化・削除で最終のMeshから消えました（その頂点の形状はありません）。");
+                if (build.Report.idResolvedVertices != build.Report.idTaggedVertices)
+                    build.Report.unsupported.Add("形状: 永続IDの元の頂点の番号が範囲外の頂点が " + (build.Report.idTaggedVertices - build.Report.idResolvedVertices) + " あります（別の文書・別のMeshのIDの可能性）。");
             }
             var weights = source.boneWeights;
             var normals = source.normals;
@@ -277,8 +516,30 @@ namespace VLat.Editor.Authoring
                         if (dt[i] != Vector3.zero) tangentMorph[i] = true;
                     }
                 }
+            // Boneの分類: 頭部と、頭部に対して静的な子孫（行列で厳密）／頭部の部分木（頭部の枠で近似できる）。
+            var bones = skinned.bones;
+            var rigidBone = new bool[bones.Length];
+            var subtreeBone = new bool[bones.Length];
+            for (var b = 0; b < bones.Length; b++)
+            {
+                var bone = bones[b];
+                subtreeBone[b] = bone != null && (bone == head || bone.IsChildOf(head));
+                rigidBone[b] = subtreeBone[b] && !MovesRelativeToHead(bone, head, options.IsDynamicBone);
+            }
+            if (map != null && placement.OriginalPositions != null && placement.OriginalPositions.Length == originalCount)
+            {
+                // 対応の診断: 頭部剛体の頂点では、最終の位置が元の位置を L で運んだ位置に一致するはず（BlendShapeの固定などで動いた頂点を除く）。
+                var vertices = source.vertices;
+                for (var i = 0; i < n; i++)
+                {
+                    var o = map[i];
+                    if (o < 0 || o >= originalCount || !OnlyOn(weights, i, rigidBone)) continue;
+                    var residual = (vertices[i] - carry.MultiplyPoint3x4(placement.OriginalPositions[o])).magnitude;
+                    if (residual > build.Report.placementResidual) build.Report.placementResidual = residual;
+                }
+            }
             var compact = new List<int>();
-            var sigmaTangent = new List<bool>();
+            var methods = new List<byte>();      // 頂点ごとの方式（delta textureのA）: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠
             for (var i = 0; i < n; i++)
             {
                 var any = false;
@@ -290,19 +551,39 @@ namespace VLat.Editor.Authoring
                 }
                 if (!any && !anyNormal) continue;
                 build.Report.keyformVertices++;
-                if (!HeadRigid(weights, i, headIndex)) { build.Report.excludedNonRigidVertices++; continue; }
-                var useTangent = false;
-                if (normalMorph[i])
+                byte method;
+                if (OnlyOn(weights, i, rigidBone))
                 {
-                    if (tangents.Length == n && !tangentMorph[i] && tangents[i].sqrMagnitude > 0) useTangent = true;
-                    else { build.Report.excludedExpressionVertices++; continue; }
+                    // 1・2: 頭部剛体（頭部と静的な子孫だけにweight）。
+                    if (!RigidMethod(build, matrix, normalMorph[i], tangentMorph[i], normals, tangents, n, i, out method)) continue;
                 }
-                // σの基準（bind時の法線・接線の長さ）が0の頂点（球の極など、面積0の三角形だけに接する頂点）は、差分を割れないので対象外にする。
-                var reference = useTangent ? ((Vector3)tangents[i]).magnitude : normals.Length == n ? normals[i].magnitude : 0f;
-                if (!(reference > 1e-6f)) { build.Report.excludedDegenerateVertices++; continue; }
+                else if (options.NonRigid == KakudollNonRigidPolicy.Exclude)
+                {
+                    build.Report.excludedNonRigidVertices++;
+                    continue;
+                }
+                else if ((options.ForceLocalFrameForExpressionVertices || (!normalMorph[i] && !tangentMorph[i])) && FrameUsable(normals, tangents, n, i))
+                {
+                    // 3: 表情が法線・接線を変えない非剛体の頂点（髪・衣服・首の境界の大半）。局所枠（S2）。
+                    method = 3;
+                    build.Report.localFrameVertices++;
+                }
+                else if (OnlyOn(weights, i, subtreeBone))
+                {
+                    // 4: 頭部の部分木のBoneだけ（表情が枠を変える、接線がないなど）。頭部の枠で近似（静止時は厳密、揺れで1次の誤差）。
+                    if (!RigidMethod(build, matrix, normalMorph[i], tangentMorph[i], normals, tangents, n, i, out method)) continue;
+                    build.Report.headApproximationVertices++;
+                }
+                else
+                {
+                    // 5: 対象外（数を報告する）。
+                    build.Report.excludedNonRigidVertices++;
+                    if (!FrameUsable(normals, tangents, n, i)) build.Report.excludedFrameVertices++;
+                    else build.Report.excludedExpressionVertices++;
+                    continue;
+                }
                 compact.Add(i);
-                sigmaTangent.Add(useTangent);
-                if (useTangent) build.Report.tangentSigmaVertices++;
+                methods.Add(method);
                 if (anyNormal) build.Report.normalDeltaVertices++;
             }
             build.Report.affectedVertices = compact.Count;
@@ -327,7 +608,8 @@ namespace VLat.Editor.Authoring
             }
             else
             {
-                var channel = -1;
+                // 永続IDのチャンネル（この文書だけが使っている）があれば、そこをcompact indexで上書きする。
+                var channel = placement.IndexChannel;
                 for (var c = 4; c <= 7 && channel < 0; c++)
                     if (!source.HasVertexAttribute((VertexAttribute)((int)VertexAttribute.TexCoord0 + c))) channel = c;
                 if (channel < 0)
@@ -363,77 +645,187 @@ namespace VLat.Editor.Authoring
                 var i = compact[c];
                 var tile = c / width;
                 var x = c - tile * width;
-                var scale = 1.0 / (sigmaTangent[c] ? ((Vector3)tangents[i]).magnitude : normals[i].magnitude);
+                // 方式0（行列）: 差分そのもの。1・2（S1）: 差分 / bind時の法線長か接線長。3（局所枠）: bind時の枠 [t n b] での係数（βは√‖b‖を掛ける）。
+                var method = methods[c];
                 for (var k = 0; k < keys; k++)
                 {
                     var level = k / columns;
                     var column = k - level * columns;
                     var texel = ((tile * rowsPerTile + level * rowsPerLevel + 1 + column) * width + x) * 4;
                     var d = deltas[k][i];
-                    data[texel] = Mathf.FloatToHalf((float)(d.X * scale));
-                    data[texel + 1] = Mathf.FloatToHalf((float)(d.Y * scale));
-                    data[texel + 2] = Mathf.FloatToHalf((float)(d.Z * scale));
-                    data[texel + 3] = Mathf.FloatToHalf(sigmaTangent[c] ? 1f : 0f);
+                    build.MaxDeltaLength = Math.Max(build.MaxDeltaLength, Math.Sqrt(d.LengthSquared));
+                    var e = Encode(d, method, normals, tangents, i);
+                    data[texel] = Mathf.FloatToHalf((float)e.X);
+                    data[texel + 1] = Mathf.FloatToHalf((float)e.Y);
+                    data[texel + 2] = Mathf.FloatToHalf((float)e.Z);
+                    data[texel + 3] = Mathf.FloatToHalf(method);
                     if (normalData == null) continue;
-                    var m = normalDeltas[k][i];
-                    normalData[texel] = Mathf.FloatToHalf((float)(m.X * scale));
-                    normalData[texel + 1] = Mathf.FloatToHalf((float)(m.Y * scale));
-                    normalData[texel + 2] = Mathf.FloatToHalf((float)(m.Z * scale));
+                    var m = Encode(normalDeltas[k][i], method, normals, tangents, i);
+                    normalData[texel] = Mathf.FloatToHalf((float)m.X);
+                    normalData[texel + 1] = Mathf.FloatToHalf((float)m.Y);
+                    normalData[texel + 2] = Mathf.FloatToHalf((float)m.Z);
                 }
             }
-            build.DeltaTexture = DeltaTexture("Kakudoll Delta", width, height, data);
+            build.DeltaTexture = DeltaTexture("Kakudoll Delta", width, height, data, options.ReleaseTextureCpuCopy);
             build.Created.Add(build.DeltaTexture);
             if (normalData != null)
             {
-                build.NormalDeltaTexture = DeltaTexture("Kakudoll Normal Delta", width, height, normalData);
+                build.NormalDeltaTexture = DeltaTexture("Kakudoll Normal Delta", width, height, normalData, options.ReleaseTextureCpuCopy);
                 build.Created.Add(build.NormalDeltaTexture);
             }
             build.Report.deltaTextureWidth = width;
             build.Report.deltaTextureHeight = height;
             build.Report.deltaTextureBytes = (long)width * height * 8 * (normalData != null ? 2 : 1);
+            if (build.Report.localFrameVertices > 0)
+                build.Report.warnings.Add(build.Report.localFrameVertices + " 頂点は頭部剛体でないため、skinning後の法線・接線の枠（S2）で差分を運びます。静止姿勢で厳密、Boneが頭部に対して回ると近似（30°・2 Boneで差分の約3.5%）になります。");
+            if (build.Report.headApproximationVertices > 0)
+                build.Report.warnings.Add(build.Report.headApproximationVertices + " 頂点は表情が法線・接線を変えるなどで局所枠を使えないため、頭部の枠で近似します（静止姿勢で厳密、Boneの回転で1次の誤差）。");
             if (build.Report.excludedNonRigidVertices > 0)
-                build.Report.warnings.Add(build.Report.excludedNonRigidVertices + " 頂点は頭部以外のBoneにもweightがあるため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。");
+                build.Report.warnings.Add(build.Report.excludedNonRigidVertices + " 頂点は頭部剛体でなく、局所枠も頭部の枠での近似も使えないため、GPUでは形状を適用しません（CPU Runtimeでは適用されます）。" +
+                    (options.NonRigid == KakudollNonRigidPolicy.Exclude ? "（非剛体を対象外にする設定）" : string.Empty));
             if (build.Report.excludedExpressionVertices > 0)
-                build.Report.warnings.Add(build.Report.excludedExpressionVertices + " 頂点は表情BlendShapeが法線と接線の両方を変えるため、GPUでは形状を適用しません。");
+                build.Report.warnings.Add(build.Report.excludedExpressionVertices + " 頂点は表情BlendShapeが法線・接線を変えるため、GPUでは形状を適用しません。");
             if (build.Report.excludedDegenerateVertices > 0)
                 build.Report.warnings.Add(build.Report.excludedDegenerateVertices + " 頂点は法線の長さが0のため、GPUでは形状を適用しません（面積0の三角形だけに接する頂点など）。");
             if (hasNormals && build.Report.tangentSigmaVertices > 0)
                 build.Report.warnings.Add("表情が法線を変える頂点の法線差分は、表情と同時に効くと向きが近似になります（未検証）。");
         }
 
-        private static Texture2D DeltaTexture(string name, int width, int height, ushort[] data)
+        private static Texture2D DeltaTexture(string name, int width, int height, ushort[] data, bool releaseCpuCopy)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBAHalf, false, true)
             {
                 name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave,
             };
             texture.SetPixelData(data, 0);
-            texture.Apply(false, false);
+            texture.Apply(false, releaseCpuCopy);
             return texture;
         }
 
-        private static void CheckScale(KakudollGpuBuild build, SkinnedMeshRenderer renderer, Transform head)
+        private static void CheckScale(KakudollGpuBuild build, SkinnedMeshRenderer renderer, Transform head, bool matrix)
         {
             foreach (var t in new[] { renderer.transform, head })
             {
                 var s = t.lossyScale;
                 if (s.x <= 0 || s.y <= 0 || s.z <= 0)
                     build.Report.warnings.Add(t.name + " のスケールに負の成分があります。形状の差分はこの条件で検証していません（INCONCLUSIVE、K-039）。");
-                else if (Mathf.Abs(s.x - s.y) > 1e-4f * s.x || Mathf.Abs(s.x - s.z) > 1e-4f * s.x)
-                    build.Report.warnings.Add(t.name + " のスケールが一様ではありません。S1の前提を満たさず、差分がずれます（8〜20 mmの誤差をE0で確認）。");
+                else if (!matrix && (Mathf.Abs(s.x - s.y) > 1e-4f * s.x || Mathf.Abs(s.x - s.z) > 1e-4f * s.x))
+                    build.Report.warnings.Add(t.name + " のスケールが一様ではありません。S1（法線長）の前提を満たさず、差分がずれます（行列の方式なら厳密）。");
             }
         }
 
-        private static bool HeadRigid(BoneWeight[] weights, int i, int head)
+        // weightが印のついたBoneだけにあるか（印のないBoneのweightの和が1e-5以下）。
+        private static bool OnlyOn(BoneWeight[] weights, int i, bool[] marked)
         {
             if (weights.Length == 0) return false;
             var w = weights[i];
             float other = 0;
-            if (w.boneIndex0 != head) other += w.weight0;
-            if (w.boneIndex1 != head) other += w.weight1;
-            if (w.boneIndex2 != head) other += w.weight2;
-            if (w.boneIndex3 != head) other += w.weight3;
+            if (!Marked(marked, w.boneIndex0)) other += w.weight0;
+            if (!Marked(marked, w.boneIndex1)) other += w.weight1;
+            if (!Marked(marked, w.boneIndex2)) other += w.weight2;
+            if (!Marked(marked, w.boneIndex3)) other += w.weight3;
             return other <= 1e-5f;
+        }
+
+        private static bool Marked(bool[] marked, int bone) => bone >= 0 && bone < marked.Length && marked[bone];
+
+        // 頭部からそのBoneまでの間（そのBoneを含み、頭部を含まない）に、頭部に対して動くTransformがあるか。
+        private static bool MovesRelativeToHead(Transform bone, Transform head, Func<Transform, bool> isDynamic)
+        {
+            if (isDynamic == null) return false;
+            for (var t = bone; t != null && t != head; t = t.parent)
+                if (isDynamic(t)) return true;
+            return false;
+        }
+
+        // 頭部剛体の頂点（と頭部の枠で近似する頂点）の方式。行列なら0。S1なら法線長（1）か、表情が法線を変える頂点は接線長（2）。使えなければfalse。
+        private static bool RigidMethod(KakudollGpuBuild build, bool matrix, bool normalMorph, bool tangentMorph, Vector3[] normals, Vector4[] tangents, int n, int i, out byte method)
+        {
+            method = 0;
+            if (matrix)
+            {
+                // 行列の方式は法線・接線の長さを使わないので、表情が法線・接線を変える頂点も、法線長0の頂点も対象にできる。
+                build.Report.matrixVertices++;
+                return true;
+            }
+            var useTangent = false;
+            if (normalMorph)
+            {
+                if (tangents.Length == n && !tangentMorph && tangents[i].sqrMagnitude > 0) useTangent = true;
+                else { build.Report.excludedExpressionVertices++; return false; }
+            }
+            // σの基準（bind時の法線・接線の長さ）が0の頂点（球の極など、面積0の三角形だけに接する頂点）は、差分を割れないので対象外にする。
+            var reference = useTangent ? ((Vector3)tangents[i]).magnitude : normals.Length == n ? normals[i].magnitude : 0f;
+            if (!(reference > 1e-6f)) { build.Report.excludedDegenerateVertices++; return false; }
+            method = useTangent ? (byte)2 : (byte)1;
+            if (useTangent) build.Report.tangentSigmaVertices++;
+            else build.Report.normalLengthVertices++;
+            return true;
+        }
+
+        // 局所枠を作れる頂点か: 法線・接線があり、平行でない（‖n × t‖ > 1e-3 ‖n‖‖t‖）。
+        private static bool FrameUsable(Vector3[] normals, Vector4[] tangents, int n, int i)
+        {
+            if (normals.Length != n || tangents.Length != n) return false;
+            var nn = normals[i];
+            var t = (Vector3)tangents[i];
+            var c = Vector3.Cross(nn, t).magnitude;
+            return nn.sqrMagnitude > 0 && t.sqrMagnitude > 0 && c > 1e-3 * nn.magnitude * t.magnitude;
+        }
+
+        // delta textureに焼く値。方式0: そのまま。1: / ‖n_bind‖。2: / ‖t_bind‖。3: 枠 [t n b]（b = n × t）での係数 (α, γ, β√‖b‖)。
+        internal static Float3 Encode(Float3 d, byte method, Vector3[] normals, Vector4[] tangents, int i)
+        {
+            switch (method)
+            {
+                case 1:
+                {
+                    var s = 1.0 / normals[i].magnitude;
+                    return new Float3(d.X * s, d.Y * s, d.Z * s);
+                }
+                case 2:
+                {
+                    var s = 1.0 / ((Vector3)tangents[i]).magnitude;
+                    return new Float3(d.X * s, d.Y * s, d.Z * s);
+                }
+                case 3:
+                {
+                    double nx = normals[i].x, ny = normals[i].y, nz = normals[i].z;
+                    double tx = tangents[i].x, ty = tangents[i].y, tz = tangents[i].z;
+                    // b = n × t
+                    double bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+                    // クラメルの公式: [t n b] (α, γ, β)ᵀ = d。det = t · (n × b)。
+                    double Det(double ax, double ay, double az, double cx, double cy, double cz, double ex, double ey, double ez) =>
+                        ax * (cy * ez - cz * ey) + ay * (cz * ex - cx * ez) + az * (cx * ey - cy * ex);
+                    var det = Det(tx, ty, tz, nx, ny, nz, bx, by, bz);
+                    var alpha = Det(d.X, d.Y, d.Z, nx, ny, nz, bx, by, bz) / det;
+                    var gamma = Det(tx, ty, tz, d.X, d.Y, d.Z, bx, by, bz) / det;
+                    var beta = Det(tx, ty, tz, nx, ny, nz, d.X, d.Y, d.Z) / det;
+                    var root = Math.Sqrt(Math.Sqrt(bx * bx + by * by + bz * bz));
+                    return new Float3(alpha, gamma, beta * root);
+                }
+                default:
+                    return d;
+            }
+        }
+
+        // 行列の3x3の部分を差分に掛ける（doubleで計算する）。
+        private static Float3 Multiply(Matrix4x4 m, Float3 d) => new Float3(
+            m.m00 * d.X + m.m01 * d.Y + m.m02 * d.Z,
+            m.m10 * d.X + m.m11 * d.Y + m.m12 * d.Z,
+            m.m20 * d.X + m.m21 * d.Y + m.m22 * d.Z);
+
+        // 法線差分を運ぶ行列: Lを体積の3乗根で割った行列（相似変換なら回転そのもの）。
+        private static Matrix4x4 NormalCarry(Matrix4x4 carry)
+        {
+            var det = carry.determinant;
+            if (!(Math.Abs(det) > 1e-18)) return Matrix4x4.identity;
+            var s = (float)(1.0 / Math.Pow(Math.Abs(det), 1.0 / 3.0));
+            var m = carry;
+            for (var r = 0; r < 3; r++)
+                for (var c = 0; c < 3; c++)
+                    m[r, c] = carry[r, c] * s;
+            return m;
         }
 
         internal static Matrix4x4 HeadBindpose(SkinnedMeshRenderer renderer, Transform head)
@@ -455,17 +847,33 @@ namespace VLat.Editor.Authoring
             internal int Row(Hook hook) => Rows.TryGetValue(hook, out var row) ? row : -1;
         }
 
+        // LUTの論理行（適用先の値ひとつ）。
+        private sealed class LutRow
+        {
+            internal LutRowKind Kind;
+            internal bool Convert;                       // sRGBの数値で作用させる（Linearの色空間の、HDRでない色）
+            internal int[] Channels;                     // この行を決めるチャンネル（Pitchを使うトラックの数え上げに使う）
+            internal readonly double[] Baked = new double[4];   // 焼いた時点の元の値（sRGBの数値）
+            internal Action<double[], double[]> Resolve; // evaluator.Evaluate の後で呼ぶ。Affine: (係数M, 切片N)、それ以外: (値, 未使用)
+            internal Action<double[]> Final;             // evaluator.Evaluate の後で呼ぶ。焼いた時点の元の値での最終値（色はLinearの色空間ならlinear）
+            internal int Layout;                         // 0 Yawだけ、1 解析、2 密
+            internal double[] PitchKeys = Array.Empty<double>();
+            internal double PitchStart, PitchEnd;
+            internal int Start, BlockRows;
+        }
+
+        internal enum LutRowKind { Affine, Plain, Nearest }
+
         private static Dictionary<(int, int), RowSet> CompileAppearance(KakudollGpuBuild build, VlatDocument document,
-            MeshBindingResolutionReport bindings, KakudollGpuCompileOptions options, Dictionary<(int, int), Target> targets,
+            KakudollGpuPlacement placement, KakudollGpuCompileOptions options, Dictionary<(Renderer, int), Target> targets,
             IReadOnlyList<Texture> textures)
         {
             var evaluator = new AppearanceEvaluator(document.AppearanceTracks);
             var channels = evaluator.Channels;
             var rows = new Dictionary<(int, int), RowSet>();
-            var rowValues = new List<Func<double, double, double[], bool>>();
-            var nearestRows = new HashSet<int>();
+            var lutRows = new List<LutRow>();
             var samples = options.LutSamples;
-            var pitchSamples = evaluator.UsesPitch ? Math.Max(2, options.PitchSamples) : 1;
+            var linearSpace = QualitySettings.activeColorSpace == ColorSpace.Linear;
             // 可視性はRenderer全体とslotのANDを、slotごとの1行に焼く。
             var visibilityBySlot = new Dictionary<(int, int), List<int>>();
             var wholeByRenderer = new Dictionary<int, List<int>>();
@@ -474,20 +882,18 @@ namespace VLat.Editor.Authoring
             for (var c = 0; c < channels.Count; c++)
             {
                 var channel = channels[c];
-                var resolved = bindings[channel.MeshBinding];
-                if (!resolved.IsSuccess)
+                if (!placement.SlotCounts.TryGetValue(channel.MeshBinding, out var slotCount))
                 {
                     build.Report.unsupported.Add(Describe(channel) + ": Rendererを解決できません。");
                     continue;
                 }
-                var materials = resolved.Renderer.sharedMaterials;
                 if (channel.Kind == AppearanceTrackKinds.Visibility && channel.Semantic == null)
                 {
                     if (channel.MaterialSlot < 0)
                     {
                         if (!wholeByRenderer.TryGetValue(channel.MeshBinding, out var list)) wholeByRenderer[channel.MeshBinding] = list = new List<int>();
                         list.Add(c);
-                        for (var s = 0; s < materials.Length; s++) Slot(rows, channel.MeshBinding, s);
+                        for (var s = 0; s < slotCount; s++) Slot(rows, channel.MeshBinding, s);
                     }
                     else
                     {
@@ -498,32 +904,42 @@ namespace VLat.Editor.Authoring
                     }
                     continue;
                 }
-                if (channel.MaterialSlot < 0 || channel.MaterialSlot >= materials.Length || materials[channel.MaterialSlot] == null)
+                var material = MaterialOf(placement, channel.MeshBinding, channel.MaterialSlot);
+                if (channel.MaterialSlot < 0 || channel.MaterialSlot >= slotCount || material == null)
                 {
-                    build.Report.unsupported.Add(Describe(channel) + ": Material slotがありません。");
+                    build.Report.unsupported.Add(Describe(channel) + (channel.MaterialSlot >= 0 && channel.MaterialSlot < slotCount &&
+                        !placement.Slots.ContainsKey((channel.MeshBinding, channel.MaterialSlot))
+                            ? ": このslotの三角形はビルドの最適化・削除で最終のMeshに残っていません。" : ": Material slotがありません。"));
                     continue;
                 }
                 var set = Slot(rows, channel.MeshBinding, channel.MaterialSlot);
-                var material = materials[channel.MaterialSlot];
-                var target = targets.TryGetValue((channel.MeshBinding, channel.MaterialSlot), out var t) ? t
-                    : new Target { Family = KakudollShaderFamily.KakudollToon, Hooks = ToonHooks };
+                var target = TargetOf(targets, placement, channel.MeshBinding, channel.MaterialSlot);
                 var ci = c;
                 if (channel.Kind == AppearanceTrackKinds.Opacity)
                 {
-                    set.Opacity = rowValues.Count;
+                    set.Opacity = lutRows.Count;
                     set.HasOpacity = true;
                     var factor = new double[1];
-                    rowValues.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); evaluator.Resolve(ci, null, factor); dest[0] = dest[1] = dest[2] = dest[3] = factor[0]; return true; });
+                    lutRows.Add(new LutRow
+                    {
+                        Kind = LutRowKind.Plain, Channels = new[] { ci },
+                        Resolve = (dest, _) => { evaluator.Resolve(ci, null, factor); Fill(dest, factor[0]); },
+                        Final = dest => { evaluator.Resolve(ci, null, factor); Fill(dest, factor[0]); },
+                    });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + set.Opacity);
                     continue;
                 }
                 if (channel.Kind == AppearanceTrackKinds.Visibility)
                 {
                     // semantic outline: 輪郭線だけの表示（最近傍）。
-                    set.OutlineVisible = rowValues.Count;
-                    nearestRows.Add(set.OutlineVisible);
+                    set.OutlineVisible = lutRows.Count;
                     var flag = new double[1];
-                    rowValues.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); evaluator.Resolve(ci, null, flag); dest[0] = dest[1] = dest[2] = dest[3] = flag[0]; return true; });
+                    lutRows.Add(new LutRow
+                    {
+                        Kind = LutRowKind.Nearest, Channels = new[] { ci },
+                        Resolve = (dest, _) => { evaluator.Resolve(ci, null, flag); Fill(dest, flag[0]); },
+                        Final = dest => { evaluator.Resolve(ci, null, flag); Fill(dest, flag[0]); },
+                    });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + set.OutlineVisible + "（輪郭線の表示）");
                     continue;
                 }
@@ -552,49 +968,65 @@ namespace VLat.Editor.Authoring
                         "にこのプロパティのフックがありません（" + string.Join(", ", target.Hooks.Keys) + " に対応）。");
                     continue;
                 }
-                var row = rowValues.Count;
+                var row = lutRows.Count;
                 if (channel.Kind == AppearanceTrackKinds.Texture)
                 {
                     var slots = TextureSlots(document, evaluator, ci, textures, out var map, out var problem);
                     if (problem != null) { build.Report.unsupported.Add(Describe(channel) + ": " + problem); continue; }
                     var crossfade = channel.Blend == AppearanceBlendModes.Crossfade;
-                    if (crossfade && evaluator.UsesPitch)
-                        build.Report.warnings.Add(Describe(channel) + ": Pitchを使う文書のcrossfadeは、標本の間で重みを線形に補間します。");
                     set.Rows[hook] = row;
                     set.Crossfade[hook] = crossfade;
                     set.TextureSlots[hook] = slots;
-                    if (!crossfade) nearestRows.Add(row);
                     var selected = new double[1];
-                    rowValues.Add((yaw, pitch, dest) =>
+                    Action<double[]> weights = dest =>
                     {
-                        evaluator.Evaluate(yaw, pitch);
                         dest[0] = dest[1] = dest[2] = dest[3] = 0;
                         if (!crossfade)
                         {
                             evaluator.Resolve(ci, null, selected);
                             dest[SlotOf(map, selected[0])] = 1;
-                            return true;
+                            return;
                         }
                         var count = evaluator.ResolveContributions(ci, values, contributions);
                         for (var i = 0; i < count; i++) dest[SlotOf(map, values[i])] += contributions[i];
-                        return true;
-                    });
+                    };
+                    lutRows.Add(new LutRow { Kind = crossfade ? LutRowKind.Plain : LutRowKind.Nearest, Channels = new[] { ci }, Resolve = (dest, _) => weights(dest), Final = weights });
                     build.Report.channels.Add(Describe(channel) + " → LUT行 " + row + "（" + (crossfade ? "crossfade" : "switch") + "、差し替え " + map.Count + " 枚）");
                     continue;
                 }
+                // 色・数値・ベクトル: 元の値 b へのアフィン作用（最終値 = M·b + N）。合成（override → multiply → add）は成分ごとに b について1次なので、
+                // b = 0 での値が N、b = 1 での値 − N が M（評価器はそのまま使う）。キーの値は sRGB の数値なので、色は sRGB の数値で作用させる。
                 var baseValue = ReadBase(material, baseProperty, channel);
-                var own = new double[channel.Components];
-                // 色はMaterial・MaterialPropertyBlockと同じく、Linearの色空間ではRGBをlinearへ変換して焼く（alphaは変換しない）。
-                var linearColor = channel.Kind == AppearanceTrackKinds.Color && QualitySettings.activeColorSpace == ColorSpace.Linear;
-                rowValues.Add((yaw, pitch, dest) =>
+                var components = channel.Components;
+                var zero = new double[components];
+                var one = Enumerable.Repeat(1.0, components).ToArray();
+                var atZero = new double[components];
+                var atOne = new double[components];
+                var own = new double[components];
+                var convert = channel.Kind == AppearanceTrackKinds.Color && linearSpace && !IsHdrColor(target, targetProperty);
+                var lutRow = new LutRow
                 {
-                    evaluator.Evaluate(yaw, pitch);
-                    evaluator.Resolve(ci, baseValue, own);
-                    // floatは4成分すべてに同じ値（Shaderは.xを読む）。
-                    for (var i = 0; i < 4; i++) dest[i] = own.Length == 1 ? own[0] : own[i];
-                    if (linearColor) for (var i = 0; i < 3; i++) dest[i] = GammaToLinear(dest[i]);
-                    return true;
-                });
+                    Kind = LutRowKind.Affine, Channels = new[] { ci }, Convert = convert,
+                    Resolve = (m, n) =>
+                    {
+                        evaluator.Resolve(ci, zero, atZero);
+                        evaluator.Resolve(ci, one, atOne);
+                        for (var i = 0; i < 4; i++)
+                        {
+                            var k = components == 1 ? 0 : i;
+                            n[i] = atZero[k];
+                            m[i] = atOne[k] - atZero[k];
+                        }
+                    },
+                    Final = dest =>
+                    {
+                        evaluator.Resolve(ci, baseValue, own);
+                        for (var i = 0; i < 4; i++) dest[i] = components == 1 ? own[0] : own[i];
+                        if (convert) for (var i = 0; i < 3; i++) dest[i] = GammaToLinear(dest[i]);
+                    },
+                };
+                for (var i = 0; i < 4; i++) lutRow.Baked[i] = components == 1 ? baseValue[0] : baseValue[i];
+                lutRows.Add(lutRow);
                 set.Rows[hook] = row;
                 build.Report.channels.Add(Describe(channel) + " → LUT行 " + row + "（" + targetProperty + "）");
             }
@@ -605,56 +1037,174 @@ namespace VLat.Editor.Authoring
                 if (visibilityBySlot.TryGetValue(pair.Key, out var own)) parts.AddRange(own);
                 if (wholeByRenderer.TryGetValue(binding, out var whole)) parts.AddRange(whole);
                 if (parts.Count == 0) continue;
-                pair.Value.Visibility = rowValues.Count;
-                nearestRows.Add(pair.Value.Visibility);
+                pair.Value.Visibility = lutRows.Count;
                 var list = parts.ToArray();
                 var flag = new double[1];
-                rowValues.Add((yaw, pitch, dest) =>
+                Action<double[]> visible = dest =>
                 {
-                    evaluator.Evaluate(yaw, pitch);
-                    var visible = 1d;
-                    foreach (var c in list) { evaluator.Resolve(c, null, flag); if (flag[0] < 0.5) visible = 0; }
-                    dest[0] = dest[1] = dest[2] = dest[3] = visible;
-                    return true;
-                });
+                    var v = 1d;
+                    foreach (var c in list) { evaluator.Resolve(c, null, flag); if (flag[0] < 0.5) v = 0; }
+                    Fill(dest, v);
+                };
+                lutRows.Add(new LutRow { Kind = LutRowKind.Nearest, Channels = list, Resolve = (dest, _) => visible(dest), Final = visible });
                 build.Report.channels.Add("visibility mesh " + binding + " slot " + slot + " → LUT行 " + pair.Value.Visibility);
             }
-            if (rowValues.Count == 0) return rows;
-            build.RowReferences2D.AddRange(rowValues);
-            foreach (var reference in rowValues)
+            if (lutRows.Count == 0) return rows;
+            WriteLut(build, document, evaluator, lutRows, options);
+            foreach (var lutRow in lutRows)
             {
-                var r2 = reference;
-                build.RowReferences.Add((yaw, dest) => r2(yaw, 0, dest));
+                var r = lutRow;
+                build.RowReferences2D.Add((yaw, pitch, dest) => { evaluator.Evaluate(yaw, pitch); r.Final(dest); return true; });
+                build.RowReferences.Add((yaw, dest) => { evaluator.Evaluate(yaw, 0); r.Final(dest); return true; });
+                build.RowIsVisibility.Add(r.Kind == LutRowKind.Nearest);
+                build.RowLayouts.Add(r.Layout);
             }
-            for (var r = 0; r < rowValues.Count; r++) build.RowIsVisibility.Add(nearestRows.Contains(r));
-            var height = rowValues.Count * pitchSamples;
+            return rows;
+        }
+
+        private static void Fill(double[] dest, double value) => dest[0] = dest[1] = dest[2] = dest[3] = value;
+
+        // 描く側のShaderで、そのプロパティがHDRの色か（UnityはHDRの色をLinearの色空間でもlinearに変換しない。lilToonのビルド時最適化と同じ扱い）。
+        private static bool IsHdrColor(Target target, string property)
+        {
+            var shader = target.Family == KakudollShaderFamily.LilToon ? target.LilToonVariant : Shader.Find(ShaderName);
+            if (shader == null || string.IsNullOrEmpty(property)) return false;
+            var index = shader.FindPropertyIndex(property);
+            return index >= 0 && (shader.GetPropertyFlags(index) & ShaderPropertyFlags.HDR) != 0;
+        }
+
+        // LUTを作る。論理行ごとにPitchの持ち方を選び（Yawだけ・解析・密）、header行に位置と持ち方を書き、標本ごとに評価器を1回だけ評価して全行に配る。
+        private static void WriteLut(KakudollGpuBuild build, VlatDocument document, AppearanceEvaluator evaluator, List<LutRow> lutRows, KakudollGpuCompileOptions options)
+        {
+            var samples = options.LutSamples;
+            var dense = Math.Max(2, options.PitchSamples);
+            // Pitchを使うトラック（チャンネルごと）。
+            var pitchTracks = new Dictionary<int, List<AppearanceTrack>>();
+            for (var t = 0; t < document.AppearanceTracks.Count; t++)
+            {
+                var track = document.AppearanceTracks[t];
+                if (track.Interpolation != ViewInterpolations.YawPitch) continue;
+                var channel = evaluator.GetTrackChannel(t);
+                if (channel < 0) continue;
+                if (!pitchTracks.TryGetValue(channel, out var list)) pitchTracks[channel] = list = new List<AppearanceTrack>();
+                list.Add(track);
+            }
+            foreach (var row in lutRows)
+            {
+                var tracks = row.Channels.SelectMany(c => pitchTracks.TryGetValue(c, out var l) ? l : Enumerable.Empty<AppearanceTrack>()).ToList();
+                if (tracks.Count == 0) row.Layout = 0;
+                else if (tracks.Count == 1 && row.Kind != LutRowKind.Nearest && !options.ForceDenseLut)
+                {
+                    // 解析: Pitchを使うトラックが1本なら、最終値（アフィンの係数・切片、重み）はそのトラックのPitchの重みについて1次なので、
+                    // 段と両端の行だけを持ち、Shaderで区間とsmoothstepを計算すれば厳密（2本以上の積は1次でないので密にする）。
+                    var track = tracks[0];
+                    row.Layout = 1;
+                    row.PitchKeys = track.Keys.Where(k => k.Pitch.HasValue).Select(k => k.Pitch.Value).Distinct().OrderBy(v => v).ToArray();
+                    row.PitchStart = track.PitchSupportStart ?? -90;
+                    row.PitchEnd = track.PitchSupportEnd ?? 90;
+                    if (row.PitchKeys.Length > 4) { row.Layout = 2; row.PitchKeys = Array.Empty<double>(); }
+                }
+                else row.Layout = 2;
+            }
+            var headerLines = (lutRows.Count * 4 + samples - 1) / samples;
+            int Height()
+            {
+                var h = headerLines;
+                foreach (var row in lutRows)
+                {
+                    row.BlockRows = row.Layout == 0 ? 1 : row.Layout == 1 ? row.PitchKeys.Length + 2 : dense;
+                    h += row.BlockRows * (row.Kind == LutRowKind.Affine ? 2 : 1);
+                }
+                return h;
+            }
+            var height = Height();
+            while (height > 16384 && dense > 2)
+            {
+                dense = Math.Max(2, dense / 2);
+                height = Height();
+            }
+            if (height > 16384) throw new InvalidOperationException("外観のLUTが大きすぎます（高さ " + height + "）。トラックを減らしてください。");
+            var next = headerLines;
+            foreach (var row in lutRows)
+            {
+                row.Start = next;
+                next += row.BlockRows * (row.Kind == LutRowKind.Affine ? 2 : 1);
+            }
+            var pixels = new ushort[samples * height * 4];
+            void Put(int x, int y, double a, double b, double c, double d)
+            {
+                var i = (y * samples + x) * 4;
+                pixels[i] = Mathf.FloatToHalf((float)a); pixels[i + 1] = Mathf.FloatToHalf((float)b);
+                pixels[i + 2] = Mathf.FloatToHalf((float)c); pixels[i + 3] = Mathf.FloatToHalf((float)d);
+            }
+            // header: 論理行 r の texel 4r〜4r+3。
+            for (var r = 0; r < lutRows.Count; r++)
+            {
+                var row = lutRows[r];
+                var keys = new double[4];
+                for (var j = 0; j < 4; j++) keys[j] = j < row.PitchKeys.Length ? row.PitchKeys[j] : 0;
+                var count = row.Layout == 1 ? row.PitchKeys.Length : row.Layout == 2 ? dense : 0;
+                double[][] header =
+                {
+                    new double[] { row.Start / 256, row.Start % 256, row.Layout, count },
+                    new double[] { row.PitchStart, row.PitchEnd, row.Kind == LutRowKind.Affine ? 1 : 0, row.Convert ? 1 : 0 },
+                    keys,
+                    row.Baked,
+                };
+                for (var j = 0; j < 4; j++)
+                {
+                    var i = r * 4 + j;
+                    Put(i % samples, i / samples, header[j][0], header[j][1], header[j][2], header[j][3]);
+                }
+            }
+            // 行ごとに必要なPitchの値（Yawだけの行は0、解析は両端と段、密は等間隔の標本）。同じPitchの行をまとめ、標本ごとに1回だけ評価する。
+            var byPitch = new SortedDictionary<double, List<(LutRow row, int index)>>();
+            void Need(double pitch, LutRow row, int index)
+            {
+                if (!byPitch.TryGetValue(pitch, out var list)) byPitch[pitch] = list = new List<(LutRow, int)>();
+                list.Add((row, index));
+            }
+            foreach (var row in lutRows)
+            {
+                if (row.Layout == 0) Need(0, row, 0);
+                else if (row.Layout == 1)
+                {
+                    Need(row.PitchStart, row, 0);
+                    for (var j = 0; j < row.PitchKeys.Length; j++) Need(row.PitchKeys[j], row, j + 1);
+                    Need(row.PitchEnd, row, row.PitchKeys.Length + 1);
+                }
+                else for (var j = 0; j < dense; j++) Need(LutPitch(j, dense), row, j);
+            }
+            var m = new double[4];
+            var n = new double[4];
+            foreach (var pair in byPitch)
+                for (var i = 0; i < samples; i++)
+                {
+                    evaluator.Evaluate(LutYaw(i, samples), pair.Key);
+                    foreach (var (row, index) in pair.Value)
+                    {
+                        row.Resolve(m, n);
+                        Put(i, row.Start + index, m[0], m[1], m[2], m[3]);
+                        if (row.Kind == LutRowKind.Affine) Put(i, row.Start + row.BlockRows + index, n[0], n[1], n[2], n[3]);
+                    }
+                }
             var lut = new Texture2D(samples, height, TextureFormat.RGBAHalf, false, true)
             {
                 name = "Kakudoll Appearance LUT", filterMode = FilterMode.Bilinear, wrapModeU = TextureWrapMode.Repeat,
                 wrapModeV = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave,
             };
-            var pixels = new ushort[samples * height * 4];
-            var value = new double[4];
-            for (var r = 0; r < rowValues.Count; r++)
-                for (var j = 0; j < pitchSamples; j++)
-                {
-                    var pitch = LutPitch(j, pitchSamples);
-                    for (var i = 0; i < samples; i++)
-                    {
-                        rowValues[r](LutYaw(i, samples), pitch, value);
-                        var texel = ((r * pitchSamples + j) * samples + i) * 4;
-                        for (var c = 0; c < 4; c++) pixels[texel + c] = Mathf.FloatToHalf((float)value[c]);
-                    }
-                }
             lut.SetPixelData(pixels, 0);
-            lut.Apply(false, false);
+            lut.Apply(false, options.ReleaseTextureCpuCopy);
             build.Created.Add(lut);
             build.Lut = lut;
             build.Report.lutSamples = samples;
-            build.Report.lutPitchSamples = pitchSamples;
-            build.Report.lutRows = rowValues.Count;
+            build.Report.lutPitchSamples = lutRows.Any(r => r.Layout == 2) ? dense : 1;
+            build.Report.lutRows = lutRows.Count;
+            build.Report.lutHeight = height;
+            build.Report.lutHeaderLines = headerLines;
+            build.Report.lutAnalyticRows = lutRows.Count(r => r.Layout == 1);
+            build.Report.lutDenseRows = lutRows.Count(r => r.Layout == 2);
             build.Report.lutBytes = (long)samples * height * 8;
-            return rows;
         }
 
         // textureトラックの差し替え画像（文書の番号 → 差し替え1〜3）。元のテクスチャは0。
@@ -740,28 +1290,49 @@ namespace VLat.Editor.Authoring
             (channel.Property == null ? string.Empty : " " + channel.Property) + (channel.Semantic == null ? string.Empty : " [" + channel.Semantic + "]");
 
         private static void CreateMaterials(KakudollGpuBuild build, Shader shader, VlatDocument document,
-            MeshBindingResolutionReport bindings, Dictionary<(int, int), RowSet> rows, KakudollGpuCompileOptions options,
-            Dictionary<(int, int), Target> targets)
+            KakudollGpuPlacement placement, Dictionary<(int, int), RowSet> rows, KakudollGpuCompileOptions options,
+            Dictionary<(Renderer, int), Target> targets)
         {
-            var renderers = new Dictionary<Renderer, int>();
-            if (build.GeometryRenderer != null) renderers[build.GeometryRenderer] = document.KeyformGroups[0].MeshBinding;
+            // 最終のslot → そこに置かれた元のslot（meshBinding, slot）。元のMeshに焼くときは同じ番号の1つ。
+            var sources = new Dictionary<(Renderer, int), List<(int, int)>>();
+            foreach (var pair in placement.Slots)
+                foreach (var place in pair.Value)
+                {
+                    if (!sources.TryGetValue(place, out var list)) sources[place] = list = new List<(int, int)>();
+                    list.Add(pair.Key);
+                }
+            var renderers = new List<Renderer>();
+            if (build.GeometryRenderer != null) renderers.Add(build.GeometryRenderer);
             foreach (var key in rows.Keys)
-            {
-                var resolved = bindings[key.Item1];
-                if (resolved.IsSuccess) renderers[resolved.Renderer] = key.Item1;
-            }
+                if (placement.Slots.TryGetValue(key, out var places))
+                    foreach (var place in places)
+                        if (!renderers.Contains(place.renderer)) renderers.Add(place.renderer);
             var group = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0] : null;
             var grid = group != null ? ViewKeyGrids.For(group) : null;
-            foreach (var pair in renderers)
+            foreach (var renderer in renderers)
             {
-                var renderer = pair.Key;
                 var originals = renderer.sharedMaterials;
                 var copies = new Material[originals.Length];
                 for (var s = 0; s < originals.Length; s++)
                 {
                     var original = originals[s];
-                    rows.TryGetValue((pair.Value, s), out var set);
-                    targets.TryGetValue((pair.Value, s), out var target);
+                    if (!sources.TryGetValue((renderer, s), out var from))
+                    {
+                        // 他のMeshから結合されたslot（この文書の頂点を含まない）は元のMaterialのまま。
+                        copies[s] = original;
+                        continue;
+                    }
+                    RowSet set = null;
+                    var chosen = from[0];
+                    foreach (var key in from)
+                    {
+                        if (!rows.TryGetValue(key, out var candidate)) continue;
+                        if (set == null) { set = candidate; chosen = key; }
+                        else if (!ReferenceEquals(set, candidate))
+                            build.Report.unsupported.Add(renderer.name + " slot " + s + ": 外観の違う元のslot（mesh " + chosen.Item1 + " slot " + chosen.Item2 +
+                                " と mesh " + key.Item1 + " slot " + key.Item2 + "）がビルドの最適化で1つのslotにまとめられました。前者の外観だけを適用します。");
+                    }
+                    targets.TryGetValue((renderer, s), out var target);
                     var lil = target != null && target.Family == KakudollShaderFamily.LilToon;
                     Material material;
                     if (lil)
@@ -788,8 +1359,15 @@ namespace VLat.Editor.Authoring
                     if (!lil) material.EnableKeyword(indexKeyword);
                     // lilToonの拡張版はキーワードの代わりに番号の場所を数値で受け取る（0〜3: UV4〜UV7、4: 頂点ID）。
                     material.SetFloat("_KdIndexSource", indexKeyword == "KD_INDEX_VERTEXID" ? 4 : indexKeyword[indexKeyword.Length - 1] - '4');
+                    // 視点の枠（当面は頭部Boneの軸と原点。0は単位）。頭部の行列そのものは実行時にMaterialPropertyBlockで受ける。
+                    material.SetVector("_KdViewRotation", Vector4.zero);
+                    material.SetVector("_KdViewOrigin", Vector4.zero);
                     if (geometry)
                     {
+                        var bind = build.HeadBindpose;
+                        material.SetVector("_KdHeadBind0", new Vector4(bind.m00, bind.m01, bind.m02, 0));
+                        material.SetVector("_KdHeadBind1", new Vector4(bind.m10, bind.m11, bind.m12, 0));
+                        material.SetVector("_KdHeadBind2", new Vector4(bind.m20, bind.m21, bind.m22, 0));
                         material.SetTexture("_KdDelta", build.DeltaTexture);
                         if (build.NormalDeltaTexture != null) material.SetTexture("_KdNormalDelta", build.NormalDeltaTexture);
                         var keys = new float[16];
@@ -807,13 +1385,18 @@ namespace VLat.Editor.Authoring
                         material.SetVector("_KdLayout", new Vector4(build.Report.deltaTextureWidth, grid.YawCount + 2, build.Report.deltaTextureWidth, build.Report.deltaTextureHeight));
                     }
                     if (build.Lut != null) material.SetTexture("_KdLut", build.Lut);
-                    material.SetVector("_KdLutSize", new Vector4(Math.Max(1, build.Report.lutSamples), Math.Max(1, build.Report.lutRows),
-                        Math.Max(1, build.Report.lutPitchSamples), 0));
+                    material.SetVector("_KdLutSize", new Vector4(Math.Max(1, build.Report.lutSamples), Math.Max(1, build.Report.lutHeight),
+                        build.Report.lutHeaderLines, build.Report.lutRows));
                     set ??= new RowSet();
-                    material.SetVector("_KdRowsA", new Vector4(set.Visibility, set.Opacity, set.Row(Hook.MainColor), set.Row(Hook.ShadeColor)));
-                    material.SetVector("_KdRowsB", new Vector4(set.Row(Hook.Emission), set.Row(Hook.OutlineWidth), set.Row(Hook.OutlineColor), set.OutlineVisible));
-                    material.SetVector("_KdRowsC", new Vector4(set.Row(Hook.ShadingThreshold), set.Row(Hook.ShadingSoftness), set.Row(Hook.LightDirection), set.Row(Hook.DepthOffset)));
-                    material.SetVector("_KdRowsD", new Vector4(set.Row(Hook.MainTexture), set.Row(Hook.ShadowTexture), set.Row(Hook.EmissionTexture), -1));
+                    var rowVectors = new Dictionary<string, Vector4>
+                    {
+                        { "_KdRowsA", -Vector4.one }, { "_KdRowsB", -Vector4.one }, { "_KdRowsC", -Vector4.one }, { "_KdRowsD", -Vector4.one },
+                    };
+                    SetRow(rowVectors, VisibilityRow, set.Visibility);
+                    SetRow(rowVectors, OpacityRow, set.Opacity);
+                    SetRow(rowVectors, OutlineVisibleRow, set.OutlineVisible);
+                    foreach (var hookRow in HookRows) SetRow(rowVectors, hookRow.Value, set.Row(hookRow.Key));
+                    foreach (var rowVector in rowVectors) material.SetVector(rowVector.Key, rowVector.Value);
                     material.SetVector("_KdTexBlend", new Vector4(Flag(set, Hook.MainTexture), Flag(set, Hook.ShadowTexture), Flag(set, Hook.EmissionTexture), 0));
                     AssignTextureSlots(material, set, Hook.MainTexture, "_KdMainTex");
                     AssignTextureSlots(material, set, Hook.ShadowTexture, "_KdShadeTex");
@@ -826,6 +1409,16 @@ namespace VLat.Editor.Authoring
                 }
                 build.Materials[renderer] = copies;
             }
+        }
+
+        // "_KdRowsB.y" の成分に行の番号を入れる。
+        private static void SetRow(Dictionary<string, Vector4> vectors, string uniform, int row)
+        {
+            var name = uniform.Substring(0, uniform.Length - 2);
+            var component = "xyzw".IndexOf(uniform[uniform.Length - 1]);
+            var v = vectors[name];
+            v[component] = row;
+            vectors[name] = v;
         }
 
         private static float Flag(RowSet set, Hook hook) => set.Crossfade.TryGetValue(hook, out var crossfade) && crossfade ? 1 : 0;
@@ -899,7 +1492,18 @@ namespace VLat.Editor.Authoring
             m.vertices = P(src.vertices);
             m.normals = P(src.normals);
             m.tangents = P(src.tangents);
-            m.uv = P(src.uv);
+            // UV0〜UV7を次元（2〜4）を保って写す（以前はUV0だけで、UV1〜UV3を使うShader・ツールの値が消えていた。MT4-a）。
+            for (var c = 0; c < 8; c++)
+            {
+                var attribute = (VertexAttribute)((int)VertexAttribute.TexCoord0 + c);
+                if (!src.HasVertexAttribute(attribute)) continue;
+                switch (src.GetVertexAttributeDimension(attribute))
+                {
+                    case 2: { var list = new List<Vector2>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                    case 3: { var list = new List<Vector3>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                    default: { var list = new List<Vector4>(); src.GetUVs(c, list); m.SetUVs(c, P(list.ToArray())); break; }
+                }
+            }
             m.colors = P(src.colors);
             m.boneWeights = P(src.boneWeights);
             m.bindposes = src.bindposes;

@@ -57,6 +57,25 @@ namespace VLat.Tests.LilToon
             Assert.That(KakudollShaderProfiles.FamilyOf(variant), Is.EqualTo(KakudollShaderFamily.LilToon));
         }
 
+        /// <summary>
+        /// lilToonの拡張版が読むMaterialの値（KakudollViewDependent.cginc の _Kd のuniform）が、すべてShaderのPropertiesにあることを検証します。
+        /// ないと、NDMFがMaterialをアセットとして保存したときに値が失われます（W10 で _KdKeys0〜3 について発見）。
+        /// </summary>
+        [Test]
+        public void VariantUniforms_AreDeclaredProperties()
+        {
+            var variant = KakudollLilToonVariants.Find(Shader.Find("lilToon"), out var reason);
+            Assert.That(variant, Is.Not.Null, reason);
+            var text = File.ReadAllText(Path.GetFullPath("Packages/jp.vlat.core/Runtime/Shaders/KakudollViewDependent.cginc"));
+            var names = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                         @"^(?:Texture2D<float4>|float4|float)\s+([^;(]+);", System.Text.RegularExpressions.RegexOptions.Multiline))
+                names.AddRange(m.Groups[1].Value.Split(',').Select(s => s.Trim()).Where(s => s.StartsWith("_Kd", StringComparison.Ordinal)));
+            Assert.That(names, Has.Member("_KdKeys0"));
+            var missing = names.Where(name => variant.FindPropertyIndex(name) < 0).ToArray();
+            Assert.That(missing, Is.Empty, "Propertiesにないuniform: " + string.Join(", ", missing));
+        }
+
         /// <summary>L1: 行のない文書（形状だけ・支持区間の外）と、適用を止めた状態は、元のlilToonと画素が完全に一致することを検証します。</summary>
         [Test]
         public void Neutral_MatchesOriginalLilToonExactly()
@@ -141,6 +160,267 @@ namespace VLat.Tests.LilToon
                 Assert.That(diff.P99, Is.LessThanOrEqualTo(32), "L3〜L5 p99: " + diff);
             }
             finally { KakudollGpuCompiler.Revert(build); }
+        }
+
+        /// <summary>NC6: 拡張版の形状のフックが描画に効いていることを、被覆（背景と違う画素）で検証します。
+        /// GPU（拡張版）とCPU（元のlilToon + BlendShape）の被覆のXORが5画素以内で、形状のフックを止める（_KdGeometry = 0）と5画素を超えます。
+        /// 平均・99パーセンタイルの画像の基準（L3〜L5）は輪郭の少数の画素の変化を通すため、形状だけを見る指標を別に置きます（事前登録の閾値 5 画素）。</summary>
+        [Test]
+        public void GeometryHook_CoverageMatchesCpuRuntime()
+        {
+            const double yaw = 30;
+            const int threshold = 5;
+            Color32[] cpu, plain, gpu, off;
+            using (var cpuRig = new LilRig("Hidden/lilToonOutline", tracks: false))
+            {
+                var cpuCamera = cpuRig.Camera(yaw);
+                plain = cpuRig.Render(cpuCamera);
+                var player = cpuRig.Root.AddComponent<KakudollViewDependentPlayer>();
+                Assert.That(player.Initialize(cpuRig.Root.transform, cpuRig.Head, cpuCamera, cpuRig.Document, cpuRig.Buffers), Is.True,
+                    string.Join("\n", player.Diagnostics.Select(d => d.Message)));
+                cpuRig.Face.forceMatrixRecalculationPerRender = true;
+                Assert.That(player.EvaluateNow(), Is.True);
+                cpu = cpuRig.Render(cpuCamera);
+                player.ApplicationEnabled = false;
+            }
+            using var rig = new LilRig("Hidden/lilToonOutline", tracks: false);
+            var camera = rig.Camera(yaw);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            KakudollGpuCompiler.Apply(build, rig.Head);
+            try
+            {
+                gpu = rig.Render(camera);
+                foreach (var m in rig.Face.sharedMaterials) m.SetFloat("_KdGeometry", 0);
+                off = rig.Render(camera);
+            }
+            finally { KakudollGpuCompiler.Revert(build); }
+            var background = plain[0];
+            bool Covered(Color32 c) => Math.Max(Math.Max(Math.Abs(c.r - background.r), Math.Abs(c.g - background.g)), Math.Abs(c.b - background.b)) > 2;
+            int Xor(Color32[] a, Color32[] b) => a.Where((c, i) => Covered(c) != Covered(b[i])).Count();
+            var effect = Xor(plain, cpu);
+            var agree = Xor(cpu, gpu);
+            var broken = Xor(cpu, off);
+            Record("liltoon-coverage.csv", "yaw,effect_px,cpu_gpu_px,hook_off_px\n" + yaw + "," + effect + "," + agree + "," + broken);
+            Debug.Log($"[KakudollLilToon] coverage: effect {effect} px, cpu-gpu {agree} px, hook off {broken} px");
+            Assert.That(effect, Is.GreaterThan(threshold * 4), "効果が被覆に出ている（試験体の前提）");
+            Assert.That(agree, Is.LessThanOrEqualTo(threshold), "拡張版とCPUの被覆");
+            Assert.That(broken, Is.GreaterThan(threshold), "NC6: 形状のフックなしを検出する");
+        }
+
+        /// <summary>
+        /// lilToonのビルド時最適化（アバター内で値が一定のプロパティを #define の定数にする。VRChatのアバタービルドで走る）を再現した状態で、
+        /// 拡張版がコンパイルエラー・マクロの再定義の警告なしにコンパイルできることを検証します。
+        /// 最適化した入力は lilToon 自身の <c>lilOptimizer.GetOptimizedText</c>（内部API、リフレクション）で作り、拡張版の生成済みソースに
+        /// lilToonのimporterと同じ位置で読み込ませます。lilToon本体のファイルは変えません。
+        /// </summary>
+        // 主なShader（lts など）はpassの本体を ltspass_* から UsePass で読む。最適化の対象（passの本体）を確かめる。
+        [TestCase("ltspass_opaque.lilcontainer")]
+        [TestCase("ltspass_cutout.lilcontainer")]
+        [TestCase("ltspass_transparent.lilcontainer")]
+        public void CompilesWithLilToonBuildOptimization(string container)
+        {
+            var path = KakudollLilToonVariants.Destination + "/Shaders/" + container;
+            var generated = AssetDatabase.LoadAllAssetsAtPath(path).OfType<TextAsset>().FirstOrDefault(t => t.name == "Shader Source");
+            Assert.That(generated, Is.Not.Null, "拡張版の生成済みソース: " + path);
+            var optimizer = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("lilToon.lilOptimizer")).FirstOrDefault(t => t != null);
+            var method = optimizer?.GetMethod("GetOptimizedText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.That(method, Is.Not.Null, "lilToonの最適化の内部API（lilOptimizer.GetOptimizedText）がない。lilToonの版を確かめる");
+            var material = new Material(Shader.Find("Hidden/lilToonOutline")) { name = "OptimizedProbe" };
+            // 陽性対照の #error はUnityがエラーのlogとして出す。判定はShaderのmessageで行うので、logのエラーでは落とさない。
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            const string folder = "Assets/KakudollTestTemp";
+            var probePath = KakudollLilToonVariants.Destination + "/Shaders/KdOptimizedProbe.shader";
+            var controlPath = KakudollLilToonVariants.Destination + "/Shaders/KdOptimizedControl.shader";
+            var brokenPath = KakudollLilToonVariants.Destination + "/Shaders/KdOptimizedBroken.shader";
+            try
+            {
+                material.SetColor("_Color", Color.white);
+                var optimized = (string)method.Invoke(null, new object[] { new[] { material }, Array.Empty<AnimationClip>() });
+                Assert.That(optimized, Does.Contain("#define _Color float4("), "lilToonが _Color を定数にした（再現の前提）");
+                if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "KakudollTestTemp");
+                var inputPath = folder + "/lil_common_input_opt_probe.hlsl";
+                var brokenInputPath = folder + "/lil_common_input_opt_broken.hlsl";
+                File.WriteAllText(inputPath, Lf(optimized));
+                // 陽性対照: 同じ経路で読み込ませた入力の誤りが、ここの検出で必ず見えること（変種をコンパイルしていない試験を通さない）。
+                File.WriteAllText(brokenInputPath, Lf(optimized) + "\n#error KD_POSITIVE_CONTROL\n");
+                File.WriteAllText(probePath, Rename(InsertOptimizedInput(Lf(generated.text), inputPath), "Hidden/Kakudoll/Tests/OptimizedProbe"));
+                File.WriteAllText(brokenPath, Rename(InsertOptimizedInput(Lf(generated.text), brokenInputPath), "Hidden/Kakudoll/Tests/OptimizedBroken"));
+                File.WriteAllText(controlPath, Rename(Lf(generated.text), "Hidden/Kakudoll/Tests/OptimizedControl"));
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                var control = Problems(controlPath);
+                var broken = Problems(brokenPath);
+                var probe = Problems(probePath);
+                Debug.Log("[KakudollLilToon] optimized " + container + ": control " + (control.Length == 0 ? "OK" : control) + " / positive control " +
+                          (broken.Length == 0 ? "NOT DETECTED" : broken) + " / optimized " + (probe.Length == 0 ? "OK" : probe));
+                Assert.That(broken, Does.Contain("KD_POSITIVE_CONTROL"), "INCONCLUSIVE: 変種をコンパイルしていない（陽性対照の誤りが見えない）");
+                Assert.That(control, Is.Empty, "対照（最適化なし）がコンパイルできる");
+                Assert.That(probe, Is.Empty, "H-5: lilToonのビルド時最適化の後もコンパイルできる");
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+                AssetDatabase.DeleteAsset(probePath);
+                AssetDatabase.DeleteAsset(controlPath);
+                AssetDatabase.DeleteAsset(brokenPath);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        // lilShaderContainerImporter（doOptimize）と同じ挿入: passの `#include ".../lil_pipeline_brp.hlsl"` の直後に、最適化した入力を読み込む。
+        // importerはこの挿入を、UsePassの回避用の偽のpass（コメントにしたincludeを含む）を足す前に行うので、コメントの行には挿入しない。
+        private static string InsertOptimizedInput(string source, string path)
+        {
+            var input = "\n            CBUFFER_START(UnityPerMaterial)\n            #include \"" + path + "\"\n" +
+                        "            #if defined(LIL_CUSTOM_PROPERTIES)\n                LIL_CUSTOM_PROPERTIES\n            #endif\n            CBUFFER_END";
+            var lines = source.Split('\n');
+            var count = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].TrimStart();
+                if (!line.StartsWith("#include", StringComparison.Ordinal) || !line.Contains("lil_pipeline_brp.hlsl\"")) continue;
+                lines[i] += input;
+                count++;
+            }
+            Assert.That(count, Is.GreaterThan(0), "passの lil_pipeline_brp.hlsl のincludeがない");
+            return string.Join("\n", lines);
+        }
+
+        private static string Lf(string text) => text.Replace("\r\n", "\n").Replace("\r", "\n");
+
+        /// <summary>
+        /// 拡張版の全てのShader（lilToonの全ての種類の .lilcontainer）の全passを同期でコンパイルし、エラーがないことを検証します
+        /// （UnityはShaderの変種を使うまでコンパイルしないため、取り込みの成否だけではエラーが見えない）。
+        /// </summary>
+        [Test]
+        public void AllVariants_CompileWithoutErrors()
+        {
+            var problems = new List<string>();
+            var shaders = AssetDatabase.FindAssets("t:Shader", new[] { KakudollLilToonVariants.Destination + "/Shaders" })
+                .Select(g => AssetDatabase.GUIDToAssetPath(g)).Where(p => p.EndsWith(".lilcontainer", StringComparison.Ordinal)).ToArray();
+            Assert.That(shaders.Length, Is.GreaterThan(30), "拡張版のShaderの数");
+            foreach (var path in shaders)
+            {
+                var problem = Problems(path);
+                if (problem.Length != 0) problems.Add(Path.GetFileName(path) + ": " + problem);
+            }
+            Debug.Log("[KakudollLilToon] compiled " + shaders.Length + " variants, problems " + problems.Count);
+            Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(10)));
+        }
+
+        /// <summary>
+        /// lilToonの拡張版が包み直すプロパティと、そのLUTの行のuniform（custom_insert.hlsl）が、Compilerの表
+        /// （<c>LilToonHooks</c> と <c>HookRows</c>）と一致することを検証します。片方だけを変えると落ちます。
+        /// </summary>
+        [Test]
+        public void WrappedProperties_MatchCompilerTable()
+        {
+            var text = File.ReadAllText(KakudollLilToonVariants.Destination + "/Shaders/custom_insert.hlsl");
+            var wrapped = new Dictionary<string, string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                @"#define\s+(_\w+)\s+KdLil\w+\(\s*(_KdRows[A-D]\.[xyzw])"))
+            {
+                var property = m.Groups[1].Value;
+                var row = m.Groups[2].Value;
+                if (wrapped.TryGetValue(property, out var other)) Assert.That(row, Is.EqualTo(other), property + " の2つの定義の行が違う");
+                wrapped[property] = row;
+            }
+            Assert.That(wrapped.Count, Is.GreaterThan(0), "包み直しが見つからない");
+            var expected = KakudollGpuCompiler.LilToonHooks
+                .Where(p => KakudollGpuCompiler.HookRows.ContainsKey(p.Value) && p.Key != "_KdDepthOffset" && p.Key != "_MainTex")
+                .ToDictionary(p => p.Key, p => KakudollGpuCompiler.HookRows[p.Value]);
+            Assert.That(wrapped, Is.EquivalentTo(expected), "custom_insert.hlsl とCompilerの表が違う");
+        }
+
+        /// <summary>
+        /// Kakudollの custom.hlsl は lilToon の既定の OVERRIDE_MAIN の本体を写している。lilToonの既定が変わったら落ちて、写しの見直しを促します。
+        /// </summary>
+        [Test]
+        public void DefaultOverrideMain_IsTheOneKakudollCopies()
+        {
+            var frag = File.ReadAllText(Path.GetFullPath("Packages/jp.lilxyzw.liltoon/Shader/Includes/lil_common_frag.hlsl")).Replace("\r", "");
+            var start = frag.IndexOf("#define OVERRIDE_MAIN \\", StringComparison.Ordinal);
+            Assert.That(start, Is.GreaterThanOrEqualTo(0), "lilToonの既定の OVERRIDE_MAIN が見つからない");
+            var lines = new List<string>();
+            foreach (var raw in frag.Substring(start).Split('\n').Skip(1))
+            {
+                var line = raw.Trim();
+                lines.Add(line.TrimEnd('\\').Trim());
+                if (!line.EndsWith("\\", StringComparison.Ordinal)) break;
+            }
+            Assert.That(lines, Is.EqualTo(new[] { "LIL_GET_MAIN_TEX", "LIL_APPLY_MAIN_TONECORRECTION", "fd.col *= _Color;" }),
+                "lilToonの既定の OVERRIDE_MAIN が変わった（custom.hlsl の写しを見直す）");
+            var custom = File.ReadAllText(KakudollLilToonVariants.Destination + "/Shaders/custom.hlsl");
+            foreach (var step in lines) Assert.That(custom, Does.Contain(step), "custom.hlsl の OVERRIDE_MAIN に " + step + " がない");
+        }
+
+        /// <summary>
+        /// 可視性の行で隠したslotが、forward・輪郭線・影のどのpassでも描かれないことを検証します。
+        /// 基準は同じslotを描かないShader（Hidden/Kakudoll/Hidden）に差し替えた描画。陽性対照として、可視性の行を外したslotは影と輪郭線で基準と違う。
+        /// </summary>
+        [Test]
+        public void HiddenSlot_IsNotDrawnInAnyPass()
+        {
+            const double yaw = -60;   // bangs（slot 1）の可視性のキーの角度
+            const int threshold = 5;
+            using var rig = new LilRig("Hidden/lilToonOutline", tracks: true);
+            rig.AddShadowScene();
+            var camera = rig.Camera(yaw);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            KakudollGpuCompiler.Apply(build, rig.Head);
+            var hidden = new Material(Shader.Find(VlatAppearanceBinder.HiddenShaderName));
+            try
+            {
+                var gpu = rig.Render(camera);
+                var materials = rig.Face.sharedMaterials;
+                var slot1 = materials[1];
+                rig.Face.sharedMaterials = new[] { materials[0], hidden };
+                var reference = rig.Render(camera);
+                rig.Face.sharedMaterials = materials;
+                var rows = slot1.GetVector("_KdRowsA");
+                slot1.SetVector("_KdRowsA", new Vector4(-1, rows.y, rows.z, rows.w));
+                var visible = rig.Render(camera);
+                slot1.SetVector("_KdRowsA", rows);
+                int Count(Color32[] a, Color32[] b) => a.Where((c, i) => Math.Max(Math.Max(Math.Abs(c.r - b[i].r), Math.Abs(c.g - b[i].g)), Math.Abs(c.b - b[i].b)) > 8).Count();
+                var hiddenDiff = Count(gpu, reference);
+                var visibleDiff = Count(visible, reference);
+                Dump("liltoon-hidden-gpu", gpu); Dump("liltoon-hidden-reference", reference); Dump("liltoon-hidden-visible", visible);
+                Record("liltoon-hidden.csv", "yaw,hidden_vs_reference_px,visible_vs_reference_px\n" + yaw + "," + hiddenDiff + "," + visibleDiff);
+                Debug.Log($"[KakudollLilToon] hidden slot: hidden vs reference {hiddenDiff} px, visible vs reference {visibleDiff} px");
+                Assert.That(visibleDiff, Is.GreaterThan(threshold * 10), "INCONCLUSIVE: 見えるslotの影・輪郭線が基準と区別できない");
+                Assert.That(hiddenDiff, Is.LessThanOrEqualTo(threshold), "隠したslotがどれかのpassで描かれている");
+            }
+            finally
+            {
+                KakudollGpuCompiler.Revert(build);
+                Object.DestroyImmediate(hidden);
+            }
+        }
+
+        private static string Rename(string source, string name)
+        {
+            var start = source.IndexOf("Shader \"", StringComparison.Ordinal);
+            var end = source.IndexOf('"', start + 8);
+            return source.Substring(0, start) + "Shader \"" + name + "\"" + source.Substring(end + 1);
+        }
+
+        // コンパイルエラーと、マクロの再定義の警告。全passの既定の変種を同期でコンパイルしてから読む（Unityは変種を使うまでコンパイルしない）。
+        private static string Problems(string path)
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if (shader == null) return "Shaderを読めない: " + path;
+            var material = new Material(shader);
+            try
+            {
+                var compile = typeof(ShaderUtil).GetMethod("CompilePass", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                Assert.That(compile, Is.Not.Null, "ShaderUtil.CompilePass がない");
+                for (var pass = 0; pass < material.passCount; pass++) compile.Invoke(null, new object[] { material, pass, true });
+            }
+            finally { Object.DestroyImmediate(material); }
+            var problems = ShaderUtil.GetShaderMessages(shader)
+                .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error || m.message.IndexOf("redefinition", StringComparison.OrdinalIgnoreCase) >= 0)
+                .Select(m => m.message + " (" + Path.GetFileName(m.file) + ":" + m.line + ")").Distinct().Take(5).ToArray();
+            if (problems.Length == 0 && ShaderUtil.ShaderHasError(shader)) return "ShaderHasError";
+            return string.Join(" | ", problems);
         }
 
         private readonly struct Diff
@@ -285,6 +565,25 @@ namespace VLat.Tests.LilToon
                 t.SetParent(parent, false);
                 t.localPosition = local;
                 return t;
+            }
+
+            // 影の試験用: 頭の下の受け面と、真上からの影つきの平行光。
+            internal void AddShadowScene()
+            {
+                var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                plane.name = "LilShadowReceiver";
+                plane.layer = Layer;
+                plane.transform.position = Head.position + new Vector3(0, -0.06f, 0);
+                plane.transform.localScale = Vector3.one * 0.08f;
+                var material = new Material(Shader.Find("Standard")) { color = Color.white };
+                plane.GetComponent<MeshRenderer>().sharedMaterial = material;
+                _owned.Add(plane); _owned.Add(material);
+                var light = _light.GetComponent<Light>();
+                light.shadows = LightShadows.Hard;
+                light.shadowStrength = 1;
+                light.transform.rotation = Quaternion.Euler(80, 30, 0);
+                foreach (var m in Materials) if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", 0.3f);
+                Face.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             }
 
             internal Camera Camera(double yaw)

@@ -18,6 +18,8 @@ namespace VLat.Editor.Authoring
         public string platform = string.Empty;
         public string startedUtc = string.Empty;
         public string formatSupported = "0.1.0〜0.4.0";
+        // 焼いた時点: "single"（1回で、元のMeshに焼く）か "resolving-optimizing"（NDMF: 最初に永続IDを書き、最適化の後の最終のMeshに焼く）。
+        public string buildOrder = "single";
         public List<Entry> players = new List<Entry>();
         public List<string> removedComponents = new List<string>();
         public List<string> errors = new List<string>();
@@ -38,9 +40,34 @@ namespace VLat.Editor.Authoring
         internal bool HasWork => players.Count != 0 || removedComponents.Count != 0 || errors.Count != 0;
     }
 
+    /// <summary>一般Unity向けのビルドの途中の状態（NDMFではResolvingで作り、Optimizingで使う）。</summary>
+    internal sealed class KakudollGenericBuildState
+    {
+        internal KakudollAvatarBuildReport Report;
+        internal bool PersistentIds;
+        internal readonly List<Plan> Plans = new List<Plan>();
+
+        internal sealed class Plan
+        {
+            internal int Index;
+            internal KakudollViewDependentPlayer Player;
+            internal KakudollAvatarBuildReport.Entry Entry;
+            internal VlatLoadResult Load;
+            internal Transform Root;
+            internal Transform Head;
+            internal Texture[] Textures;
+            internal bool Gpu;
+            // 永続IDを書いたときの、meshBindingごとの最初の状態と、照合できなかったmeshBindingの理由。
+            internal readonly Dictionary<int, KakudollPersistentIds.Binding> Bindings = new Dictionary<int, KakudollPersistentIds.Binding>();
+            internal readonly Dictionary<int, string> Failures = new Dictionary<int, string>();
+        }
+    }
+
     /// <summary>
     /// アバターのビルド時の処理（非破壊）。元のアバター・Material・Meshは変えず、渡されたビルド用の複製（NDMFのclone）だけを変えます。
     /// 一般Unity: KakudollViewDependentPlayerごとに、CPU Runtimeのまま残すか、GPU Runtime（Compilerの生成物とKakudollGpuRenderer）に置き換えます。
+    /// NDMFでは2回に分けます。最初（Resolving）に文書を読んでMeshを照合し、Meshの複製に永続IDを書きます。最後（Optimizing、
+    /// Modular Avatar・Avatar Optimizerの後）に最終のMeshからIDを読み、結合・削除・並べ替えの後の頂点とslotに焼きます。
     /// VRChat: 実行時のC#を使えないため、Kakudollのコンポーネントをすべて外し、視点依存の効果を含めないことを報告します
     /// （C#なしのVRChat向けRuntimeは実機検証を待つ未実装の機能。docs/product/ROADMAP.md）。
     /// </summary>
@@ -48,10 +75,21 @@ namespace VLat.Editor.Authoring
     {
         internal const string ReportFolder = "Library/Kakudoll/BuildReports";
 
-        /// <summary>一般Unity向けのビルド。saveAssetは生成したTexture・Mesh・Materialを保存する関数（NDMFのAssetSaver。nullなら保存しない）。</summary>
-        internal static KakudollAvatarBuildReport BuildGeneric(GameObject avatarRoot, Action<Object> saveAsset, string platform = "generic")
+        /// <summary>一般Unity向けのビルド（1回で、元のMeshに焼く。手動の焼き込み）。saveAssetは生成したTexture・Mesh・Materialを保存する関数（nullなら保存しない）。</summary>
+        internal static KakudollAvatarBuildReport BuildGeneric(GameObject avatarRoot, Action<Object> saveAsset, string platform = "generic") =>
+            FinishGeneric(PrepareGeneric(avatarRoot, platform, false), avatarRoot, saveAsset);
+
+        /// <summary>
+        /// 一般Unity向けのビルドの最初の段階。文書を読み、頭部とtextureを決めます。persistentIdsなら、GPU Runtimeにする文書が照合したMeshを
+        /// 複製して永続IDを書き、Rendererに割り当てます（registerは元と複製の対応をNDMFに知らせる関数）。
+        /// </summary>
+        internal static KakudollGenericBuildState PrepareGeneric(GameObject avatarRoot, string platform, bool persistentIds,
+            Action<Object, Object> register = null)
         {
             var report = NewReport(avatarRoot, platform);
+            report.buildOrder = persistentIds ? "resolving-optimizing" : "single";
+            var state = new KakudollGenericBuildState { Report = report, PersistentIds = persistentIds };
+            var index = 0;
             foreach (var player in avatarRoot.GetComponentsInChildren<KakudollViewDependentPlayer>(true))
             {
                 var entry = new KakudollAvatarBuildReport.Entry { path = PathOf(avatarRoot.transform, player.transform), document = player.DocumentPath };
@@ -86,17 +124,64 @@ namespace VLat.Editor.Authoring
                 var textures = player.Textures != null && player.Textures.Length == load.Document.Textures.Count
                     ? player.Textures : VlatAuthoringTextures.Resolve(load.Document, load.Buffers, fullPath, problems);
                 entry.diagnostics.AddRange(problems);
-                if (player.BuildRuntime == KakudollBuildRuntime.Cpu)
+                var plan = new KakudollGenericBuildState.Plan
+                {
+                    Index = index++, Player = player, Entry = entry, Load = load, Root = root, Head = head, Textures = textures,
+                    Gpu = player.BuildRuntime != KakudollBuildRuntime.Cpu,
+                };
+                state.Plans.Add(plan);
+                if (!plan.Gpu)
                 {
                     entry.runtime = "cpu";
                     if (player.Textures == null || player.Textures.Length != textures.Length) player.Textures = textures;
                     entry.diagnostics.Add("CPU Runtime（KakudollViewDependentPlayer）のまま残します。");
                     continue;
                 }
+                if (persistentIds) WritePersistentIds(plan, register);
+            }
+            return state;
+        }
+
+        /// <summary>
+        /// 一般Unity向けのビルドの最後の段階。GPU Runtimeにする文書を焼き、Rendererに割り当て、Playerを外します。
+        /// 永続IDを書いたビルドでは、最終のMeshのIDから対応を作って焼き、残ったIDを消します。
+        /// </summary>
+        internal static KakudollAvatarBuildReport FinishGeneric(KakudollGenericBuildState state, GameObject avatarRoot, Action<Object> saveAsset)
+        {
+            var report = state.Report;
+            // 対応はすべてのPlayerについて先に作る（焼くとIDのチャンネルがcompact indexで上書きされるため）。
+            var placements = new Dictionary<KakudollGenericBuildState.Plan, KakudollGpuPlacement>();
+            foreach (var plan in state.Plans)
+            {
+                if (!plan.Gpu)
+                {
+                    if (state.PersistentIds) CheckCpuBindings(plan, report);
+                    continue;
+                }
+                if (!state.PersistentIds) continue;
+                var document = plan.Load.Document;
+                var geometry = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0].MeshBinding : -1;
+                var placement = KakudollPersistentIds.Place(avatarRoot, plan.Bindings, plan.Index, geometry);
+                foreach (var failure in plan.Failures) placement.Failures[failure.Key] = failure.Value;
+                placements[plan] = placement;
+            }
+            foreach (var plan in state.Plans)
+            {
+                if (!plan.Gpu) continue;
+                var entry = plan.Entry;
+                if (plan.Head == null || plan.Root == null)
+                {
+                    report.errors.Add(entry.path + ": 頭部かアバターのルートが、ビルドの途中で消えました（他のツールが統合・削除した可能性）。");
+                    entry.runtime = "none";
+                    continue;
+                }
+                placements.TryGetValue(plan, out var placement);
                 KakudollGpuBuild build;
                 try
                 {
-                    build = KakudollGpuCompiler.Compile(root, head, load.Document, load.Buffers, null, textures);
+                    // 生成物をアセットとして保存する（NDMFのAssetSaver）ので、textureのCPU側の写しを残す。
+                    build = KakudollGpuCompiler.Compile(plan.Root, plan.Head, plan.Load.Document, plan.Load.Buffers,
+                        new KakudollGpuCompileOptions { ReleaseTextureCpuCopy = saveAsset == null }, plan.Textures, placement);
                 }
                 catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
                 {
@@ -106,7 +191,7 @@ namespace VLat.Editor.Authoring
                 }
                 entry.runtime = "gpu";
                 entry.gpu = build.Report;
-                KakudollGpuCompiler.Apply(build, head);
+                KakudollGpuCompiler.Apply(build, plan.Head);
                 foreach (var created in build.Created)
                 {
                     if (created == null) continue;
@@ -115,10 +200,65 @@ namespace VLat.Editor.Authoring
                 }
                 foreach (var u in build.Report.unsupported) report.warnings.Add(entry.path + ": " + u);
                 foreach (var w in build.Report.warnings) report.warnings.Add(entry.path + ": " + w);
-                report.removedComponents.Add(entry.path + ": KakudollViewDependentPlayer（GPU Runtimeに置き換え）");
-                Object.DestroyImmediate(player);
+                if (plan.Player != null)
+                {
+                    report.removedComponents.Add(entry.path + ": KakudollViewDependentPlayer（GPU Runtimeに置き換え）");
+                    Object.DestroyImmediate(plan.Player);
+                }
             }
+            if (state.PersistentIds)
+                foreach (var plan in state.Plans)
+                    if (plan.Gpu) KakudollPersistentIds.Clear(avatarRoot, plan.Bindings, plan.Index);
             return report;
+        }
+
+        // 文書が照合したMesh（完全一致のハッシュ）を複製してIDを書き、Rendererに割り当てる。元のMeshは変えない。
+        private static void WritePersistentIds(KakudollGenericBuildState.Plan plan, Action<Object, Object> register)
+        {
+            var document = plan.Load.Document;
+            var resolution = UniVrmAdapter.Resolve(plan.Root, document);
+            var geometry = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0].MeshBinding : -1;
+            for (var b = 0; b < document.Metadata.TargetAvatar.MeshBindings.Count; b++)
+            {
+                var resolved = resolution[b];
+                if (!resolved.IsSuccess)
+                {
+                    plan.Failures[b] = resolved.Message;
+                    continue;
+                }
+                var original = resolved.Mesh;
+                var binding = new KakudollPersistentIds.Binding { Index = b, Renderer = resolved.Renderer, Mesh = original };
+                KakudollPersistentIds.IndexSlots(original, binding);
+                // slotの数はRendererのMaterialの数（元のCompilerと同じ。subMeshより多いMaterialは最後のsubMeshを重ねて描く）。
+                binding.SlotCount = resolved.Renderer.sharedMaterials.Length;
+                if (b == geometry && resolved.Renderer is SkinnedMeshRenderer skinned)
+                {
+                    binding.Positions = original.vertices;
+                    binding.HeadBindpose = KakudollGpuCompiler.HeadBindpose(skinned, plan.Head);
+                }
+                var copy = KakudollPersistentIds.Write(original, b, plan.Index, out binding.Channel);
+                if (copy != null)
+                {
+                    KakudollPersistentIds.SetMesh(resolved.Renderer, copy);
+                    binding.Mesh = copy;
+                    register?.Invoke(original, copy);
+                }
+                else plan.Entry.diagnostics.Add("mesh " + b + ": UV4〜UV7が空いていないため永続IDを書けません。ビルドの途中でこのMeshが変わると焼けません。");
+                plan.Bindings[b] = binding;
+            }
+        }
+
+        // CPU Runtimeは実行時に文書のハッシュでMeshを照合するので、最適化でMeshが変わると効かない。最終のアバターで照合し直して報告する。
+        private static void CheckCpuBindings(KakudollGenericBuildState.Plan plan, KakudollAvatarBuildReport report)
+        {
+            if (plan.Root == null) return;
+            var resolution = UniVrmAdapter.Resolve(plan.Root, plan.Load.Document);
+            var failed = new List<int>();
+            for (var b = 0; b < plan.Load.Document.Metadata.TargetAvatar.MeshBindings.Count; b++)
+                if (!resolution[b].IsSuccess) failed.Add(b);
+            if (failed.Count != 0)
+                report.warnings.Add(plan.Entry.path + ": CPU Runtimeの文書の mesh " + string.Join(", ", failed) +
+                    " が、ビルドの後のアバターで照合できません（Modular Avatar・Avatar Optimizerなどが結合・削除したMeshは実行時に見つかりません）。GPU Runtimeにすると最終のMeshに焼けます。");
         }
 
         /// <summary>

@@ -3,6 +3,8 @@
 2026-11-26。状態: **設計案**（VRChat 向け）。根拠は Unity 2022.3.22f1 での測定と NumPy の数理検証で、VRChat クライアントでは未確認。
 一般 Unity 向けには同じ S1 + S5 を製品に実装した（C# が毎フレーム Q と頭部行列を渡す方式、K-050）。外観の LUT とあわせて
 [APPEARANCE_RUNTIME_DESIGN.md](APPEARANCE_RUNTIME_DESIGN.md) と [検証](../experiments/APPEARANCE_GPU_VALIDATION.md) を参照。
+**2026-12-02 の変更**: 一般 Unity の製品は、頭部の行列を Shader の配列で受け、差分を行列（`G = M⁻¹·H·B`）で運ぶ方式を既定にした（§7、K-063・K-064）。
+以下の §1〜§6 は 2026-11-26 時点の設計の記録として残す。
 決定は [DECISIONS.md](DECISIONS.md) の K-038〜K-044。実験の記録は
 [KEYFORM_GPU_MIN.md](../experiments/KEYFORM_GPU_MIN.md) と [SKINNING_METHOD_COMPARISON.md](../experiments/SKINNING_METHOD_COMPARISON.md)。
 
@@ -86,3 +88,21 @@ Yaw の計算は影響頂点の判定より後に置かれている（今の実�
 
 P2 が不成立（法線が正規化されている）なら、σ を別の経路（rest 位置との比は表情に弱いので、別の頂点属性にスケール基準を持たせる案など）
 で取る設計に切り替える。その場合 S2・S3 は不採用になる。
+
+## 7. 頭部の行列を uniform で受ける経路（2026-12-02、一般 Unity で実装・検証済み、VRChat では未確認）
+
+一般 Unity と VRChat で、同じ Shader・同じ試験を通すための経路。決定は K-063・K-064、検証は [GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md)。
+
+| 項目 | 内容 |
+|---|---|
+| 頭部の行列 | `float4x4 _VRChatContact_Transforms_KdHead[9]` の 9 番目（頭部の world 行列）。一般 Unity は `KakudollGpuRenderer`（`[DefaultExecutionOrder(32000)]` の LateUpdate）が MaterialPropertyBlock で書く。VRChat では Head の子の Contact Receiver の Material Contacts（Write to Shaders、SDK 3.10.6 以上）が同じ名前の配列を書く想定。未設定（0）なら効果なし |
+| 頭部の bindpose | Compiler が Material に焼く（`_KdHeadBind0〜2`、Mesh の `bindposes[頭部]` の線形部の行） |
+| 視点の枠 | `_KdViewRotation`（四元数、0 は単位）と `_KdViewOrigin`（頭部局所）。当面は頭部 Bone の軸と原点（形式 0.5 で文書から渡す予定） |
+| 視点の角度 | 頭部局所の視点 `L⁻¹(c − o)` の向きを余因子（列の外積）で求める。割り算がなく、CPU の `InverseTransformPoint` と同じ向き（非一様スケールでも一致） |
+| 視点の選び方 | 描いている画像の投影中心、ステレオなら左右の中点。VR の鏡（mirror 1・camera 0）だけ `_VRChatMirrorCameraPos`（K-063） |
+| 差分の運び方（delta texture の A） | 0 = 行列 `G = M⁻¹·H·B`（既定。M は Unity が渡す `unity_WorldToObject`）、1 = S1・法線長、2 = S1・接線長（頭部の行列がスケールを持たない環境のため。`KakudollGpuCompileOptions.GeometryMethod`）、3 = 局所枠（S2、頭部剛体でない頂点。K-065、[検証](../experiments/GPU_NONRIGID.md)） |
+| Bounds | 差分の最大長を頭部の bind 変換で world へ、rootBone のスケールで局所へ直して広げる（以前は固定の 0.2） |
+
+行列の方式では、σ（法線長）の推定・表情が法線を変える頂点の接線への切り替え・法線長 0 の頂点の除外・非一様スケールの非対応が、すべて不要になる。
+頭部のスケールが非一様 (1, 1.5, 0.7) の試験で、S1 は 2.91 mm、行列の方式は 0.0032 mm（判定 0.1 mm）。
+

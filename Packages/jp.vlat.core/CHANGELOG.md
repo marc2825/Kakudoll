@@ -21,6 +21,10 @@
   `VlatSerializer.Load` / `Save` と `VlatApplier.InitializeFromFile` に、これを渡せるようにしました。
 - 画像をデコードする前に、ヘッダーで形式と大きさを確かめる処理（`VlatImageHeader`、`VlatTextureBudget`）。
 - 保存が途中で止まったときの検出と復旧（`VlatSerializer.RecoverInterruptedSave`）。Kakudoll Editor は、開くときと保存するときに自動で復旧します。
+- GPU Runtime の形状の頑健性の試験（`KakudollGpuRobustnessTests`、[GPU_ROBUSTNESS.md](../../docs/experiments/GPU_ROBUSTNESS.md)）。
+  スケール・Bone の rest 回転・rootBone・頂点番号の置き方を変えた 200 条件の性質試験、わざと壊した実装が検出されることの確認（負対照）、
+  座標変換の前後で結果が保たれることの確認（metamorphic）、製品の参照 Shader と lilToon の拡張版の pass を通る被覆の比較。
+  v0.3 の GPU 検証の判定に NaN の拒否を足しました。
 
 ### 変更
 
@@ -38,6 +42,34 @@
   - 画面のメッセージを、直し方が分かる言葉にしました。
 - `VlatEditorDocumentController.BindKeyformTarget` と `ImportKeyformPositions` に、基準にする元のメッシュを渡せる省略可能な引数を足しました
   （プレビューは表示用の一時メッシュに差し替えるため）。
+
+- GPU Runtime の形状の差分を、頭部の行列で運ぶ方式（`G = M⁻¹·H·B`）を既定にしました。頭部の world 行列は Shader の配列
+  `_VRChatContact_Transforms_KdHead` の 9 番目で受けます（一般 Unity では `KakudollGpuRenderer` が書きます）。
+  頭部のスケールが非一様でも差分がずれず、表情 BlendShape が法線と接線を変える頂点や、法線の長さが 0 の頂点も対象になります。
+  以前の方式（S1、法線長でスケールを補う）は `KakudollGpuCompileOptions.GeometryMethod` で選べます。
+  `KakudollGpuRenderer` は `_KdHeadFromWorld` と `_KdQ0〜2` を渡さなくなり、実行順を最後（`DefaultExecutionOrder(32000)`）にしました。
+- 視点の選び方: VRChat の鏡と撮影の flag が同時に立っても効果を止めず、その画像の投影中心で評価します。VR の鏡だけ、VRChat が渡す左右の中点を使います
+  （VRChat クライアントでは未確認）。
+- 形状を適用する Renderer の Bounds を、固定の 0.2 ではなく差分の最大の長さから広げるようにしました（rootBone のスケールが 1 でない階層で、はみ出た部分が消えないように）。
+- GPU Runtime で、頭部剛体でない頂点（髪・首の境界・耳など）にも形状を適用するようにしました。表情がその頂点の法線・接線を変えなければ、
+  skinning 後の法線・接線の枠（S2）で差分を運びます（静止姿勢で厳密、Bone が頭部に対して 30° 回ると差分の約 3.5%）。
+  以前の規則（対象外にする）は `KakudollGpuCompileOptions.NonRigid` で選べます。頭部に対して動く Bone は `IsDynamicBone` で指定します。
+- GPU Runtime の外観の LUT は、色・数値・ベクトルを元の値へのアフィン作用（係数と切片）として持つようにしました。
+  実行中に Animator などが Material の値を変えても、GPU の結果が追従します。色は sRGB の数値で作用させ、linear に戻します（HDR の色は変換しません）。
+  Pitch を使うトラックが適用先に 1 本なら、段と両端の行だけを持ちます（大きさは 2026-12-01 の配置の約 1/13）。
+  生成した texture の CPU 側の写しは既定で捨てます（NDMF のビルドでは保存のため残します）。
+- lilToon の拡張版は、視点を頂点と fragment でそれぞれ 1 回だけ計算するようにしました（以前は包み直したプロパティを使う箇所ごとに計算していました）。
+  lilToon の FakeShadow には Kakudoll の効果が効かないことを、ビルド報告に出します。
+- NDMF の一般 Unity のビルドを 2 回に分けました。最初（Resolving）に文書の Mesh を照合し、Mesh の複製の空いている UV4〜UV7 に頂点の永続 ID を書きます。
+  最後（Optimizing、Modular Avatar と Avatar Optimizer の後）に最終の Mesh から ID を読み、結合・削除・並べ替えの後の頂点と slot に焼きます。
+  Modular Avatar の Mesh Cutter・Shape Changer の削除で顔の Mesh が変わっても焼けます（以前は文書と照合できませんでした）。
+  ビルド報告に、焼いた先（`placement`）、ID の解決数、消えた・複製された頂点の数、結合された他の Mesh の頂点の数を出します。
+  Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 で確認（[NDMF_OPTIMIZERS.md](../../docs/experiments/NDMF_OPTIMIZERS.md)。VRChat platform では今までどおり Kakudoll を外します）。
+- Avatar Optimizer があるときだけコンパイルされる部品（`VLat.Editor.AvatarOptimizer`）で、Kakudoll の部品が使う Transform・Renderer と、
+  参照 Shader の頂点 ID の使用を Avatar Optimizer に知らせます。
+- `KakudollGpuCompiler.Compile` に、最終の Renderer と頂点の対応（`KakudollGpuPlacement`）を渡せる省略可能な引数を足しました。
+  形状のない slot（他の Mesh から結合された slot）の Material は変えません。
+- `KakudollGpuRenderer.Head`（頭部の Transform）を公開しました。
 
 ### 互換性
 
@@ -62,6 +94,12 @@
 - キーを消すなどの Keyform の操作のあとで、版（0.2.0・0.4.0）が中身に合わせて直らず、保存できなくなることがあった問題。
 - 外観トラックを上下（Pitch）の格子にしているとき、キーや段を変えるたびにトラックの選択と「比較で外す」が外れていた問題。
 - 上下（Pitch）の格子にしたグループで、効く範囲（Yaw）とグループの名前を変えられなかった問題。
+- lilToon の拡張版が、lilToon のビルド時最適化（VRChat のアバタービルドで、値が一定のプロパティを定数にする）の後にコンパイルできなかった問題
+  （lilToon 2.3.4 の最適化の出力で再現。VRChat のビルドでは未確認）。
+- lilToon の拡張版で、隠した slot の頂点の法線を 0 にしていたため NaN が出ていた問題（描画の結果は GPU に依存していた）。法線は変えず、輪郭線の幅を 0 にします。
+- NDMF のビルドで GPU Runtime の形状が効かなかった問題。Compiler が Material に書く Yaw の列（`_KdKeys0〜3`）と、参照 Shader の `_KdIndexSource` が
+  Shader の Properties になく、NDMF が Material をアセットとして保存すると値が失われていました（参照 Shader と lilToon の拡張版の両方）。
+- 頂点を並べ替える設定（`ReorderVertices`）で、UV1〜UV7 が失われていた問題（UV0 だけを写していました）。次元（2〜4）も保ちます。
 
 ## 0.1.0 より前
 
