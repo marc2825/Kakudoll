@@ -1,0 +1,256 @@
+{
+  "method": "header tiles sampled at 25 points each on every decoded card (pixels only)",
+  "images": [
+    {
+      "file": "スクリーンショット 2026-12-04 183155.png",
+      "sha256": "fa91fc7d8f75b7d437be95183738df8dcdef063b2f90daa33af2aec9a2eaeee9",
+      "cards": [
+        {
+          "card_id": 20,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 21,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 22,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 23,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 24,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 25,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        }
+      ]
+    },
+    {
+      "file": "スクリーンショット 2026-12-04 183206.png",
+      "sha256": "d161dc99a2a9ecf5d7f87d755ae3490f275eb817c5026beebae508a6e00092f9",
+      "cards": [
+        {
+          "card_id": 20,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 21,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 23,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 24,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 25,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        }
+      ]
+    },
+    {
+      "file": "スクリーンショット 2026-12-04 183224.png",
+      "sha256": "904da10df186d4a220399c3118796c1780b6b2fa46478d80a93de9b6a9970c6e",
+      "cards": [
+        {
+          "card_id": 26,
+          "mirrored": false,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        }
+      ]
+    },
+    {
+      "file": "VRChat_2026-12-04_18-57-33.542_1920x1080.png",
+      "sha256": "fdfc727ea2568f9627621be53118f03fc5f3ff2372b105f31de61625b5f76759",
+      "cards": [
+        {
+          "card_id": 20,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 21,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 22,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 23,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 24,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        },
+        {
+          "card_id": 25,
+          "mirrored": true,
+          "s1": "cyan",
+          "s1_points": {
+            "cyan": 25
+          },
+          "negative": "magenta",
+          "negative_points": {
+            "magenta": 25
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "cards_measured": 18,
+    "s1_tile_colour": "cyan",
+    "negative_tile_colour": "magenta",
+    "s1_seen": [
+      "cyan"
+    ],
+    "negative_seen": [
+      "magenta"
+    ]
+  }
+}

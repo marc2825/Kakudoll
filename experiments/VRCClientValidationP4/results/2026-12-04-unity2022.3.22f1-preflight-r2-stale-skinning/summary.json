@@ -1,0 +1,852 @@
+{
+  "evidence": "Unity Editor preflight (not VRChat client evidence)",
+  "unity": "2022.3.22f1",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "tolerances": {
+    "log": 0.005,
+    "angle_deg": 0.2,
+    "long_arm_fraction": 0.1,
+    "aim_px": 2.0,
+    "isolated_cards_not_mirrored": true,
+    "first_person": "card 26 once, not mirrored, check_live; no head card"
+  },
+  "images": [
+    {
+      "file": "p4card20-scale1-8px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card20-scale1-3px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card21-scale1-8px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ]
+    },
+    {
+      "file": "p4card21-scale1-3px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ]
+    },
+    {
+      "file": "p4card22-scale1-8px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 100.02153607429513,
+        "tangent_len": 100.02153607429513,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card22-scale1-3px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 100.02153607429513,
+        "tangent_len": 100.02153607429513,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card23-scale1-8px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p4card23-scale1-3px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p4card25-scale1-8px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p4card25-scale1-3px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p4card29-scale1-8px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": []
+    },
+    {
+      "file": "p4card29-scale1-3px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": []
+    },
+    {
+      "file": "p4card26-scale1-8px.png",
+      "card": 26,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.04,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": 65.56043956043956,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        65.55604713597859
+      ]
+    },
+    {
+      "file": "p4card26-scale1-3px.png",
+      "card": 26,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.03,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": 65.56043956043956,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        65.55604713597859
+      ]
+    },
+    {
+      "file": "p4card20-scale2-8px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card20-scale2-3px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card21-scale2-8px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ]
+    },
+    {
+      "file": "p4card21-scale2-3px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ]
+    },
+    {
+      "file": "p4card22-scale2-8px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 200.00661506260346,
+        "tangent_len": 200.00661506260346,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card22-scale2-3px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 200.00661506260346,
+        "tangent_len": 200.00661506260346,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ]
+    },
+    {
+      "file": "p4card23-scale2-8px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p4card23-scale2-3px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ]
+    },
+    {
+      "file": "p4card25-scale2-8px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p4card25-scale2-3px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ]
+    },
+    {
+      "file": "p4card29-scale2-8px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.01,
+      "problems": []
+    },
+    {
+      "file": "p4card29-scale2-3px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.01,
+      "problems": []
+    },
+    {
+      "file": "p4card26-scale2-8px.png",
+      "card": 26,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 8.04,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": 65.56043956043956,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        65.55604713597859
+      ]
+    },
+    {
+      "file": "p4card26-scale2-3px.png",
+      "card": 26,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "mirrored": false,
+      "measured_px_per_cell": 3.03,
+      "problems": [],
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": 65.56043956043956,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        65.55604713597859
+      ]
+    }
+  ],
+  "first_person": [
+    {
+      "file": "p4-firstperson-scale1-down70.png",
+      "avatar_scale": 1.0,
+      "pitch_down_deg": 70.0,
+      "head_bone_scale": 0.0001,
+      "camera_world": [
+        0.0,
+        1.54956722,
+        0.107684635
+      ],
+      "card": 26,
+      "head_proxy_view": [
+        0.0,
+        54.2470671536546
+      ],
+      "decoded_cards": [
+        [
+          26,
+          false,
+          8.29
+        ]
+      ],
+      "problems": []
+    },
+    {
+      "file": "p4-firstperson-scale1-down75.png",
+      "avatar_scale": 1.0,
+      "pitch_down_deg": 75.0,
+      "head_bone_scale": 0.0001,
+      "camera_world": [
+        0.0,
+        1.54064023,
+        0.09677847
+      ],
+      "card": 26,
+      "head_proxy_view": [
+        0.0,
+        55.46705848197007
+      ],
+      "decoded_cards": [
+        [
+          26,
+          false,
+          8.74
+        ]
+      ],
+      "problems": []
+    },
+    {
+      "file": "p4-firstperson-scale1-down80.png",
+      "avatar_scale": 1.0,
+      "pitch_down_deg": 80.0,
+      "head_bone_scale": 0.0001,
+      "camera_world": [
+        0.0,
+        1.53269768,
+        0.08513576
+      ],
+      "card": 26,
+      "head_proxy_view": [
+        0.0,
+        57.31671471193522
+      ],
+      "decoded_cards": [
+        [
+          26,
+          false,
+          9.22
+        ]
+      ],
+      "problems": []
+    },
+    {
+      "file": "p4-firstperson-scale2-down75.png",
+      "avatar_scale": 2.0,
+      "pitch_down_deg": 75.0,
+      "head_bone_scale": 0.0001,
+      "camera_world": [
+        0.0,
+        3.08128047,
+        0.193556935
+      ],
+      "card": 26,
+      "head_proxy_view": [
+        0.0,
+        55.46705848197007
+      ],
+      "decoded_cards": [
+        [
+          26,
+          false,
+          6.68
+        ]
+      ],
+      "problems": [
+        "normal_len 1.0 != 2.0",
+        "world_scale 1.0 != 2.0"
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "file": "p4-longarm-scale1.png",
+      "kind": "long_arm",
+      "avatar_scale": 1.0,
+      "offset_px": 0.0,
+      "ring_radius_px": 31.18,
+      "problems": []
+    },
+    {
+      "file": "p4-aim-scale1.png",
+      "kind": "aim",
+      "avatar_scale": 1.0,
+      "head_px": [
+        149.068573,
+        126.044876
+      ],
+      "offset_px": 0.23,
+      "problems": []
+    },
+    {
+      "file": "p4-longarm-scale2.png",
+      "kind": "long_arm",
+      "avatar_scale": 2.0,
+      "offset_px": 0.0,
+      "ring_radius_px": 31.18,
+      "problems": []
+    },
+    {
+      "file": "p4-aim-scale2.png",
+      "kind": "aim",
+      "avatar_scale": 2.0,
+      "head_px": [
+        149.068573,
+        126.044876
+      ],
+      "offset_px": 0.83,
+      "problems": []
+    }
+  ],
+  "failed": 1,
+  "player_assetbundle_built": true,
+  "material_contacts": "NOT RUN (VRChat SDK 3.10.6+ separate project; card 24 has the KD_P3_MC material only)",
+  "pass": false
+}

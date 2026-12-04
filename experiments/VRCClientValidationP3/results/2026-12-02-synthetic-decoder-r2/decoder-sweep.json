@@ -1,0 +1,182 @@
+{
+  "criteria": {
+    "accept_from_px_per_cell": 2.5,
+    "min_decode_rate": 0.99,
+    "wrong_accepted": 0,
+    "false_accept_trials": 100000,
+    "negative_control": "without CRC must accept wrong values"
+  },
+  "seed": 20261202,
+  "images": [
+    {
+      "px_per_cell": 1.5,
+      "trials": 300,
+      "decoded": 185,
+      "wrong_accepted": 0,
+      "rate": 0.6166666666666667,
+      "seconds": 19.4,
+      "failed_conditions": [
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 90
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 90
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 90
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 90
+        },
+        {
+          "blur": 0.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 0
+        }
+      ]
+    },
+    {
+      "px_per_cell": 2.0,
+      "trials": 300,
+      "decoded": 298,
+      "wrong_accepted": 0,
+      "rate": 0.9933333333333333,
+      "seconds": 7.7,
+      "failed_conditions": [
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        },
+        {
+          "blur": 1.0,
+          "jpeg": 75
+        }
+      ]
+    },
+    {
+      "px_per_cell": 2.5,
+      "trials": 300,
+      "decoded": 300,
+      "wrong_accepted": 0,
+      "rate": 1.0,
+      "seconds": 9.2,
+      "failed_conditions": []
+    },
+    {
+      "px_per_cell": 3.0,
+      "trials": 300,
+      "decoded": 300,
+      "wrong_accepted": 0,
+      "rate": 1.0,
+      "seconds": 10.8,
+      "failed_conditions": []
+    },
+    {
+      "px_per_cell": 4.0,
+      "trials": 300,
+      "decoded": 300,
+      "wrong_accepted": 0,
+      "rate": 1.0,
+      "seconds": 17.0,
+      "failed_conditions": []
+    },
+    {
+      "px_per_cell": 6.0,
+      "trials": 300,
+      "decoded": 300,
+      "wrong_accepted": 0,
+      "rate": 1.0,
+      "seconds": 33.9,
+      "failed_conditions": []
+    },
+    {
+      "px_per_cell": 8.0,
+      "trials": 300,
+      "decoded": 300,
+      "wrong_accepted": 0,
+      "rate": 1.0,
+      "seconds": 65.8,
+      "failed_conditions": []
+    }
+  ],
+  "bits_with_crc": {
+    "trials": 100000,
+    "accepted": 0,
+    "wrong_accepted": 0
+  },
+  "bits_without_crc": {
+    "trials": 100000,
+    "accepted": 100000,
+    "wrong_accepted": 100000
+  },
+  "verdicts": {
+    "decode_rate": true,
+    "no_wrong_accept_images": true,
+    "no_wrong_accept_bits": true,
+    "negative_control_detects": true
+  },
+  "pass": true
+}

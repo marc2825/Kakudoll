@@ -1,0 +1,167 @@
+{
+  "capture1_scale": {
+    "verdict": "PASS",
+    "why": "measured world scale of card 20 (rest edge vs skinned edge)",
+    "world_scale": 1.2044812144289743
+  },
+  "P2": {
+    "verdict": "PASS",
+    "why": "|normalOS| = world scale (card 20) and 100 x world scale (card 22)",
+    "ratio20": 1.0,
+    "ratio22": 1.0002153607429514
+  },
+  "H1_H2": {
+    "verdict": "PASS",
+    "why": "H1: model matrix = TRS(rootBone, 1)",
+    "answer": "H1",
+    "col20": 1.0,
+    "col21": 1.0
+  },
+  "P1": {
+    "verdict": "PASS",
+    "why": "the head card's frame turned with the head (rootBone), relative to the chest card's frame",
+    "relative_deg": 9.098901098901095,
+    "head_change_deg": 9.318681318681314,
+    "chest_change_deg": 0.219780219780219,
+    "d_screen": [
+      1.8986996812217298,
+      1.8816901832123472
+    ]
+  },
+  "view_desktop_mirror": {
+    "verdict": "PASS",
+    "why": "desktop mirror pass: mode 2, effect on, draw position = mirror camera position",
+    "mirror_mode": 2,
+    "camera_mode": 0,
+    "d_mirror": 1.6403960143718938e-06
+  },
+  "view_normal_pass_and_head_chop": {
+    "verdict": "PASS",
+    "why": "normal pass (first person, Head Chop active): chest card 26 decodes, effect on, draw position = screen camera",
+    "mirror_mode": 0,
+    "camera_mode": 0,
+    "d_screen": 0.0,
+    "px_per_cell": 7.94,
+    "head_cards_seen_directly": 0
+  },
+  "P2_first_person": {
+    "verdict": "PASS",
+    "why": "|normalOS| = world scale in the normal pass (card 26)",
+    "ratio": 1.0
+  },
+  "MC-1": {
+    "verdict": "UNASSESSED",
+    "why": "card 24 decoded, but no Material Contacts receiver is attested (SDK 3.10.6+)",
+    "status": 116
+  },
+  "MC-2": {
+    "verdict": "UNASSESSED",
+    "why": "needs MC-1"
+  },
+  "MC-3": {
+    "verdict": "UNASSESSED",
+    "why": "lag needs a fast head turn (optional video); not decided from still captures"
+  },
+  "MC-4": {
+    "verdict": "UNASSESSED",
+    "why": "needs a second client (optional)"
+  },
+  "view_handheld_camera": {
+    "verdict": "UNASSESSED",
+    "why": "no card decoded directly in capture 4 (point the camera at the avatar, not at a mirror)",
+    "mirrored_cards_not_used": [
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        2
+      ]
+    ]
+  },
+  "view_handheld_camera_p5": {
+    "verdict": "PASS",
+    "why": "P5: cards drawn outside a mirror pass (shader mirror mode 0), card 24 excluded: camera mode 1/2, effect on, draw position = photo camera",
+    "cards": [
+      20,
+      21,
+      22,
+      23,
+      25
+    ],
+    "camera_modes": [
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "view_valid": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "d_photo": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "image_mirrored": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "VR_stereo": {
+    "verdict": "UNASSESSED",
+    "why": "no stereo card decoded directly in capture 5"
+  },
+  "view_VR_mirror": {
+    "verdict": "UNASSESSED",
+    "why": "no mirrored card decoded in capture 5"
+  },
+  "S1_long_arm": {
+    "verdict": "PASS",
+    "why": "operator attestation (visual)",
+    "attested": true
+  },
+  "aiming_rings": {
+    "verdict": "PASS",
+    "why": "operator attestation (visual)",
+    "attested": true
+  },
+  "negative_tile": {
+    "verdict": "PASS",
+    "why": "operator attestation (visual)",
+    "attested": "magenta"
+  },
+  "proof_texture": {
+    "verdict": "PASS",
+    "why": "operator attestation (visual)",
+    "attested": true
+  },
+  "attestation_complete": true
+}

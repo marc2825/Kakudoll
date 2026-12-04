@@ -1,0 +1,96 @@
+{
+  "capture1_scale": {
+    "verdict": "PASS",
+    "why": "measured world scale of card 20 (rest edge vs skinned edge)",
+    "world_scale": 1.2012378721741044
+  },
+  "P2": {
+    "verdict": "PASS",
+    "why": "|normalOS| = world scale (card 20) and 100 x world scale (card 22)",
+    "ratio20": 1.0,
+    "ratio22": 0.9975220512046987
+  },
+  "H1_H2": {
+    "verdict": "PASS",
+    "why": "H1: model matrix = TRS(rootBone, 1)",
+    "answer": "H1",
+    "col20": 1.0,
+    "col21": 1.0
+  },
+  "P1": {
+    "verdict": "PASS",
+    "why": "the head card's frame turned with the head (rootBone), relative to the chest card's frame",
+    "relative_deg": 8.571428571428584,
+    "head_change_deg": 8.263736263736277,
+    "chest_change_deg": -0.3076923076923066,
+    "d_screen": [
+      1.8732426621489224,
+      1.8564612208035434
+    ]
+  },
+  "view_desktop_mirror": {
+    "verdict": "PASS",
+    "why": "desktop mirror pass: mode 2, effect on, draw position = mirror camera position",
+    "mirror_mode": 2,
+    "camera_mode": 0,
+    "d_mirror": 0.0
+  },
+  "view_normal_pass_and_head_chop": {
+    "verdict": "UNASSESSED",
+    "why": "chest card 26 not decoded directly in capture 3"
+  },
+  "P2_first_person": {
+    "verdict": "UNASSESSED",
+    "why": "needs card 26 in capture 3"
+  },
+  "MC-1": {
+    "verdict": "UNASSESSED",
+    "why": "card 24 decoded, but no Material Contacts receiver is attested (SDK 3.10.6+)",
+    "status": 116
+  },
+  "MC-2": {
+    "verdict": "UNASSESSED",
+    "why": "needs MC-1"
+  },
+  "MC-3": {
+    "verdict": "UNASSESSED",
+    "why": "lag needs a fast head turn (optional video); not decided from still captures"
+  },
+  "MC-4": {
+    "verdict": "UNASSESSED",
+    "why": "needs a second client (optional)"
+  },
+  "view_handheld_camera": {
+    "verdict": "UNASSESSED",
+    "why": "no card decoded in capture 4"
+  },
+  "VR_stereo": {
+    "verdict": "UNASSESSED",
+    "why": "no stereo card decoded directly in capture 5"
+  },
+  "view_VR_mirror": {
+    "verdict": "UNASSESSED",
+    "why": "no mirrored card decoded in capture 5"
+  },
+  "S1_long_arm": {
+    "verdict": "UNASSESSED",
+    "why": "operator attestation (visual)",
+    "attested": null
+  },
+  "aiming_rings": {
+    "verdict": "UNASSESSED",
+    "why": "operator attestation (visual)",
+    "attested": null
+  },
+  "negative_tile": {
+    "verdict": "UNASSESSED",
+    "why": "operator attestation (visual)",
+    "attested": null
+  },
+  "proof_texture": {
+    "verdict": "UNASSESSED",
+    "why": "operator attestation (visual)",
+    "attested": null
+  },
+  "attestation_complete": false
+}

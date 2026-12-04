@@ -1,0 +1,579 @@
+{
+  "evidence": "Unity Editor preflight (not VRChat client evidence)",
+  "unity": "2022.3.22f1",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "tolerances": {
+    "log": 0.005,
+    "angle_deg": 0.2
+  },
+  "images": [
+    {
+      "file": "p3card20-scale1-8px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card20-scale1-3px.png",
+      "card": 20,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card21-scale1-8px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card21-scale1-3px.png",
+      "card": 21,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card22-scale1-8px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 100.02153607429513,
+        "tangent_len": 100.02153607429513,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card22-scale1-3px.png",
+      "card": 22,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 100.02153607429513,
+        "tangent_len": 100.02153607429513,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card23-scale1-8px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card23-scale1-3px.png",
+      "card": 23,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card25-scale1-8px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card25-scale1-3px.png",
+      "card": 25,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.0,
+        "tangent_len": 1.0,
+        "world_scale": 1.0,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card29-scale1-8px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "golden": "104010004202f7f8000000000000060020000000000000000000000800001aa6fc68",
+      "problems": []
+    },
+    {
+      "file": "p3card29-scale1-3px.png",
+      "card": 29,
+      "avatar_scale": 1.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "golden": "104010004202f7f8000000000000060020000000000000000000000800001aa6fc68",
+      "problems": []
+    },
+    {
+      "file": "p3card20-scale2-8px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card20-scale2-3px.png",
+      "card": 20,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card21-scale2-8px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card21-scale2-3px.png",
+      "card": 21,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 0.0,
+        "pitch": -8.065934065934073,
+        "status": 10
+      },
+      "expected_view": [
+        0.0,
+        -8.078341448332367
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card22-scale2-8px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 200.00661506260346,
+        "tangent_len": 200.00661506260346,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card22-scale2-3px.png",
+      "card": 22,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 200.00661506260346,
+        "tangent_len": 200.00661506260346,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -7.80219780219781,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -7.800685717593865
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card23-scale2-8px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card23-scale2-3px.png",
+      "card": 23,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": -15.205078125,
+        "pitch": -21.120879120879124,
+        "status": 10
+      },
+      "expected_view": [
+        -15.16124087012372,
+        -21.11045011231738
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card25-scale2-8px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card25-scale2-3px.png",
+      "card": 25,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "decoded": {
+        "col_x": 1.0,
+        "col_y": 1.0,
+        "col_z": 1.0,
+        "normal_len": 1.999635507637478,
+        "tangent_len": 1.999635507637478,
+        "world_scale": 1.999635507637478,
+        "s1_ratio": 1.0,
+        "yaw": 15.205078125,
+        "pitch": -12.285714285714278,
+        "status": 10
+      },
+      "expected_view": [
+        15.16124087012372,
+        -12.29517051752623
+      ],
+      "problems": []
+    },
+    {
+      "file": "p3card29-scale2-8px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 8,
+      "roll_deg": 0.0,
+      "accepted": true,
+      "measured_px_per_cell": 8.01,
+      "golden": "104010004202f7f8000000000000060020000000000000000000000800001aa6fc68",
+      "problems": []
+    },
+    {
+      "file": "p3card29-scale2-3px.png",
+      "card": 29,
+      "avatar_scale": 2.0,
+      "px_per_cell": 3,
+      "roll_deg": 10.0,
+      "accepted": true,
+      "measured_px_per_cell": 3.01,
+      "golden": "104010004202f7f8000000000000060020000000000000000000000800001aa6fc68",
+      "problems": []
+    }
+  ],
+  "failed": 0,
+  "player_assetbundle_built": true,
+  "material_contacts": "NOT RUN (VRChat SDK 3.10.6+ separate project; card 24 has the KD_P3_MC material only)",
+  "pass": true
+}
