@@ -259,3 +259,27 @@ Keyform v0.2の定義・段階実装を開始することが明示された。
   `yaw-linear`・`yaw-pitch-linear`（キーの間は直線、両端は smoothstep）、`vrmVersion` の省略。0.4.0 以下の文書にあれば拒否する。
   版は中身から決める（0.5 の追加を使う文書だけが 0.5.0）。この枝の GPU Runtime は視点の枠と形状の直線の補間を使わず、ビルド報告に未対応として出す
   （頭部の行列の経路（K-064）と合わせて対応するのは、枝をまとめるとき）。仕様: [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md) §9。
+
+## 2026-12-04 — VRChat の静的経路（所有者の決定）
+
+VRChat Desktop の P4 の診断（[記録](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md)、診断用の card の Shader）を受けた決定。
+検証は一般 Unity まで（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §8）。**製品のビルドは VRChat クライアントでは未実施**。
+
+- K-070（所有者の決定）: VRChat（PC）向けの C# を使わない GPU Runtime は**静的経路**にする。ビルドで、Kakudoll が Material を替える SkinnedMeshRenderer の
+  rootBone を頭部にし、描画の Object 行列（`unity_ObjectToWorld`）を頭部の枠として使う（Material の `_KdHeadSource = 1`、`_KdEnabled = 1` を焼く）。
+  P4 で、VRChat Desktop の Object 行列は TRS(rootBone の位置, 回転, 1)（H1。card 20・21 の列の長さ 1.0）、その回転は rootBone の頭に付く（P1。頭と胸の Pitch の変化の差 9.10°）、
+  skinning 後の ‖normalOS‖ は world スケールに比例する（P2。スケール 1.2045 で比 1.0、Renderer ×100 で 1.0002、一人称の通常 pass でも 1.0）ことを確かめた。
+  Object 行列はスケールを持たないので、頭部剛体の頂点は常に S1（法線長）で運び、`G = B`（頭部の bindpose）とする（行列の方式はアバターのスケールを落とす。
+  負対照 NC-S2 でスケール 2 のとき 5.6 mm）。Material Contacts（K-064、SDK 3.10.6 以上）を待たない。Material Contacts は後で足せる（一般 Unity の経路は K-064 のまま）。
+  - NDMF の VRChat platform（PC）: 一般 Unity と同じく Resolving で永続 ID を書き、Optimizing（Modular Avatar・Avatar Optimizer の後）で焼いて rootBone を替え、
+    Kakudoll の実行時コンポーネントをすべて外す（K-060・K-067 の VRChat の部分を改める）。PlayerがCPUの指定でも、VRChat ではCPU Runtimeを使えないので静的経路で焼く。
+    Android・iOS のビルド先は独自の Shader を使えないため、今までどおり外す。
+  - bounds: rootBone を頭部にすると、体の Mesh の bounds が頭部に付いて回る。頭部の原点を中心とする立方体にし、半径は頂点ごとの
+    「骨格の経路の長さ（頭部 → Bone）＋ Bone から頂点まで ＋ BlendShape の変位の和」の最大の 1.1 倍（関節の回転では頭部からの距離がこれを超えない）。
+    体の Mesh では bounds が大きくなり（体の高さ程度の半径）、VRChat のパフォーマンスランクの Bounds が変わることがあるので、ビルド報告に前後の大きさと警告を出す。
+    Bone の平行移動・伸縮（Constraint で動かす部品、PhysBone の Stretch）はこの前提の外。
+  - 頭部に対して動く Bone: VRChat のビルドでは PhysBone（rootTransform 以下、ignoreTransforms を除く）・VRC Constraint・Unity の Constraint が動かす Transform を、
+    型の名前と reflection で判定し（SDK に依存しない）、それらに weight を持つ頂点を頭部剛体にせず局所枠（K-065）で運ぶ。Animator が動かす Bone は判定できない。
+  - MeshRenderer と Bone のない SkinnedMeshRenderer は、Object 行列が頭部の枠にならないので対象外にし、報告する（外観は元のまま）。
+  - 既知の違い: rootBone を替えた体の Mesh は、Light Probe の補間の位置（Anchor Override がなければ bounds の中心）が頭部の原点になる。
+    `_KdViewOrigin`（頭部局所）はスケールなしで読まれる（今の Compiler は 0 だけを書く）。

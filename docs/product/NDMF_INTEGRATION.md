@@ -2,7 +2,8 @@
 
 2026-12-01（2026-12-02 にビルドの順序を変更）。状態: **一般 Unity（NDMF の Generic platform）で実装・検証**（NDMF 1.15.1、Unity 2022.3.62f3）。
 Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 との組み合わせも Generic platform で検証した（[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。
-VRChat の platform では Kakudoll のコンポーネントを外すだけ（視点依存の効果は含めない）。VRChat SDK を入れた環境での確認は NOT RUN。決定: K-060、K-067。
+VRChat の platform（2026-12-04 に変更）: PC 向けは静的経路で焼き（rootBone を頭部にし、実行時の C# を残さない）、Android・iOS 向けは Kakudoll のコンポーネントを外す。
+VRChat SDK を入れた環境と VRChat クライアントでの確認は NOT RUN。決定: K-060、K-067、K-070。
 
 ## 1. 構成
 
@@ -21,7 +22,8 @@ plugin は `jp.vlat.kakudoll`、`[RunsOnAllPlatforms]`。一般 Unity では 2 �
 | 照合と永続 ID | `Resolving`、NDMF の EditorOnly の除去（`nadena.dev.ndmf.InternalPasses`）と Modular Avatar の後 | 文書を読み、Mesh を照合し、Mesh の複製に永続 ID を書く |
 | 焼き込み | `Optimizing`、Modular Avatar と Avatar Optimizer（`com.anatawa12.avatar-optimizer`）の後 | 最終の Mesh の ID から対応を作り、焼いて割り当てる |
 
-VRChat platform の処理（Kakudoll を外す）は今までどおり `Transforming` で Modular Avatar の後。
+VRChat platform（PC）も同じ 2 つの pass（同じ phase と順序）で、焼き込みの pass が静的経路で割り当て、Kakudoll の実行時コンポーネントをすべて外す。
+Android・iOS のビルド先では、Kakudoll を外す処理を `Transforming`（Modular Avatar の後）で行う（ビルド先は `EditorUserBuildSettings.activeBuildTarget`）。
 
 ## 2. platform ごとの処理
 
@@ -48,11 +50,25 @@ VRChat platform の処理（Kakudoll を外す）は今までどおり `Transfor
 
 元のアバター・Prefab・Material・Mesh・画像は変えない（NDMF の clone だけを変える）。
 
-### VRChat
+### VRChat（PC、静的経路。K-070）
 
-VRChat のアバターは実行時の C# を使えないため、Kakudoll の実行時コンポーネント（`VLat.Runtime` の MonoBehaviour）をすべて外し、
-「VRChat 向けの Kakudoll Runtime（C# なし）は未実装・実機未検証のため、このビルドには視点依存の効果を含めない」と警告する。
-アップロードされるのは元のアバターの見た目。C# なしの方式（S1 の静的校正と Head 子 Proxy）は VRChat クライアントでの P1・P2・P3 の確認後に実装する（ROADMAP）。
+Generic と同じく Player ごとに文書を読み、Resolving で永続 ID を書き、Optimizing で最終の Mesh に焼く。違うのは次の点。
+
+1. 頭部の行列の取り方が静的経路（`KakudollGpuCompileOptions.HeadSource = ObjectMatrix`）。形状は常に S1（法線長）。
+2. 割り当ては `KakudollGpuCompiler.ApplyStatic`: Material と形状の Mesh を替え、対象の SkinnedMeshRenderer の rootBone を頭部にし、
+   bounds を頭部の局所空間で作り直す（[設計 §8](GPU_RUNTIME_DESIGN.md)）。`KakudollGpuRenderer` は付けない。
+3. PhysBone・VRC Constraint・Unity の Constraint が動かす Bone を判定し（`KakudollDynamicBones`、型の名前で探す）、それらの頂点を頭部剛体にしない。
+4. Player が CPU の指定でも静的経路で焼く（VRChat では CPU Runtime を使えない。診断に書く）。
+5. 最後に Kakudoll の実行時コンポーネント（`VLat.Runtime` の MonoBehaviour）をすべて外す。焼けなかった文書の Player も外す（エラーとして報告）。
+6. 報告の `route` は `vrchat-static`。GPU の報告に `headSource`（`object-matrix`）、rootBone を替えた Renderer と bounds の前後の大きさ、動くと判定した Transform の数を出す。
+   NDMF の要約には「VRChat クライアントでの確認は未実施」と出す。
+
+MeshRenderer と Bone のない SkinnedMeshRenderer は対象外（外観は元のまま、報告）。
+
+### VRChat（Android・iOS）
+
+VRChat の Android・iOS 向けのアバターは独自の Shader を使えないため、Kakudoll の実行時コンポーネントをすべて外し、
+「このビルドには視点依存の形状・外観は含まれない」と警告する。アップロードされるのは元のアバターの見た目。
 
 ## 3. 他のツールとの順序・互換性
 
@@ -73,7 +89,9 @@ NDMF 1.15.1 の `package.json` の依存は Unity の package だけ（`com.unit
 | B1 | GPU の指定で、複製だけが Kakudoll の Material・Mesh・`KakudollGpuRenderer` になり、Player が外れ、元が変わらない | 全部 | **PASS** |
 | B2 | CPU の指定で Player が残り、Material は元のまま | 全部 | **PASS** |
 | B3 | 読めない文書はエラーとして報告し、他を変えない | 全部 | **PASS** |
-| B4 | VRChat 向けで Kakudoll の実行時コンポーネントが 0 になり、警告が出る | 全部 | **PASS**（処理の関数を直接呼ぶ。VRChat SDK を入れた NDMF の VRChat platform では NOT RUN） |
+| B4 | VRChat の Android・iOS 向けで Kakudoll の実行時コンポーネントが 0 になり、警告が出る | 全部 | **PASS**（処理の関数を直接呼ぶ。VRChat SDK を入れた NDMF の VRChat platform では NOT RUN） |
+| B5 | VRChat（PC）の静的経路: 複製の Renderer が Kakudoll の Material（`_KdHeadSource` = 1、`_KdEnabled` = 1）と Mesh になり、rootBone が頭部になり、Kakudoll の実行時コンポーネントが 0、形状は S1、元は変わらない。CPU の指定も静的経路で焼く。MeshRenderer は元のまま報告 | 全部 | **PASS**（2026-12-04。処理の関数を直接呼ぶ。VRChat SDK を入れた NDMF の VRChat platform では NOT RUN） |
+| B6 | VRChat（PC）の 2 回の処理（`PrepareVRChat`・`FinishVRChat`）が 1 回の処理と同じ生成物（頂点番号・delta texture・Material の値・rootBone・bounds）になる | 全部 | **PASS**（同上） |
 | N1 | NDMF 1.15.1 の Generic platform の手動の焼き込み（`AvatarProcessor.ManualProcessAvatar`）で B1 と同じになり、生成物が保存され、報告が書かれる | 全部 | **PASS** |
 
 B1〜B4 は lilToon・NDMF のない試験用プロジェクトでも PASS（EditMode 506 件）。N1 は NDMF 1.15.1 を入れた試験用プロジェクト（520 件、2026-12-01、Unity 2022.3.62f3）。

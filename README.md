@@ -10,7 +10,7 @@
 Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作るためのツールです。
 元の VRM やメッシュ、マテリアルは書き換えません。
 
-> 開発中（Pre-beta）です。一般の Unity（エディタとゲーム実行中）では動きますが、**VRChat ではまだ使えません**（VRChat で確かめた機能はありません）。
+> 開発中（Pre-beta）です。一般の Unity（エディタとゲーム実行中）では動きますが、**VRChat ではまだ確かめていません**（VRChat の PC 向けのビルドに組み込む経路は実装しましたが、VRChat クライアントで確かめた機能はありません）。
 
 [English](#english)
 
@@ -29,7 +29,7 @@ Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作
 
 ## まだできないこと
 
-- **VRChat での表示**。VRChat 向けのビルドでは Kakudoll の部品を外し、元の見た目のままにします
+- **VRChat での動作の確認**。PC 向けのビルドでは、実行時の C# を使わない方式（静的経路）で視点依存の効果を組み込みますが、VRChat クライアントでは確かめていません。Android・iOS 向けのビルドでは Kakudoll の部品を外し、元の見た目のままにします
 - GPU での、首の境界や揺れる髪（PhysBone）の頂点の変形、視点ごとの描画順（Render Queue）
 - lilToon の GPU での影・発光・法線マップのテクスチャの差し替え、lilToon 1.x・他の 2.x・URP/HDRP での動作（未確認）
 - MToon・Poiyomi などのプロファイルの確認、Modular Avatar・Avatar Optimizer との組み合わせ（未確認）
@@ -150,7 +150,8 @@ Kakudoll is a Unity editor extension that lets a VRM avatar change shape with th
 redraw bangs or a jawline between front and side views. It never modifies the original VRM, meshes or materials.
 
 It is in pre-beta. It works in regular Unity (the Editor and Play mode, with a CPU or GPU runtime, lilToon 2.x and NDMF builds),
-but **not in VRChat yet**: nothing has been verified in the VRChat client, and VRChat builds strip Kakudoll and keep the original look.
+but **not verified in VRChat yet**: PC VRChat builds bake the effects with a static route that needs no C# at runtime, but nothing has been checked
+in the VRChat client; Android and iOS builds strip Kakudoll and keep the original look.
 Keys can use yaw and pitch, and can change shape, normals, visibility, opacity, colors, textures, outlines, shading and draw order.
 See the [capability matrix](docs/product/CAPABILITY_MATRIX.md) for what works where.
 

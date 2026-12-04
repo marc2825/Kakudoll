@@ -13,6 +13,7 @@ Shader "Hidden/Kakudoll/Tests/GpuIndexProbe"
         [HideInInspector] _KdLut ("LUT", 2D) = "white" {}
         [HideInInspector] _KdGeometry ("Geometry", Float) = 0
         [HideInInspector] _KdEnabled ("Enabled", Float) = 1
+        [HideInInspector] _KdHeadSource ("Head Source", Float) = 0
         [HideInInspector] _KdSupport ("Support", Vector) = (0, 0, 0, 0)
         [HideInInspector] _KdPitch ("Pitch", Vector) = (0, 0, 0, 0)
         [HideInInspector] _KdPitchKeys ("Pitch Keys", Vector) = (0, 0, 0, 0)

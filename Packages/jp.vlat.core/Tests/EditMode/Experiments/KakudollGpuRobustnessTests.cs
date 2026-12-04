@@ -674,7 +674,7 @@ namespace VLat.Tests.Edit
         }
 
         // GPUの読み戻しと参照を比べる。対象（eligible）の頂点は差分あり、それ以外は差分なしの参照と比べる。
-        private static Check Measure(Rig rig, IndexProbe probe, bool[] eligible, Camera camera, bool allowInvalidView = false, Vector3? viewpoint = null)
+        internal static Check Measure(Rig rig, IndexProbe probe, bool[] eligible, Camera camera, bool allowInvalidView = false, Vector3? viewpoint = null)
         {
             var gpu = probe.Read(camera, 0);
             var local = rig.Head.InverseTransformPoint(viewpoint ?? camera.transform.position);

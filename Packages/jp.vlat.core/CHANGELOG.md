@@ -15,8 +15,17 @@
 - Kakudoll Editor のモジュール（テクスチャ・描画順・陰影・輪郭線・法線）と Pitch の段の操作。Recovery manifest v5（v1〜v4 も読めます）。
 - 一般 Unity の Runtime: CPU の `KakudollViewDependentPlayer`、GPU の Compiler（`KakudollGpuCompiler`）と `KakudollGpuRenderer`。
 - lilToon 2.x の拡張 Shader（lilToon 公式のカスタム Shader 機構。`Kakudoll > lilToon > 拡張Shaderを準備する`）。lilToon 2.3.4 で確認。
-- NDMF の plugin（NDMF があるときだけコンパイル）。Generic platform では複製に適用し、VRChat platform では Kakudoll の部品を外します。NDMF 1.15.1 で確認。
+- NDMF の plugin（NDMF があるときだけコンパイル）。Generic platform では複製に適用します。VRChat platform では PC 向けは静的経路で焼き、Android・iOS 向けは Kakudoll の部品を外します。Generic platform を NDMF 1.15.1 で確認（VRChat platform は未確認）。
 - VRChat クライアントでの動作は確認していません（[Capability Matrix](../../docs/product/CAPABILITY_MATRIX.md)）。
+- VRChat（PC）向けの静的経路（[DECISIONS.md](../../docs/product/DECISIONS.md) K-070、[設計 §8](../../docs/product/GPU_RUNTIME_DESIGN.md)）。実行時の C# を使わずに GPU Runtime を動かします。
+  ビルドで、Kakudoll が Material を替える SkinnedMeshRenderer の rootBone を頭部にし、描画の Object 行列を頭部の枠として使います（Shader の `_KdHeadSource`）。
+  形状は S1（法線長）でアバターのスケールに追従します。`KakudollGpuCompileOptions.HeadSource`（`KakudollHeadSource.ObjectMatrix`）と
+  `KakudollGpuCompiler.ApplyStatic`（rootBone の付け替えと、頭部が体に対して回っても頂点が入る bounds）、
+  PhysBone・Constraint が動かす Bone の判定（`KakudollDynamicBones`、VRChat SDK に依存しない）を足しました。
+  一般 Unity の試験（[GPU_ROBUSTNESS.md](../../docs/experiments/GPU_ROBUSTNESS.md) §8）で確かめましたが、**VRChat クライアントでは確認していません**（[確認の手順](../../docs/experiments/VRCHAT_STATIC_ROUTE_CHECK.md)）。
+  MeshRenderer は対象外です（外観は元のまま、ビルド報告に出します）。体の Mesh では bounds が大きくなります（報告に前後の大きさを出します）。
+- 静的経路の試験（`KakudollGpuStaticRouteTests`、`KakudollStaticRouteBuildTests`、`KakudollAvatarBuildTests` の VRChat の 5 件）と、
+  試験のときだけコンパイルされる偽物の部品のアセンブリ（`VLat.Tests.Fakes`）。
 - 外部ファイルを読める範囲（`VlatFileAccessPolicy`）と、読み込むサイズの上限（`VlatReadLimits`）。
   `VlatSerializer.Load` / `Save` と `VlatApplier.InitializeFromFile` に、これを渡せるようにしました。
 - 画像をデコードする前に、ヘッダーで形式と大きさを確かめる処理（`VlatImageHeader`、`VlatTextureBudget`）。
@@ -38,6 +47,10 @@
 
 ### 変更
 
+- NDMF の VRChat platform（PC）は、Kakudoll の部品を外すだけでなく、静的経路で視点依存の形状・外観を焼くようにしました（Resolving で永続 ID、
+  Optimizing で焼いて rootBone を頭部にし、Kakudoll の実行時コンポーネントをすべて外します）。Player が CPU の指定でも静的経路で焼きます。
+  Android・iOS のビルド先では、今までどおり Kakudoll の部品を外します。ビルド報告に `route`（`generic`・`vrchat-static`・`vrchat-strip`）を足し、
+  静的経路の Player の `runtime` は `gpu-static` です。
 - Kakudoll Editor の画面を作り直しました（[見直しの記録](../../docs/product/EDITOR_UI_REVIEW.md)）。
   - 新しいファイルでは「はじめる画面」が出ます。アバター、直すパーツ、角度を選んで「編集をはじめる」を押すと、
     グループの作成・パーツの指定・キーの作成を 1 回の「元に戻す」で戻せる操作として行います。

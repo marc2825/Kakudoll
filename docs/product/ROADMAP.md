@@ -18,7 +18,7 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 | **Render Queue**（CPU）と**深度オフセット**（GPU）（v0.4） | 完了 | 同上 |
 | **輪郭線・陰影の semantic と Shader プロファイル**（v0.4） | 完了（Kakudoll Toon・lilToon 2.x。MToon は Not Verified） | [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) |
 | **lilToon 統合**（一般 Unity、lilToon 2.3.4） | 完了 | [LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md) |
-| **NDMF 統合**（Generic platform、VRChat では外す） | 完了（NDMF 1.15.1） | [NDMF_INTEGRATION.md](NDMF_INTEGRATION.md) |
+| **NDMF 統合**（Generic platform。VRChat の PC は静的経路、Android・iOS では外す） | Generic は完了（NDMF 1.15.1）。VRChat の静的経路は実装（2026-12-04、関数の試験まで。VRChat SDK を入れた環境と VRChat クライアントでは未実施） | [NDMF_INTEGRATION.md](NDMF_INTEGRATION.md) |
 
 以前の「段階 6（その先）」にあった「Pitch での切り替え」「法線・接線の差分」は上の表へ移した（完了したため。消したのではない）。
 
@@ -42,15 +42,15 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| C# を使わない VRChat 向け GPU Runtime | 未実装。NDMF の VRChat platform では Kakudoll を外す | 高 | S1 の静的校正（rest の行列と Q を焼く）と Head 子 Proxy、lilToon の拡張版の VRChat 用の uniform 供給、NDMF の VRChat pass | 実行時に頭部の行列を渡す C# がない。model 行列と rootBone の関係（P1）、Skinning 後の法線長（P2）が実機で決まる | P1・P2・P3 の実機確認 | 合成アバターで、VRChat Desktop・Mirror・撮影 Camera の形状が CPU 参照と 0.1 mm 以内 | [手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md) の card と撮影 |
-| アバタースケール変更への正式対応 | P2 の 1 枚目（スケール 1）で ‖normalOS‖ ∝ Renderer の ×100 を確認。スケール 2・0.5 は未撮影 | 高 | P2-1・P2-2 の撮影（スケール 2・0.5）、H1/H2 の判定 | スケール 1 では H1 と H2 を区別できない | 撮影 | σ が両スケールで期待どおり | P2 card の読み取り（`decode_card_robust.py`） |
-| VRChat 固有の視点の選び方 | 未確定（S2 の方針は Unity 内の模擬だけ） | 高 | 鏡・撮影 Camera・通常の画面での mode の組み合わせの確認 | VRChat のスクリーンショットで鏡を撮ると mirror mode と camera mode が同時に立つ（status 2、2026-11-30） | 撮影 | 組み合わせごとの方針を決めて文書化 | 手順書 A1〜A6 |
-| 鏡と撮影 Camera の競合の扱い | 方針未決定（今は「競合」として効果を止める） | 中 | どちらの視点を使うかを決める | 公式資料に mirror mode = 2 の記述がない | 上 | 決定を DECISIONS に記録 | 撮影 |
+| C# を使わない VRChat 向け GPU Runtime | 静的経路を実装（2026-12-04、K-070、[設計 §8](GPU_RUNTIME_DESIGN.md)）。一般 Unity の試験で検証（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §8）。製品のビルドは VRChat クライアントでは未実施 | 高 | VRChat Desktop の Build & Test で製品のビルドを確かめる（[手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md)、未実施）。手持ち Camera の写真（P5）。VR（段階 5） | 体の Mesh の bounds が大きくなる（パフォーマンスランク）。Animator が動かす Bone は頭部剛体と判定される | P4（Desktop で達成。§6 の条件は手持ち Camera を除き達成） | 合成アバターで、VRChat Desktop・Mirror・撮影 Camera の形状が CPU 参照と 0.1 mm 以内 | [手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md) の card と撮影 |
+| アバタースケール変更への正式対応 | P4（2026-12-04、スケール 1.2045）で H1（model 行列のスケール 1）と P2（‖normalOS‖ = world スケール、Renderer ×100 にも比例）を確認。静的経路は S1 でスケールを運ぶ（一般 Unity でスケール 0.5〜2 を試験）。2 つ目のスケールの撮影は任意で未実施 | 中 | 2 つ目のスケールの撮影（任意）、製品のビルドでのスケール変更の確認 | — | 撮影 | σ が両スケールで期待どおり | P2 card の読み取り（`decode_card_robust.py`） |
+| VRChat 固有の視点の選び方 | 決定（K-063）。Desktop の鏡・一人称は P4 で確認。手持ち Camera は事後の確認だけ（P5 の新しい写真が要る）。VR は未確認 | 高 | 手持ち Camera の写真（P5）、VR の鏡 | VRChat のスクリーンショットで鏡を撮ると mirror mode と camera mode が同時に立つ（status 2、2026-11-30） | 撮影 | 組み合わせごとの方針を決めて文書化 | 手順書 A1〜A6 |
+| 鏡と撮影 Camera の競合の扱い | 決定（K-063: 止めない。撮影の pass の投影中心を使う）。実機では未判定（P5） | 中 | P5 の写真で確かめる | 公式資料に mirror mode = 2 の記述がない | 上 | 決定を DECISIONS に記録 | 撮影 |
 | Stereo 描画 | Unity 内の模擬（中点）だけ | 中 | VR の左右の目で同じ形になるかの確認 | HMD での撮影 | 実機 | 左右の差が基準内 | 手順書 §6 |
-| Face Mirror・Head Chop | 未確認 | 中 | 頭を縮める描画で頭部の基準が崩れないかの確認 | VRChat の内部の挙動 | 実機 | 破綻しない | 手順書 V7 |
+| Face Mirror・Head Chop | Desktop の一人称（Head Chop 中）で胸の card が効果を保つことを P4 で確認（診断の Shader）。製品の Shader では未確認 | 中 | 頭を縮める描画で頭部の基準が崩れないかの確認 | VRChat の内部の挙動 | 実機 | 破綻しない | 手順書 V7 |
 | 複数観測者 | GPU 方式は Camera ごとに計算するので原理上は成り立つ | 中 | 他人から見た描画の確認 | 2 アカウント・2 台が必要 | 実機 | 各観測者の視点で正しい | 2 人での撮影 |
-| Desktop / HMD での実機検証 | Desktop の 1 枚だけ | 高 | 手順書の全項目 | 人の操作が必要 | — | 手順書の全項目の記録 | 手順書 |
-| VRChat 向け NDMF ビルドの最終検証 | Kakudoll を外す処理だけ（関数の試験） | 中 | VRChat SDK を入れた環境での NDMF の VRChat platform、アップロード前の検査 | VRChat SDK とアカウント | VRChat Runtime | 任意の C# が残らず、ビルドが通る | Build & Test（人が行う） |
+| Desktop / HMD での実機検証 | Desktop: P3・P4 の診断（2026-12-04）。HMD は未実施 | 高 | 手順書の全項目 | 人の操作が必要 | — | 手順書の全項目の記録 | 手順書 |
+| VRChat 向け NDMF ビルドの最終検証 | 静的経路の pass を実装（PC: Resolving で永続 ID、Optimizing で焼いて rootBone を頭部に、Kakudoll の部品をすべて外す。Android・iOS は外す）。関数の試験だけ（試験環境に VRChat SDK がないため、NDMF の VRChat platform そのものは未実施） | 中 | VRChat SDK を入れた環境での NDMF の VRChat platform、アップロード前の検査 | VRChat SDK とアカウント | VRChat Runtime | 任意の C# が残らず、ビルドが通る | Build & Test（人が行う） |
 
 ### 3.2 Geometry
 

@@ -14,7 +14,9 @@ namespace VLat.Editor.NDMF
     /// 一般Unity（Generic）: Kakudollの文書を、Playerの設定に従ってCPU RuntimeのままにするかGPU Runtimeに焼き込みます。
     /// 焼き込みは2回に分けます。Resolvingで文書のMeshを照合し、Meshの複製に永続IDを書きます。Optimizing（Modular Avatar・
     /// Avatar Optimizerの後）で最終のMeshからIDを読み、結合・削除・並べ替えの後の頂点とslotに焼きます。
-    /// VRChat: 実行時のC#を使えないため、Kakudollのコンポーネントを外し、視点依存の効果を含めないことを報告します（Transforming）。
+    /// VRChat（PC）: 静的経路で焼きます。一般Unityと同じくResolvingで永続IDを書き、Optimizingで最終のMeshに焼いて、対象のRendererのrootBoneを頭部にし、
+    /// Kakudollのコンポーネントをすべて外します（実行時のC#を残さない。VRChatクライアントでの製品のビルドの確認は未実施）。
+    /// VRChat（Android・iOS）: 独自のShaderを使えないため、Kakudollのコンポーネントを外し、視点依存の効果を含めないことを報告します（Transforming）。
     /// </summary>
     [RunsOnAllPlatforms]
     public sealed class KakudollNdmfPlugin : Plugin<KakudollNdmfPlugin>
@@ -39,11 +41,24 @@ namespace VLat.Editor.NDMF
                     sequence.Run("Kakudoll: 文書のMeshを照合し、永続IDを書く（一般Unity）", context =>
                         context.GetState<KakudollNdmfState>().Generic = KakudollAvatarBuild.PrepareGeneric(context.AvatarRootObject,
                             context.PlatformProvider.QualifiedName, true, Register)));
+            InPhase(BuildPhase.Resolving)
+                .AfterPlugin("nadena.dev.ndmf.InternalPasses")
+                .AfterPlugin(ModularAvatar)
+                .OnPlatforms(new[] { WellKnownPlatforms.VRChatAvatar30 }, sequence =>
+                    sequence.Run("Kakudoll: 文書のMeshを照合し、永続IDを書く（VRChat、静的経路）", context =>
+                    {
+                        if (KakudollAvatarBuild.BuildsForMobile()) return;
+                        context.GetState<KakudollNdmfState>().VRChat = KakudollAvatarBuild.PrepareVRChat(context.AvatarRootObject,
+                            context.PlatformProvider.QualifiedName, Register);
+                    }));
             InPhase(BuildPhase.Transforming)
                 .AfterPlugin(ModularAvatar)
                 .OnPlatforms(new[] { WellKnownPlatforms.VRChatAvatar30 }, sequence =>
-                    sequence.Run("Kakudoll: VRChat向けにKakudollのコンポーネントを外す", context =>
-                        Publish(KakudollAvatarBuild.StripForVRChat(context.AvatarRootObject, context.PlatformProvider.QualifiedName))));
+                    sequence.Run("Kakudoll: VRChatのAndroid・iOS向けにKakudollのコンポーネントを外す", context =>
+                    {
+                        if (!KakudollAvatarBuild.BuildsForMobile()) return;
+                        Publish(KakudollAvatarBuild.StripForVRChat(context.AvatarRootObject, context.PlatformProvider.QualifiedName));
+                    }));
             InPhase(BuildPhase.Optimizing)
                 .AfterPlugin(ModularAvatar)
                 .AfterPlugin(AvatarOptimizer)
@@ -53,6 +68,16 @@ namespace VLat.Editor.NDMF
                         var state = context.GetState<KakudollNdmfState>().Generic;
                         if (state == null) return;
                         Publish(KakudollAvatarBuild.FinishGeneric(state, context.AvatarRootObject, asset => context.AssetSaver.SaveAsset(asset)));
+                    }));
+            InPhase(BuildPhase.Optimizing)
+                .AfterPlugin(ModularAvatar)
+                .AfterPlugin(AvatarOptimizer)
+                .OnPlatforms(new[] { WellKnownPlatforms.VRChatAvatar30 }, sequence =>
+                    sequence.Run("Kakudoll: 視点依存の形状・外観を最終のMeshに組み込み、rootBoneを頭部にする（VRChat、静的経路）", context =>
+                    {
+                        var state = context.GetState<KakudollNdmfState>().VRChat;
+                        if (state == null) return;
+                        Publish(KakudollAvatarBuild.FinishVRChat(state, context.AvatarRootObject, asset => context.AssetSaver.SaveAsset(asset)));
                     }));
         }
 
@@ -76,7 +101,8 @@ namespace VLat.Editor.NDMF
             var path = KakudollAvatarBuild.WriteReport(report);
             foreach (var error in report.errors) ErrorReport.ReportError(new KakudollNdmfMessage(ErrorSeverity.Error, error, path));
             foreach (var warning in report.warnings) ErrorReport.ReportError(new KakudollNdmfMessage(ErrorSeverity.NonFatal, warning, path));
-            var summary = report.players.Count + " 件の文書、外したコンポーネント " + report.removedComponents.Count + " 件";
+            var summary = report.players.Count + " 件の文書、外したコンポーネント " + report.removedComponents.Count + " 件" +
+                (report.route == "vrchat-static" ? "（VRChatの静的経路。VRChatクライアントでの確認は未実施）" : string.Empty);
             ErrorReport.ReportError(new KakudollNdmfMessage(ErrorSeverity.Information, summary, path));
             Debug.Log("Kakudoll（NDMF " + report.platform + "）: " + summary + "。報告: " + path);
         }
@@ -86,6 +112,7 @@ namespace VLat.Editor.NDMF
     internal sealed class KakudollNdmfState
     {
         internal KakudollGenericBuildState Generic;
+        internal KakudollGenericBuildState VRChat;
     }
 
     internal sealed class KakudollNdmfMessage : SimpleError

@@ -6,7 +6,8 @@
     "VLat.Runtime",
     "VLat.Editor",
     "VRM10",
-    "UniHumanoid"
+    "UniHumanoid",
+    "VLat.Tests.Fakes"
   ],
   "includePlatforms": [
     "Editor"

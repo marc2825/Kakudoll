@@ -133,3 +133,36 @@ U は W4（頭部の行列）で、MT4-a は W10（`Permute` が UV0〜UV7 と�
 | 既存の G1・G1-P・N1・A1 | 変化なし | G1 0.00363 mm、G1-P 0.00401 mm、N1 0.0074°、A1 5.7e-4（main と同じ値） |
 
 VR の鏡・ステレオ・Material Contacts が実際にこの配列を書くか（MC-1〜MC-4）は、VRChat クライアントで NOT RUN。
+
+## 8. 静的経路（VRChat 向け、実行時の C# なし。2026-12-04、事前登録）
+
+製品の変更: 所有者の決定（2026-12-04、[DECISIONS.md](../product/DECISIONS.md) K-070）で、VRChat 向けの経路は静的経路にした。
+ビルドで対象の SkinnedMeshRenderer の rootBone を頭部にし、描画の Object 行列（`unity_ObjectToWorld`）を頭部の枠として使う（Material の `_KdHeadSource = 1`）。
+この行列は TRS(頭部の位置, 頭部の回転, 1) でスケールを持たない（Editor 280/280、VRChat Desktop P4 の H1・P1）ので、形状は S1（法線長）で運び、`G = B` とする。
+試験: `Tests/EditMode/Experiments/KakudollGpuStaticRouteTests.cs`（読み戻しは §1 と同じ `GpuIndexProbe`。KakudollGpuRenderer を外して描く）と、
+`Tests/EditMode/EditorShell/KakudollStaticRouteBuildTests.cs`・`KakudollAvatarBuildTests.cs`（描画なし）。
+閾値は §2 と同じ（頭部剛体の誤差 ≤ max(0.1 mm, 2e-3·|δ|)、負対照は 1 mm を超えて検出）。次の条件は測定の前に書いた。
+
+| ID | 問い | 判定 |
+|---|---|---|
+| SR1 | 一様スケール 1・1.2・2・0.5 で、頭部を向く Camera 4 つ（Yaw −70〜100°、Pitch −25〜35°）と、体と頭の姿勢 3 つ × 頭部を向かない Camera 2 つ | 頭部剛体の誤差が閾値以内、NaN なし |
+| SR2 | §2 の P と同じ生成の 60 seed（スケールはすべて一様、rootBone の指定は ApplyStatic が頭部に替える） | 60/60 seed が閾値以内、NaN なし |
+| NC-S1 | 静的経路の Material のまま、rootBone を Hips に戻す。頭部を体に対して回す | 1 mm を超えて検出 |
+| NC-S2 | 静的経路で行列の方式（`G = B`、σ なし）を使う | スケール 1 では閾値以内（同じ値）、スケール 2 では 1 mm を超えて検出 |
+| SR3 | ApplyStatic の bounds。ビルドの後にアバターのスケールを 1.5 倍にし、体と頭の姿勢を 5 つ変える | 差分を足した全頂点の world 位置が `Renderer.bounds` に入る |
+| SB | 体の Mesh（脚・腕・BlendShape）の bounds。関節を最大 90° ずつ回し、アバターのスケールを 0.5〜2 倍にする 200 姿勢 | 全頂点が入る。負対照（rest の頂点だけを囲む頭部局所の箱）ははみ出す |
+
+結果（2026-12-04、Unity 2022.3.62f3、Windows、D3D11。lilToon 2.3.4・NDMF 1.15.1 の試験用プロジェクトで EditMode 606 件すべて合格、Modular Avatar・Avatar Optimizer ありで 610 件すべて合格、PlayMode 5 件合格）:
+
+| ID | 判定 | 値 |
+|---|---|---|
+| SR1 | **PASS** | スケール 1: 0.0038 mm、1.2: 0.0046 mm、2: 0.0076 mm、0.5: 0.0019 mm（許容に対する比 0.019〜0.076）、NaN 0 |
+| SR2 | **PASS** | 60/60 seed、最大の比 0.106 |
+| NC-S1 | **PASS** | rootBone が Hips のままだと 8.57 mm（検出） |
+| NC-S2 | **PASS** | 行列の方式はスケール 1 で 0.0017 mm（見逃し）、スケール 2 で 5.61 mm（検出） |
+| SR3 | **PASS** | bounds の外の頂点 0（ビルドの後にスケール 1.5 倍、5 姿勢 × 3 視点）。Unity が localBounds を rootBone のスケールを含めて変換することもここで確かめた |
+| SB | **PASS** | 半径 2.25 m（体の高さ 1.6 m 程度の試験体）、200 姿勢で外の頂点 0。負対照は 6419 頂点がはみ出す |
+
+測定の途中で直したこと（閾値・条件は変えていない）: SR3 の試験体は `updateWhenOffscreen` が有効で、Unity が localBounds を使わずに毎フレーム計算する設定だった（最初の実行で 5113 頂点が外）。
+試験の中で無効にして localBounds を確かめるようにし、製品はこの設定の Renderer を報告に書くようにした。Revert の試験の bounds の比較は、Unity の中の表現の違いによる float の丸め（1e-6）を許すようにした。
+VRChat クライアントでの製品のビルドは NOT RUN（[確認の手順](VRCHAT_STATIC_ROUTE_CHECK.md)）。

@@ -1,6 +1,8 @@
 // Kakudoll View-Dependent GPU Runtime（一般Unity向け）の頂点・外観フック。Kakudoll Toonと、lilToonの拡張Shaderが共有する。
-// 頭部の行列: world 行列を _VRChatContact_Transforms_KdHead[8] で受ける。一般UnityではC#（KakudollGpuRenderer）が毎フレーム書き、
-// VRChatではContact ReceiverのMaterial Contacts（Write to Shaders）が同じ名前の配列を書く想定（VRChatクライアントでは未確認）。
+// 頭部の行列は2通り（_KdHeadSource）。0: world 行列を _VRChatContact_Transforms_KdHead[8] で受ける。一般UnityではC#（KakudollGpuRenderer）が
+// 毎フレーム書き、Material Contacts（Write to Shaders）が同じ名前の配列を書く想定（VRChatクライアントでは未確認）。
+// 1: 静的経路（VRChat向け、C#なし）。ビルドでRendererのrootBoneを頭部にし、描画のObject行列（unity_ObjectToWorld）を頭部の枠として使う。
+// このObject行列は TRS(頭部の位置, 頭部の回転, 1) でスケールを持たない（Editor 280/280、VRChat Desktop P4 の H1・P1）ため、形状は S1（法線長）で運ぶ。
 // 形状: delta textureのAが方式の番号。0: 行列（G = M⁻¹·H·B で差分を運ぶ。スケール・非一様スケールも厳密）、
 // 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長、
 // 3: 局所枠（S2、頭部剛体でない頂点。skinning後の法線・接線の枠で運ぶ）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
@@ -37,6 +39,7 @@ float4 _KdRowsC;                    // x 陰影の境界, y 陰影のぼかし, 
 float4 _KdRowsD;                    // x 主テクスチャ, y 影テクスチャ, z 発光テクスチャ（重み: 元, 1, 2, 3）, w 予約
 float4 _KdTexBlend;                 // x 主, y 影, z 発光: 1ならcrossfade（重みを補間）、0ならswitch（最近傍）
 float _KdEnabled;                   // 0: すべて元のまま（C#が適用を止めたとき）
+float _KdHeadSource;                // 1: 頭部の行列は描画のObject行列（静的経路、rootBone = 頭部）。0: _VRChatContact_Transforms_KdHead[8]
 #if defined(KD_INDEX_RUNTIME)
 float _KdIndexSource;               // 頂点番号の場所（0〜3: UV4〜UV7、4: 頂点ID）。キーワードを足せないlilToonの拡張版で使う
 #endif
@@ -62,7 +65,8 @@ float3 KdViewCenterWS()
 #endif
 }
 
-float4x4 KdHeadMatrix() { return _VRChatContact_Transforms_KdHead[8]; }
+// 静的経路ではスケールを持たない行列なので、_KdViewOrigin（頭部局所）はスケールを掛けずに読まれる（Compilerは今は0だけを書く）。
+float4x4 KdHeadMatrix() { return _KdHeadSource > 0.5 ? unity_ObjectToWorld : _VRChatContact_Transforms_KdHead[8]; }
 
 // 視点の枠の回転（四元数）。全成分0なら単位として扱う（値のないMaterialでも頭部Boneの軸のまま）。
 float3 KdRotateView(float3 v)
@@ -96,9 +100,11 @@ KdViewAngles KdView()
 }
 
 // 頭部剛体の頂点の差分を object 空間へ運ぶ線形変換 G = M⁻¹·H·B（M: object → world、H: 頭部のworld行列、B: 頭部のbindpose）。
+// 静的経路では H = M なので G = B（丸めを避けて直接返す）。スケールはskinning後の法線の長さ（S1のσ）が運ぶ。
 float3x3 KdHeadG()
 {
     float3x3 bind = float3x3(_KdHeadBind0.xyz, _KdHeadBind1.xyz, _KdHeadBind2.xyz);
+    if (_KdHeadSource > 0.5) return bind;
     return mul((float3x3)unity_WorldToObject, mul((float3x3)KdHeadMatrix(), bind));
 }
 

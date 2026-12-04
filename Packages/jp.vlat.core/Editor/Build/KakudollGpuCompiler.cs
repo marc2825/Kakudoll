@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VLat.Core.Evaluation;
@@ -31,8 +32,14 @@ namespace VLat.Editor.Authoring
         /// <summary>lilToonのMaterialを、lilToonの拡張Shader（Kakudoll/lilToon）で描くか。見つからなければ参照Shaderで描く。</summary>
         internal bool PreferLilToonVariant = true;
 
-        /// <summary>頭部剛体の頂点の差分の運び方。一般Unityの既定は行列（頭部のworld行列を毎フレーム受ける）。</summary>
+        /// <summary>頭部剛体の頂点の差分の運び方。一般Unityの既定は行列（頭部のworld行列を毎フレーム受ける）。静的経路では常にS1（法線長）。</summary>
         internal KakudollGeometryMethod GeometryMethod = KakudollGeometryMethod.Matrix;
+
+        /// <summary>
+        /// 頭部の行列の取り方。Componentは実行時のC#（KakudollGpuRenderer）が毎フレーム書く（一般Unity）。ObjectMatrixは静的経路
+        /// （VRChat向け、実行時のC#なし）で、<see cref="KakudollGpuCompiler.ApplyStatic"/>が対象のRendererのrootBoneを頭部にする。
+        /// </summary>
+        internal KakudollHeadSource HeadSource = KakudollHeadSource.Component;
 
         /// <summary>頭部剛体でない頂点（髪・首の境界など）の扱い。既定は局所枠（S2）。Excludeは以前の規則（K-042、対象外にして数を報告）。</summary>
         internal KakudollNonRigidPolicy NonRigid = KakudollNonRigidPolicy.LocalFrame;
@@ -66,6 +73,19 @@ namespace VLat.Editor.Authoring
         LocalFrame = 1,
     }
 
+    /// <summary>頭部の行列の取り方（MaterialのShaderの _KdHeadSource）。</summary>
+    internal enum KakudollHeadSource
+    {
+        /// <summary>0: 実行時のC#（KakudollGpuRenderer）が頭部のworld行列を _VRChatContact_Transforms_KdHead に毎フレーム書く。</summary>
+        Component = 0,
+
+        /// <summary>
+        /// 1: 静的経路。ビルドで対象のSkinnedMeshRendererのrootBoneを頭部にし、描画のObject行列を頭部の枠として使う。実行時のC#を使わない。
+        /// Object行列はスケールを持たない（TRS(頭部, 1)）ので、頭部剛体の頂点はS1（法線長）で運ぶ。MeshRendererと、Boneを持たないRendererには使えない。
+        /// </summary>
+        ObjectMatrix = 1,
+    }
+
     /// <summary>形状の差分を object 空間へ運ぶ方式（delta textureのAに焼く番号）。</summary>
     internal enum KakudollGeometryMethod
     {
@@ -88,6 +108,11 @@ namespace VLat.Editor.Authoring
         public int normalDeltaVertices;
         public int excludedDegenerateVertices;
         public string geometryMethod = string.Empty;
+        // 頭部の行列の取り方: "component"（KakudollGpuRendererが毎フレーム書く）か "object-matrix"（静的経路、rootBone = 頭部）。
+        public string headSource = string.Empty;
+        // 静的経路でrootBoneを頭部にしたRendererと、boundsの変化（world の一辺の最大、m）。
+        public List<string> staticRenderers = new List<string>();
+        public int dynamicBones;          // 頭部に対して動く（PhysBone・Constraint）と判定したTransformの数（判定を渡したときだけ）
         public int matrixVertices;
         public int normalLengthVertices;
         public int localFrameVertices;
@@ -172,6 +197,11 @@ namespace VLat.Editor.Authoring
         internal readonly Dictionary<Renderer, Material[]> Materials = new Dictionary<Renderer, Material[]>();
         internal readonly Dictionary<Renderer, Material[]> OriginalMaterials = new Dictionary<Renderer, Material[]>();
         internal Mesh OriginalGeometryMesh;
+        // 静的経路で変えたRendererの元のrootBoneとbounds（Revertで戻す）。
+        internal readonly Dictionary<SkinnedMeshRenderer, (Transform root, Bounds bounds)> OriginalRoots =
+            new Dictionary<SkinnedMeshRenderer, (Transform, Bounds)>();
+        // Compileの頭部の行列の取り方（ApplyとApplyStaticの取り違えを防ぐ）。
+        internal KakudollHeadSource HeadSource = KakudollHeadSource.Component;
         // 頭部Boneのbindpose（形状のRendererのMeshのbindposes[頭部]）。MaterialにShaderの _KdHeadBind として焼く。
         internal Matrix4x4 HeadBindpose = Matrix4x4.identity;
         // 影響頂点の差分の最大の長さ（bind-mesh-localの単位、全キー）。Boundsを広げる量に使う。
@@ -261,6 +291,8 @@ namespace VLat.Editor.Authoring
             try
             {
                 build.Report.placement = mapped ? "persistent-id" : "original";
+                build.HeadSource = options.HeadSource;
+                build.Report.headSource = options.HeadSource == KakudollHeadSource.ObjectMatrix ? "object-matrix" : "component";
                 build.Report.warnings.AddRange(placement.Warnings);
                 // 形式 0.5: 外観の LUT は CPU の評価器から焼くので直線の補間と切り替えの規則はそのまま効く。形状の重みと視点の角度は Shader が計算するため、
                 // この版の GPU Runtime は視点の枠と、形状の直線の補間を使わない（CPU Runtime は対応）。
@@ -286,6 +318,8 @@ namespace VLat.Editor.Authoring
         /// <summary>生成物をシーン上のRendererへ割り当て、KakudollGpuRendererを付けます。元に戻すには<see cref="Revert"/>。</summary>
         internal static void Apply(KakudollGpuBuild build, Transform head)
         {
+            if (build.HeadSource != KakudollHeadSource.Component)
+                throw new InvalidOperationException("静的経路（ObjectMatrix）でCompileした生成物は ApplyStatic で割り当ててください。");
             foreach (var pair in build.Materials)
             {
                 var renderer = pair.Key;
@@ -305,6 +339,46 @@ namespace VLat.Editor.Authoring
             }
         }
 
+        /// <summary>
+        /// 静的経路（VRChat向け、実行時のC#なし）で生成物を割り当てます。Materialと形状のMeshを差し替え、対象のSkinnedMeshRendererの
+        /// rootBoneを頭部にして、boundsを頭部の局所空間で作り直します（<see cref="StaticBounds"/>）。KakudollGpuRendererは付けません。
+        /// 元に戻すには<see cref="Revert"/>。
+        /// </summary>
+        internal static void ApplyStatic(KakudollGpuBuild build, Transform head)
+        {
+            if (build.HeadSource != KakudollHeadSource.ObjectMatrix)
+                throw new InvalidOperationException("Componentの経路でCompileした生成物は Apply で割り当ててください（Materialが頭部の行列をC#から受け取る設定です）。");
+            if (head == null) throw new ArgumentException("頭部が必要です。");
+            var deltaWorld = DeltaMarginWorld(build, head);
+            foreach (var pair in build.Materials)
+            {
+                if (!(pair.Key is SkinnedMeshRenderer skinned)) continue;   // Compileで除外済み（念のため）
+                if (!build.OriginalMaterials.ContainsKey(skinned)) build.OriginalMaterials[skinned] = skinned.sharedMaterials;
+                if (!build.OriginalRoots.ContainsKey(skinned)) build.OriginalRoots[skinned] = (skinned.rootBone, skinned.localBounds);
+                var before = skinned.bounds.size;
+                var previousRoot = skinned.rootBone;
+                skinned.sharedMaterials = pair.Value;
+                var geometry = skinned == build.GeometryRenderer;
+                if (geometry)
+                {
+                    build.OriginalGeometryMesh = skinned.sharedMesh;
+                    skinned.sharedMesh = build.GeometryMesh;
+                }
+                var bounds = StaticBounds(skinned, head, geometry ? deltaWorld : 0, out var radius);
+                skinned.rootBone = head;
+                skinned.localBounds = bounds;
+                var beforeEdge = Mathf.Max(before.x, Mathf.Max(before.y, before.z));
+                var afterEdge = 2 * radius;
+                build.Report.staticRenderers.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{0}: rootBone {1} → {2}、boundsの一辺 {3:F2} m → {4:F2} m{5}", skinned.name, previousRoot != null ? previousRoot.name : "(なし)", head.name,
+                    beforeEdge, afterEdge, skinned.updateWhenOffscreen ? "（updateWhenOffscreen: Unityが毎フレームboundsを計算するため、このboundsは使われない）" : string.Empty));
+                if (!skinned.updateWhenOffscreen && afterEdge > 1.5 * beforeEdge && afterEdge > 0.5)
+                    build.Report.warnings.Add(skinned.name + string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        ": 静的経路でboundsの一辺が {0:F2} m から {1:F2} m になります（頭部が体に対してどう回っても体の頂点が入る大きさ）。" +
+                        "VRChatのパフォーマンスランクのBoundsが変わることがあります。外観を変えるのが顔だけなら、顔のMeshに分けると小さくなります。", beforeEdge, afterEdge));
+            }
+        }
+
         internal static void Revert(KakudollGpuBuild build)
         {
             foreach (var pair in build.OriginalMaterials)
@@ -316,7 +390,126 @@ namespace VLat.Editor.Authoring
                 pair.Key.SetPropertyBlock(null);
             }
             if (build.GeometryRenderer != null && build.OriginalGeometryMesh != null) build.GeometryRenderer.sharedMesh = build.OriginalGeometryMesh;
+            foreach (var pair in build.OriginalRoots)
+            {
+                if (pair.Key == null) continue;
+                pair.Key.rootBone = pair.Value.root;
+                pair.Key.localBounds = pair.Value.bounds;
+            }
             build.OriginalMaterials.Clear();
+            build.OriginalRoots.Clear();
+        }
+
+        // 形状の差分の最大の長さを world へ（頭部のbind変換 H·B の線形部のFrobeniusノルムで上から押さえる）。
+        private static double DeltaMarginWorld(KakudollGpuBuild build, Transform head)
+        {
+            if (build.GeometryRenderer == null || build.MaxDeltaLength <= 0) return 0;
+            return build.MaxDeltaLength * Frobenius(head.localToWorldMatrix * build.HeadBindpose);
+        }
+
+        private static double Frobenius(Matrix4x4 m)
+        {
+            double sum = 0;
+            for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) sum += (double)m[r, c] * m[r, c];
+            return Math.Sqrt(sum);
+        }
+
+        // 静的経路の余裕（Boneの伸縮・丸め）。
+        internal const double StaticBoundsSlack = 1.1;
+
+        /// <summary>
+        /// 静的経路のbounds（rootBone = 頭部の局所空間）: 頭部の原点を中心とする立方体。半径（world）は、頂点ごとに、weightを持つBoneについての
+        /// 「骨格の経路の長さ（頭部 → Bone、いまの姿勢のTransformの間の距離の和）＋ Boneから頂点までの距離 ＋ BlendShapeの変位の和」の最大を
+        /// 1.1倍し、形状の差分（extraWorld）を足したもの。関節の回転（頭の向き・PhysBone・Humanoidの姿勢）では頭部からの距離はこの値を超えないので、
+        /// 頭部が体に対してどう回っても頂点はboundsに入る。Boneの平行移動・伸縮（Constraintで動かす部品、PhysBoneのStretch、スケールのアニメーション）は
+        /// この前提の外（1.1倍の余裕だけ）。localBoundsはrootBoneの局所空間（スケールを含む）なので、頭部のスケールで割る。
+        /// </summary>
+        internal static Bounds StaticBounds(SkinnedMeshRenderer renderer, Transform head, double extraWorld, out double radiusWorld)
+        {
+            radiusWorld = 0;
+            var mesh = renderer.sharedMesh;
+            var bones = renderer.bones;
+            if (mesh == null || bones.Length == 0) return renderer.localBounds;
+            var bindposes = mesh.bindposes;
+            // 頭部の祖先までの経路の長さ。
+            var up = new Dictionary<Transform, double>();
+            double along = 0;
+            for (var t = head; t != null; t = t.parent)
+            {
+                up[t] = along;
+                if (t.parent != null) along += (t.position - t.parent.position).magnitude;
+            }
+            var chain = new double[bones.Length];
+            var stretch = new double[bones.Length];
+            var toWorld = new Matrix4x4[bones.Length];
+            for (var b = 0; b < bones.Length; b++)
+            {
+                var bone = bones[b];
+                if (bone == null || b >= bindposes.Length) { chain[b] = double.NaN; continue; }
+                double d = 0;
+                var t = bone;
+                while (t != null && !up.ContainsKey(t))
+                {
+                    if (t.parent != null) d += (t.position - t.parent.position).magnitude;
+                    t = t.parent;
+                }
+                chain[b] = t != null ? d + up[t] : (bone.position - head.position).magnitude + along;
+                toWorld[b] = bone.localToWorldMatrix;
+                stretch[b] = Frobenius(bone.localToWorldMatrix * bindposes[b]);
+            }
+            var vertices = mesh.vertices;
+            var n = vertices.Length;
+            var blend = new double[n];
+            if (mesh.blendShapeCount > 0)
+            {
+                var dv = new Vector3[n];
+                var shapeMax = new double[n];
+                for (var shape = 0; shape < mesh.blendShapeCount; shape++)
+                {
+                    Array.Clear(shapeMax, 0, n);
+                    for (var frame = 0; frame < mesh.GetBlendShapeFrameCount(shape); frame++)
+                    {
+                        mesh.GetBlendShapeFrameVertices(shape, frame, dv, null, null);
+                        for (var i = 0; i < n; i++) shapeMax[i] = Math.Max(shapeMax[i], dv[i].magnitude);
+                    }
+                    for (var i = 0; i < n; i++) blend[i] += shapeMax[i];
+                }
+            }
+            double radius = 0;
+            using (var counts = mesh.GetBonesPerVertex())
+            using (var weights = mesh.GetAllBoneWeights())
+            {
+                var start = 0;
+                for (var i = 0; i < n; i++)
+                {
+                    var count = counts.Length == n ? counts[i] : 0;
+                    for (var k = 0; k < count; k++)
+                    {
+                        var w = weights[start + k];
+                        var b = w.boneIndex;
+                        if (w.weight <= 0 || b < 0 || b >= bones.Length || double.IsNaN(chain[b])) continue;
+                        var local = bindposes[b].MultiplyPoint3x4(vertices[i]);
+                        var r = chain[b] + toWorld[b].MultiplyVector(local).magnitude + stretch[b] * blend[i];
+                        if (r > radius) radius = r;
+                    }
+                    start += count;
+                }
+            }
+            if (!(radius > 0))
+            {
+                // Boneのweightがない（読めない）Mesh: いまのworldのboundsの角までの距離で代える。
+                var b = renderer.bounds;
+                for (var c = 0; c < 8; c++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
+                    radius = Math.Max(radius, (corner - head.position).magnitude);
+                }
+            }
+            radiusWorld = radius * StaticBoundsSlack + extraWorld;
+            var scale = head.lossyScale;
+            var smallest = Mathf.Min(Mathf.Abs(scale.x), Mathf.Min(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            var half = smallest > 1e-12f ? (float)(radiusWorld / smallest) : 0f;
+            return new Bounds(Vector3.zero, Vector3.one * (2 * half));
         }
 
         // Boundsを広げる量（rootBoneの局所空間）: 差分の最大の長さを、頭部のbind変換（H·B）でworldへ、rootBoneのスケールで局所へ直す。
@@ -426,7 +619,8 @@ namespace VLat.Editor.Authoring
                 build.Report.unsupported.Add("形状: 頭部BoneがこのRendererのbonesにありません。");
                 return;
             }
-            var matrix = options.GeometryMethod == KakudollGeometryMethod.Matrix;
+            // 静的経路の頭部の行列（描画のObject行列）はスケールを持たないので、行列の方式では使えない（avatarのスケールが落ちる）。常にS1。
+            var matrix = options.GeometryMethod == KakudollGeometryMethod.Matrix && options.HeadSource != KakudollHeadSource.ObjectMatrix;
             build.Report.geometryMethod = matrix ? "matrix" : "normal-length";
             build.HeadBindpose = HeadBindpose(skinned, head);
             CheckScale(build, skinned, head, matrix);
@@ -1321,6 +1515,15 @@ namespace VLat.Editor.Authoring
                         if (!renderers.Contains(place.renderer)) renderers.Add(place.renderer);
             var group = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0] : null;
             var grid = group != null ? ViewKeyGrids.For(group) : null;
+            var objectMatrix = options.HeadSource == KakudollHeadSource.ObjectMatrix;
+            if (objectMatrix)
+                renderers.RemoveAll(r =>
+                {
+                    if (r is SkinnedMeshRenderer skinnedRenderer && skinnedRenderer.sharedMesh != null && skinnedRenderer.bones.Length != 0) return false;
+                    build.Report.unsupported.Add(r.name + ": 静的経路（rootBoneを頭部にする）はBoneを持つSkinnedMeshRendererだけに使えます。" +
+                        "このRendererの外観は元のままです（MeshRendererはObject行列が頭部の枠にならない）。");
+                    return true;
+                });
             foreach (var renderer in renderers)
             {
                 var originals = renderer.sharedMaterials;
@@ -1364,6 +1567,9 @@ namespace VLat.Editor.Authoring
                         " → " + material.shader.name);
                     var geometry = renderer == build.GeometryRenderer && build.DeltaTexture != null;
                     material.SetFloat("_KdGeometry", geometry ? 1 : 0);
+                    // 頭部の行列の取り方。静的経路では実行時に _KdEnabled を書くC#がないので、1を焼く。
+                    material.SetFloat("_KdHeadSource", objectMatrix ? 1 : 0);
+                    material.SetFloat("_KdEnabled", 1);
                     foreach (var keyword in new[] { "KD_INDEX_UV4", "KD_INDEX_UV5", "KD_INDEX_UV6", "KD_INDEX_UV7", "KD_INDEX_VERTEXID" })
                         material.DisableKeyword(keyword);
                     var indexKeyword = geometry && build.Report.indexChannel == "vertex-id" ? "KD_INDEX_VERTEXID" :

@@ -20,6 +20,8 @@ namespace VLat.Editor.Authoring
         public string formatSupported = "0.1.0〜0.4.0";
         // 焼いた時点: "single"（1回で、元のMeshに焼く）か "resolving-optimizing"（NDMF: 最初に永続IDを書き、最適化の後の最終のMeshに焼く）。
         public string buildOrder = "single";
+        // 経路: "generic"（一般Unity）、"vrchat-static"（VRChat向けの静的経路。rootBone = 頭部、実行時のC#なし）、"vrchat-strip"（効果を含めない）。
+        public string route = "generic";
         public List<Entry> players = new List<Entry>();
         public List<string> removedComponents = new List<string>();
         public List<string> errors = new List<string>();
@@ -45,6 +47,8 @@ namespace VLat.Editor.Authoring
     {
         internal KakudollAvatarBuildReport Report;
         internal bool PersistentIds;
+        // VRChat向けの静的経路（rootBoneを頭部にし、実行時のC#を残さない）。
+        internal bool StaticHead;
         internal readonly List<Plan> Plans = new List<Plan>();
 
         internal sealed class Plan
@@ -68,8 +72,9 @@ namespace VLat.Editor.Authoring
     /// 一般Unity: KakudollViewDependentPlayerごとに、CPU Runtimeのまま残すか、GPU Runtime（Compilerの生成物とKakudollGpuRenderer）に置き換えます。
     /// NDMFでは2回に分けます。最初（Resolving）に文書を読んでMeshを照合し、Meshの複製に永続IDを書きます。最後（Optimizing、
     /// Modular Avatar・Avatar Optimizerの後）に最終のMeshからIDを読み、結合・削除・並べ替えの後の頂点とslotに焼きます。
-    /// VRChat: 実行時のC#を使えないため、Kakudollのコンポーネントをすべて外し、視点依存の効果を含めないことを報告します
-    /// （C#なしのVRChat向けRuntimeは実機検証を待つ未実装の機能。docs/product/ROADMAP.md）。
+    /// VRChat（PC）: 静的経路で焼きます。GPU Runtimeと同じ生成物を、実行時のC#なしで動く設定（Materialの _KdHeadSource = 1、対象のRendererの
+    /// rootBone = 頭部、形状はS1）で割り当て、Kakudollのコンポーネントをすべて外します（VRChatクライアントでの製品のビルドの確認は未実施）。
+    /// VRChat（Android・iOS）: 独自のShaderを使えないため、Kakudollのコンポーネントを外し、視点依存の効果を含めないことを報告します。
     /// </summary>
     internal static class KakudollAvatarBuild
     {
@@ -79,16 +84,49 @@ namespace VLat.Editor.Authoring
         internal static KakudollAvatarBuildReport BuildGeneric(GameObject avatarRoot, Action<Object> saveAsset, string platform = "generic") =>
             FinishGeneric(PrepareGeneric(avatarRoot, platform, false), avatarRoot, saveAsset);
 
+        /// <summary>VRChat向けの静的経路のビルド（1回で、元のMeshに焼く。試験と手動の焼き込み）。NDMFのビルドは <see cref="PrepareVRChat"/> と <see cref="FinishVRChat"/>。</summary>
+        internal static KakudollAvatarBuildReport BuildVRChat(GameObject avatarRoot, Action<Object> saveAsset, string platform = "vrchat") =>
+            FinishVRChat(Prepare(avatarRoot, platform, false, null, true), avatarRoot, saveAsset);
+
+        /// <summary>
+        /// VRChat向けの静的経路の最初の段階（NDMFのResolving）。<see cref="PrepareGeneric"/>と同じく文書を読み、Meshの複製に永続IDを書きます。
+        /// VRChatでは実行時のC#（CPU Runtime）を使えないため、PlayerのBuildRuntimeがCpuでもGPU Runtimeの静的経路で焼きます（診断に書く）。
+        /// </summary>
+        internal static KakudollGenericBuildState PrepareVRChat(GameObject avatarRoot, string platform, Action<Object, Object> register = null) =>
+            Prepare(avatarRoot, platform, true, register, true);
+
+        /// <summary>
+        /// VRChat向けの静的経路の最後の段階（NDMFのOptimizing、Modular Avatar・Avatar Optimizerの後）。最終のMeshに焼き、対象のRendererの
+        /// rootBoneを頭部にして、Kakudollのコンポーネントをすべて外します（実行時のC#を残さない）。
+        /// </summary>
+        internal static KakudollAvatarBuildReport FinishVRChat(KakudollGenericBuildState state, GameObject avatarRoot, Action<Object> saveAsset)
+        {
+            if (!state.StaticHead) throw new ArgumentException("PrepareVRChat で作った状態が必要です。");
+            var report = FinishGeneric(state, avatarRoot, saveAsset);
+            RemoveKakudollComponents(avatarRoot, report, "VRChatでは実行時のC#を使えないため外す");
+            return report;
+        }
+
+        /// <summary>ビルド先がAndroid・iOS（VRChatのQuest・スマートフォン）か。これらのアバターは独自のShaderを使えないため、静的経路でも効果を含められません。</summary>
+        internal static bool IsMobileTarget(BuildTarget target) => target == BuildTarget.Android || target == BuildTarget.iOS;
+
+        /// <summary>いまのビルド先がAndroid・iOSか（<see cref="IsMobileTarget"/>）。</summary>
+        internal static bool BuildsForMobile() => IsMobileTarget(EditorUserBuildSettings.activeBuildTarget);
+
         /// <summary>
         /// 一般Unity向けのビルドの最初の段階。文書を読み、頭部とtextureを決めます。persistentIdsなら、GPU Runtimeにする文書が照合したMeshを
         /// 複製して永続IDを書き、Rendererに割り当てます（registerは元と複製の対応をNDMFに知らせる関数）。
         /// </summary>
         internal static KakudollGenericBuildState PrepareGeneric(GameObject avatarRoot, string platform, bool persistentIds,
-            Action<Object, Object> register = null)
+            Action<Object, Object> register = null) => Prepare(avatarRoot, platform, persistentIds, register, false);
+
+        private static KakudollGenericBuildState Prepare(GameObject avatarRoot, string platform, bool persistentIds,
+            Action<Object, Object> register, bool vrchat)
         {
             var report = NewReport(avatarRoot, platform);
             report.buildOrder = persistentIds ? "resolving-optimizing" : "single";
-            var state = new KakudollGenericBuildState { Report = report, PersistentIds = persistentIds };
+            report.route = vrchat ? "vrchat-static" : "generic";
+            var state = new KakudollGenericBuildState { Report = report, PersistentIds = persistentIds, StaticHead = vrchat };
             var index = 0;
             foreach (var player in avatarRoot.GetComponentsInChildren<KakudollViewDependentPlayer>(true))
             {
@@ -127,9 +165,11 @@ namespace VLat.Editor.Authoring
                 var plan = new KakudollGenericBuildState.Plan
                 {
                     Index = index++, Player = player, Entry = entry, Load = load, Root = root, Head = head, Textures = textures,
-                    Gpu = player.BuildRuntime != KakudollBuildRuntime.Cpu,
+                    Gpu = vrchat || player.BuildRuntime != KakudollBuildRuntime.Cpu,
                 };
                 state.Plans.Add(plan);
+                if (vrchat && player.BuildRuntime == KakudollBuildRuntime.Cpu)
+                    entry.diagnostics.Add("VRChatでは実行時のC#（CPU Runtime）を使えないため、GPU Runtimeの静的経路で焼きます。");
                 if (!plan.Gpu)
                 {
                     entry.runtime = "cpu";
@@ -180,8 +220,16 @@ namespace VLat.Editor.Authoring
                 try
                 {
                     // 生成物をアセットとして保存する（NDMFのAssetSaver）ので、textureのCPU側の写しを残す。
-                    build = KakudollGpuCompiler.Compile(plan.Root, plan.Head, plan.Load.Document, plan.Load.Buffers,
-                        new KakudollGpuCompileOptions { ReleaseTextureCpuCopy = saveAsset == null }, plan.Textures, placement);
+                    var options = new KakudollGpuCompileOptions { ReleaseTextureCpuCopy = saveAsset == null };
+                    var dynamicBones = 0;
+                    if (state.StaticHead)
+                    {
+                        // 静的経路: 頭部の行列は描画のObject行列（rootBone = 頭部）。PhysBone・Constraintが動かすBoneの頂点は頭部剛体にしない。
+                        options.HeadSource = KakudollHeadSource.ObjectMatrix;
+                        options.IsDynamicBone = KakudollDynamicBones.Predicate(avatarRoot.transform, out dynamicBones);
+                    }
+                    build = KakudollGpuCompiler.Compile(plan.Root, plan.Head, plan.Load.Document, plan.Load.Buffers, options, plan.Textures, placement);
+                    build.Report.dynamicBones = dynamicBones;
                 }
                 catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
                 {
@@ -189,9 +237,10 @@ namespace VLat.Editor.Authoring
                     entry.runtime = "none";
                     continue;
                 }
-                entry.runtime = "gpu";
+                entry.runtime = state.StaticHead ? "gpu-static" : "gpu";
                 entry.gpu = build.Report;
-                KakudollGpuCompiler.Apply(build, plan.Head);
+                if (state.StaticHead) KakudollGpuCompiler.ApplyStatic(build, plan.Head);
+                else KakudollGpuCompiler.Apply(build, plan.Head);
                 foreach (var created in build.Created)
                 {
                     if (created == null) continue;
@@ -211,7 +260,8 @@ namespace VLat.Editor.Authoring
                 foreach (var w in build.Report.warnings) report.warnings.Add(entry.path + ": " + w);
                 if (plan.Player != null)
                 {
-                    report.removedComponents.Add(entry.path + ": KakudollViewDependentPlayer（GPU Runtimeに置き換え）");
+                    report.removedComponents.Add(entry.path + (state.StaticHead
+                        ? ": KakudollViewDependentPlayer（GPU Runtimeの静的経路に置き換え）" : ": KakudollViewDependentPlayer（GPU Runtimeに置き換え）"));
                     Object.DestroyImmediate(plan.Player);
                 }
             }
@@ -271,23 +321,31 @@ namespace VLat.Editor.Authoring
         }
 
         /// <summary>
-        /// VRChat向けのビルド。Kakudollの実行時コンポーネント（C#）をすべて外します。C#なしのVRChat向けRuntimeは未実装のため、
-        /// 視点依存の効果はこのビルドに含まれません（元のアバターの見た目のままアップロードされます）。
+        /// VRChatのAndroid・iOS（Quest・スマートフォン）向けのビルド。これらのアバターは独自のShaderを使えないため、Kakudollの実行時コンポーネント（C#）を
+        /// すべて外し、視点依存の効果を含めません（元のアバターの見た目のままアップロードされます）。PC向けは <see cref="PrepareVRChat"/> の静的経路。
         /// </summary>
         internal static KakudollAvatarBuildReport StripForVRChat(GameObject avatarRoot, string platform = "vrchat")
         {
             var report = NewReport(avatarRoot, platform);
+            report.route = "vrchat-strip";
+            RemoveKakudollComponents(avatarRoot, report, null);
+            if (report.removedComponents.Count != 0)
+                report.warnings.Add("VRChatのAndroid・iOS向けのアバターは独自のShaderを使えないため、Kakudollのコンポーネントを外しました。" +
+                    "このビルドには視点依存の形状・外観は含まれません（PC向けのビルドでは静的経路で含めます）。");
+            return report;
+        }
+
+        // Kakudollの実行時コンポーネント（VLat.Runtimeのアセンブリの部品）をすべて外す。
+        private static void RemoveKakudollComponents(GameObject avatarRoot, KakudollAvatarBuildReport report, string reason)
+        {
             var assembly = typeof(KakudollViewDependentPlayer).Assembly;
             foreach (var component in avatarRoot.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (component == null || component.GetType().Assembly != assembly) continue;
-                report.removedComponents.Add(PathOf(avatarRoot.transform, component.transform) + ": " + component.GetType().Name);
+                report.removedComponents.Add(PathOf(avatarRoot.transform, component.transform) + ": " + component.GetType().Name +
+                    (reason != null ? "（" + reason + "）" : string.Empty));
                 Object.DestroyImmediate(component);
             }
-            if (report.removedComponents.Count != 0)
-                report.warnings.Add("VRChat向けのKakudoll Runtime（実行時のC#を使わない方式）は、VRChatクライアントでの検証が終わっていないため未実装です。" +
-                    "Kakudollのコンポーネントを外したので、このビルドには視点依存の形状・外観は含まれません。");
-            return report;
         }
 
         /// <summary>報告をJSONで書き、パスを返します（プロジェクトのLibrary配下。リポジトリには入りません）。</summary>

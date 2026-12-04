@@ -4,7 +4,8 @@
 一般 Unity 向けには同じ S1 + S5 を製品に実装した（C# が毎フレーム Q と頭部行列を渡す方式、K-050）。外観の LUT とあわせて
 [APPEARANCE_RUNTIME_DESIGN.md](APPEARANCE_RUNTIME_DESIGN.md) と [検証](../experiments/APPEARANCE_GPU_VALIDATION.md) を参照。
 **2026-12-02 の変更**: 一般 Unity の製品は、頭部の行列を Shader の配列で受け、差分を行列（`G = M⁻¹·H·B`）で運ぶ方式を既定にした（§7、K-063・K-064）。
-以下の §1〜§6 は 2026-11-26 時点の設計の記録として残す。
+**2026-12-04 の変更**: VRChat（PC）向けに静的経路を実装した（§8、K-070。§6 の条件の達成状況も同じ日に更新）。製品のビルドは VRChat クライアントでは未実施。
+以下の §1〜§5 は 2026-11-26 時点の設計の記録として残す。
 決定は [DECISIONS.md](DECISIONS.md) の K-038〜K-044。実験の記録は
 [KEYFORM_GPU_MIN.md](../experiments/KEYFORM_GPU_MIN.md) と [SKINNING_METHOD_COMPARISON.md](../experiments/SKINNING_METHOD_COMPARISON.md)。
 
@@ -76,18 +77,24 @@ Yaw の計算は影響頂点の判定より後に置かれている（今の実�
 | マルチトラック編集 | 角度レールを共有し、Shape（頂点差分）・Scalar（不透明度・レイヤー強度）・Switch（可視性）をトラックにする | UI の設計は別 Issue |
 | 表情・法線・可視性・透明度 | 表情は頂点差分と加法で可換（E0）。法線差分・可視性は A チャンネルか別 texture | 法線差分の作り方（変形勾配で回す案）は未検証 |
 
-## 6. VRChat 向けの lilToon・GPU Runtime へ進む条件（未達）
+## 6. VRChat 向けの GPU Runtime へ進む条件（Desktop で達成、2026-12-04）
 
 一般 Unity の lilToon 統合は 2026-12-01 に実装した（C# が毎フレーム頭部の行列を渡す方式）。
-次の実機結果がそろうまで、C# なしの VRChat 向けの方式の実装と「VRChat 対応」の表示は行わない。
+C# なしの VRChat 向けの方式は、次の実機結果がそろってから実装すると決めていた。2026-12-04 の P4 の診断（VRChat Desktop、診断用の card の Shader。
+[記録](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md)）で、手持ち Camera を除いて達成した。
+所有者の決定（K-070）で静的経路（§8）を実装した。製品のビルドを VRChat クライアントで確かめるまで「VRChat 対応」とは書かない。
 
-1. P2-1〜P2-4（[手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md)）: VRChat クライアントで model 行列が単位スケール、
-   ‖normalOS‖ がアバタースケールと Renderer スケールに比例する。
-2. 既存 V1・V2・V5（Desktop 通常描画、Mirror、撮影 Camera）で View Context が期待どおり。
-3. V7（Head Chop）で破綻しない。V10 でスケールを変えても Head frame が保たれる。
+| 条件 | P4 の結果（Desktop） |
+|---|---|
+| P2-1〜P2-4: model 行列が単位スケール、‖normalOS‖ がアバタースケールと Renderer スケールに比例 | **達成**: H1（列の長さ 1.0）、P2（スケール 1.2045 で比 1.0、Renderer ×100 で 1.0002、一人称の通常 pass でも 1.0）、P1（頭と胸の差 9.10°） |
+| V1（Desktop の通常描画） | **達成**（一人称、Head Chop 中の通常 pass） |
+| V2（Mirror） | **達成**（Desktop の鏡、mirror mode 2、描画位置 = 鏡の Camera） |
+| V5（撮影 Camera） | **事後の確認だけ**: P4 の規則では判定できず（写真が左右反転で保存される）、写真の後に凍結した P5 の規則で PASS。判定には新しい写真が 1 枚要る |
+| V7（Head Chop） | **達成**（頭を縮めた一人称で胸の card が効果を保つ） |
+| V10（スケールを変えても Head frame が保たれる） | **1 つのスケールで達成**（1.2045 で H1・P2）。2 つ目のスケールは任意で未撮影 |
+| VR（ステレオ・VR の鏡） | 未実施（後日） |
 
-P2 が不成立（法線が正規化されている）なら、σ を別の経路（rest 位置との比は表情に弱いので、別の頂点属性にスケール基準を持たせる案など）
-で取る設計に切り替える。その場合 S2・S3 は不採用になる。
+P2 が不成立（法線が正規化されている）なら、σ を別の経路で取る設計に切り替える予定だった。P2 は成立したので S1 を使う。
 
 ## 7. 頭部の行列を uniform で受ける経路（2026-12-02、一般 Unity で実装・検証済み、VRChat では未確認）
 
@@ -106,3 +113,19 @@ P2 が不成立（法線が正規化されている）なら、σ を別の経�
 行列の方式では、σ（法線長）の推定・表情が法線を変える頂点の接線への切り替え・法線長 0 の頂点の除外・非一様スケールの非対応が、すべて不要になる。
 頭部のスケールが非一様 (1, 1.5, 0.7) の試験で、S1 は 2.91 mm、行列の方式は 0.0032 mm（判定 0.1 mm）。
 
+## 8. 静的経路（VRChat 向け、2026-12-04、一般 Unity で実装・検証済み、VRChat クライアントでは製品のビルドは未実施）
+
+C# を使わずに頭部の枠を得る経路。決定は K-070、検証は [GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §8。
+Shader と生成物は §7 と同じで、頭部の行列の取り方と差分の運び方だけが違う。
+
+| 項目 | 内容 |
+|---|---|
+| 頭部の行列 | `_KdHeadSource = 1` のとき `unity_ObjectToWorld`。ビルドで対象の SkinnedMeshRenderer の rootBone を頭部にするので、TRS(頭部の位置, 頭部の回転, 1) になる（Editor 280/280、VRChat Desktop P4 の H1） |
+| 差分の運び方 | 頭部剛体は常に S1（法線長、表情が法線を変える頂点は接線長）。`G = B`（Shader は bindpose をそのまま返す）。スケールは skinning 後の法線の長さ（σ）が運ぶ。頭部剛体でない頂点は局所枠（S2） |
+| 実行時の C# | なし。`_KdEnabled = 1` を Material に焼く。Kakudoll の実行時コンポーネントはビルドで外す |
+| 対象の Renderer | Bone を持つ SkinnedMeshRenderer だけ。MeshRenderer・Bone のない SkinnedMeshRenderer は対象外（外観は元のまま、報告） |
+| bounds | 頭部の原点を中心とする立方体。半径は頂点ごとの「骨格の経路の長さ（頭部 → Bone）＋ Bone から頂点まで ＋ BlendShape の変位の和」の最大の 1.1 倍と、形状の差分の最大。頭部が体に対してどう回っても頂点が入る（試験 SB: 200 姿勢、スケール 0.5〜2 倍）。体の Mesh では大きくなる（報告に前後の大きさ）。updateWhenOffscreen の Renderer は Unity が毎フレーム計算する |
+| 頭部に対して動く Bone | PhysBone・VRC Constraint・Unity の Constraint が動かす Transform を型の名前で判定して局所枠へ回す（`KakudollDynamicBones`）。Animator が動かす Bone は判定できない |
+| NDMF | VRChat platform の PC: Resolving で永続 ID、Optimizing で焼いて `ApplyStatic`、Kakudoll の部品をすべて外す。Android・iOS: 外す（独自の Shader を使えない） |
+| 既知の違い | rootBone を替えた体の Mesh の Light Probe の補間の位置（Anchor Override がなければ bounds の中心）が頭部の原点になる。元の Shader が object 空間の座標を使う機能があれば、体の Mesh では頭部基準の座標を見る。`_KdViewOrigin` はスケールなしで読まれる（今は 0 だけ） |
+| 未実施 | VRChat クライアントでの製品のビルド（Build & Test、[確認の手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md)）、VR、Material Contacts との併用 |
