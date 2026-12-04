@@ -69,7 +69,8 @@ card 26 がちょうど 1 回、鏡像でなく読め、値（列の長さ・‖
 | 3 回目 | 自動の確認は **PASS**、全体の画像に不具合 | 36 / 36（一人称の再現 4 枚とも card 26 が鏡像でなく読め、1 セル 8.3〜9.2 px、値も期待どおり）。ただし確認していない全体の画像（`p4-avatar-preview.png`）が、最後の一人称の再現（スケール 2、頭を縮めた状態）の skinning のまま描かれていた（体が大きく、頭の箱がない）。描く前に、有効な skinned Renderer をすべて有効にし直すようにした（画像を描くたびに） | 同上 |
 | 4 回目 | **PASS** | 36 / 36。card 28 枚（card 26 を含め、すべて鏡像でない。golden vector は Python の仕様とビット単位で一致。スケール 1・2 で列の長さ 1（H1）、‖n‖ = スケール（card 22 は 100 倍）、world スケール、S1 の比 1、Yaw・Pitch 0.2° 以内）。一人称の再現 4 枚: card 26 だけが鏡像でなく読め（1 セル 8.3・8.7・9.2 px（70°・75°・80°）、スケール 2 でも 8.7 px）、値も胸の frame から見た期待どおり、頭の card は読めない。marker 4 枚（長い腕の球は輪の中心から 0.0 px、照準の輪は 0.23・0.83 px）。全体の画像も P3 と同じ見え方（card 26 は板と土台の card の陰で見えない） | 同上 |
 | Player 用の Shader のコンパイル（AssetBundle） | **PASS** | | |
-| VRChat クライアント | **未実施** | | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（2026-12-04 の試し撮り、Desktop 4 枚、証明なし） | 一部 | scale・P2・H1（H1）・鏡の視点が PASS。P1 は撮影 2 を trial2 とすると PASS（R = 8.57°）、手順どおりの trial3 では card 20 が読めず UNASSESSED（同じ頭の frame の card 23 では R = 21.45°）。一人称（card 26）は撮れていない（約 40° しか見下ろしていない）。card 24 は MC の variant で「行列なし」（receiver なし、設計どおり）。[記録](results/2026-12-04-vrchat-desktop-trial/README.md) | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（証明つきの撮影、撮影 3〜5） | **未実施** | | [CRITERIA.md](CRITERIA.md) |
 | Material Contacts（SDK 3.10.6 以上） | **未実施** | | |
 
 結果のフォルダ: [results/](results/)（preflight は画像・summary.json・SHA256SUMS）。
