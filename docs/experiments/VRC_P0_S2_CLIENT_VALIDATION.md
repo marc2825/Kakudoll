@@ -132,6 +132,12 @@ CPU/GPU頂点一致・対応点一致・実クライアント外観一致の3基
 実機PNG/動画/log/global値はまだ存在しない。templateを証拠として数えない。
 Unity preflight画像と実機画像を同じevidence sourceに保存しない。
 
+追記（2026-12-04）: 上の表は2026-10-17時点のまま変えない。2026-12-04のP4（VRChat Desktop、診断用のcardのShader）の結果を、撮影の後にV1〜V10の下位条件へ割り当てた記録は
+[client-results.json](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/client-results.json)
+（対応表は同じフォルダの[README](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md)）。
+V1・V2・V5・V7・V10はINCONCLUSIVE（下位条件の一部だけを実測。V5は事後の確認だけで数えない）、V3・V4・V6・V8・V9はNOT RUN、全体はNO-GO。
+Proxyの下位条件は、K-070の静的経路（Proxyなし）では該当しない。
+
 ## 7. Build & Testと残る手動操作
 
 **SDK Build & Test自体もNOT RUN**。Unity AssetBundleができたことだけでSDK通過を主張しない。

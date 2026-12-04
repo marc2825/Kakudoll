@@ -57,6 +57,27 @@ P4 の基準（[CRITERIA.md](../../CRITERIA.md)）で判定し、基準は変え
 
 `verdicts-p4.json` の `view_handheld_camera_p5` は PASS と出るが、上のとおり事後の確認で、判定ではない。
 
+## 古い記録の行（V1〜V10）との対応（[client-results.json](client-results.json)、2026-12-04）
+
+所有者の依頼で、P4 の結果を 2026-10-17 の手順の行 V1〜V10（[README](../../../VRCClientValidation/README.md) の「V1〜V10 の操作と必要な証拠」）に結びつけた。
+様式は `client-results-template.json`。2026-10-17 の記録（すべて NOT RUN）は変えていない。
+P4 の判定は撮影の前に凍結したものだが、**V の下位条件への割り当ては撮影の後に書いた**。また P4 は診断用の card の Shader で、製品の Shader ではない。
+
+古い手順では、下位条件がすべて実測されたときだけ PASS、一部だけなら INCONCLUSIVE（部分結果は notes に書く）。この規則で、結びつけた 5 行はすべて INCONCLUSIVE になる。
+全体は NO-GO（[check_client_evidence.py](../../../VRCClientValidation/check_client_evidence.py) で整合性 PASS: INCONCLUSIVE 5、NOT RUN 5）。
+
+| 行 | 状態 | 実測できた下位条件 | 実測していない下位条件 | 証拠 |
+|---|---|---|---|---|
+| V1（Desktop の通常描画） | INCONCLUSIVE | —（部分結果: card 26 の通常 pass で効果あり、描画位置 = 画面の Camera、‖n‖ / world スケール = 1.000） | 左右の符号、頭の回転、Proxy（K-070 で該当なし）、OFF | trial4 |
+| V2（Desktop の鏡） | INCONCLUSIVE | 鏡の位置（mirror mode 2、描画位置と鏡の Camera の差 1.6 µm）、通常との違い（画面の Camera から 1.88〜1.90 m） | 非対称の印の左右 | trial1・trial2 |
+| V5（撮影 Camera） | INCONCLUSIVE | —（P5 の規則で PASS だが、規則は photo3 を見た後に書いたので数えない） | Desktop の手持ち Camera、VR の手持ち Camera、スクリーンショット、通常との独立 | photo3 |
+| V7（Head Chop） | INCONCLUSIVE | 一人称（card 26）、鏡の対照（同じ場所の鏡で頭の card を復号）、Keep Head OFF（通常の Head Chop の状態） | Keep Head ON（P4 に切り替えがない）、Proxy（該当なし）、OFF | trial4・trial1・trial2 |
+| V10（頭・体の回転とスケール） | INCONCLUSIVE | 頭の回転（P1: 頭の card の frame が胸より 9.10° 多く回った） | 体の回転、スケールの変更（1.2045 の 1 つだけ）、Proxy（該当なし） | trial1・trial2 |
+| V3・V4・V6・V8・V9 | NOT RUN | — | VR、Face Mirror、2 人の観測、配列のない経路は撮っていない | — |
+
+どの行も、証拠に `verdicts-p4.json` と `attestation.json` を含む（SHA-256 付き）。
+Proxy の下位条件は、K-070（rootBone を頭部にする静的経路、Proxy なし）では該当しない。この行を PASS にするには、手順を改める必要がある。
+
 ## 撮影 4（手持ち Camera）で分かったこと
 
 1. **VRChat が保存した写真は左右が反転していた。** photo3 の card は、Shader の報告では写真の Camera が直接描いたもの（mirror mode 0、camera mode 2、

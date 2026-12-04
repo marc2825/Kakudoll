@@ -84,15 +84,21 @@ C# なしの VRChat 向けの方式は、次の実機結果がそろってから
 [記録](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md)）で、手持ち Camera を除いて達成した。
 所有者の決定（K-070）で静的経路（§8）を実装した。製品のビルドを VRChat クライアントで確かめるまで「VRChat 対応」とは書かない。
 
-| 条件 | P4 の結果（Desktop） |
-|---|---|
-| P2-1〜P2-4: model 行列が単位スケール、‖normalOS‖ がアバタースケールと Renderer スケールに比例 | **達成**: H1（列の長さ 1.0）、P2（スケール 1.2045 で比 1.0、Renderer ×100 で 1.0002、一人称の通常 pass でも 1.0）、P1（頭と胸の差 9.10°） |
-| V1（Desktop の通常描画） | **達成**（一人称、Head Chop 中の通常 pass） |
-| V2（Mirror） | **達成**（Desktop の鏡、mirror mode 2、描画位置 = 鏡の Camera） |
-| V5（撮影 Camera） | **事後の確認だけ**: P4 の規則では判定できず（写真が左右反転で保存される）、写真の後に凍結した P5 の規則で PASS。判定には新しい写真が 1 枚要る |
-| V7（Head Chop） | **達成**（頭を縮めた一人称で胸の card が効果を保つ） |
-| V10（スケールを変えても Head frame が保たれる） | **1 つのスケールで達成**（1.2045 で H1・P2）。2 つ目のスケールは任意で未撮影 |
-| VR（ステレオ・VR の鏡） | 未実施（後日） |
+| 条件 | P4 の結果（Desktop） | 古い記録の行（下位条件すべて） |
+|---|---|---|
+| P2-1〜P2-4: model 行列が単位スケール、‖normalOS‖ がアバタースケールと Renderer スケールに比例 | **達成**: H1（列の長さ 1.0）、P2（スケール 1.2045 で比 1.0、Renderer ×100 で 1.0002、一人称の通常 pass でも 1.0）、P1（頭と胸の差 9.10°） | — |
+| V1（Desktop の通常描画） | **達成**（一人称、Head Chop 中の通常 pass） | INCONCLUSIVE |
+| V2（Mirror） | **達成**（Desktop の鏡、mirror mode 2、描画位置 = 鏡の Camera） | INCONCLUSIVE |
+| V5（撮影 Camera） | **事後の確認だけ**: P4 の規則では判定できず（写真が左右反転で保存される）、写真の後に凍結した P5 の規則で PASS。判定には新しい写真が 1 枚要る | INCONCLUSIVE |
+| V7（Head Chop） | **達成**（頭を縮めた一人称で胸の card が効果を保つ） | INCONCLUSIVE |
+| V10（スケールを変えても Head frame が保たれる） | **1 つのスケールで確認**（1.2045 で H1・P2、頭の回転は P1）。スケールの変更は未撮影（任意） | INCONCLUSIVE |
+| VR（ステレオ・VR の鏡） | 未実施（後日） | V3・V4 は NOT RUN |
+
+「P4 の結果」は、実装へ進むために決めていた条件での結果。右の列は、2026-10-17 の手順の行 V1〜V10 の下位条件（左右の符号、OFF の対照、Keep Head ON、
+体の回転、スケールの変更、Proxy など）をすべて満たすかで判定した結果で、P4 はその一部しか測っていない。
+Proxy の下位条件は、K-070 の静的経路（Proxy なし）では該当しない。対応表と記録は
+[client-results.json](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/client-results.json)
+（[README](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md) の「古い記録の行（V1〜V10）との対応」）。
 
 P2 が不成立（法線が正規化されている）なら、σ を別の経路で取る設計に切り替える予定だった。P2 は成立したので S1 を使う。
 

@@ -100,6 +100,9 @@ PYTHON_CHECKS = [
     ("client ledger NOT RUN integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
                                          "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json"],
      "experiments/VRCClientValidation/results/2026-10-17-unity2022.3.22f1/client-results.json", ()),
+    ("client ledger P4 Desktop link integrity", [sys.executable, "experiments/VRCClientValidation/check_client_evidence.py",
+                                                 "experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/client-results.json"],
+     "experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/client-results.json", ()),
     # 公開版は開発時の試験証拠を配布しないため、証拠ディレクトリが非配布ならNOT RUNになる。
     ("evidence policy", [sys.executable, "scripts/curate_evidence.py", "check"], "docs/product/evidence", ()),
 ]

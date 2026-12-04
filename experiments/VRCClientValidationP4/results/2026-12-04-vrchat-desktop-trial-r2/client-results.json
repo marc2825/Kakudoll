@@ -1,0 +1,302 @@
+{
+  "evidence_kind": "ActualVRChatClient",
+  "overall": "NO-GO",
+  "reason": "P4 (2026-12-04, VRChat Desktop, diagnostic card shader) results linked to the V1-V10 rows of the 2026-10-17 protocol on the owner's request (2026-12-04). Statuses come from the P4 verdicts, which were frozen before the captures; the mapping to the V sub-checks was written after the captures. A row is PASS only when every sub-check is measured; no row qualifies, so linked rows are INCONCLUSIVE with partial results. Rows with proxy sub-checks cannot PASS after K-070 (no proxy) without a new protocol. V3, V4, V6, V8, V9: NOT RUN.",
+  "tests": [
+    {
+      "id": "V1",
+      "condition": "Desktop",
+      "status": "INCONCLUSIVE",
+      "checks": {
+        "desktop_sign": null,
+        "head_rotation": null,
+        "proxy_child_vs_constraint": null,
+        "effect_off": null
+      },
+      "provenance": {
+        "source": "VRChatClient",
+        "client_version": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+        "session_label": "2026-12-04 P4 Desktop re-capture (r2)",
+        "capture_method": "Windows screen capture (PNG 1920x1041) of the VRChat Desktop window",
+        "human_operator_attestation": "owner (attestation.json). Captures by the owner in VRChat Desktop with the P4 diagnostic avatar (Build & Test, not uploaded); visual items answered from memory about 30 minutes after captures 1-3; tile colours measured from the images with the owner's approval.",
+        "diagnostic": "P4 card shader (VLP3 telemetry), not the product shader",
+        "avatar_distribution": "build_and_test_local_only"
+      },
+      "evidence": [
+        {
+          "path": "trial4.decoded.json",
+          "sha256": "475f781c6bc5abcf4497c58227fd281a1a5c2a0a315e2294be514fdc8be08a61"
+        },
+        {
+          "path": "verdicts-p4.json",
+          "sha256": "c1fe24db25bd2d7570d464edec718b8f1e97cc07709a72b836edc0ef79581fa0"
+        },
+        {
+          "path": "attestation.json",
+          "sha256": "7b01d5fcd5e10b6305d0be50be08271c374f7ab727dd389b3f46a83b171b3d52"
+        }
+      ],
+      "notes": "Partial result: capture 3 (trial4) card 26 in the normal first-person pass: mirror mode 0, camera mode 0, effect on, draw position = screen camera (0 mm), |normalOS| / world scale = 1.000 (P4 view_normal_pass_and_head_chop PASS, P2_first_person PASS). Not all V1 sub-checks were measured.",
+      "check_notes": {
+        "desktop_sign": "not measured in P4 (no left/right sign item in the normal pass)",
+        "head_rotation": "not measured in the normal pass; P1 (head frame follows the head) was measured in the mirror pass, see V2/V10",
+        "proxy_child_vs_constraint": "not applicable after K-070 (the static route uses rootBone = Head, no proxy); not measured",
+        "effect_off": "no OFF reference capture in P4"
+      }
+    },
+    {
+      "id": "V2",
+      "condition": "Desktop Mirror",
+      "status": "INCONCLUSIVE",
+      "checks": {
+        "mirror_position": true,
+        "different_from_main": true,
+        "asymmetric_sign": null
+      },
+      "provenance": {
+        "source": "VRChatClient",
+        "client_version": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+        "session_label": "2026-12-04 P4 Desktop re-capture (r2)",
+        "capture_method": "Windows screen capture (PNG 1920x1041) of the VRChat Desktop window",
+        "human_operator_attestation": "owner (attestation.json). Captures by the owner in VRChat Desktop with the P4 diagnostic avatar (Build & Test, not uploaded); visual items answered from memory about 30 minutes after captures 1-3; tile colours measured from the images with the owner's approval.",
+        "diagnostic": "P4 card shader (VLP3 telemetry), not the product shader",
+        "avatar_distribution": "build_and_test_local_only"
+      },
+      "evidence": [
+        {
+          "path": "trial1.decoded.json",
+          "sha256": "f5961feacbfad4bda2ddc872a4acbe20b77192f102d3ba1df247860dc8bf93e4"
+        },
+        {
+          "path": "trial2.decoded.json",
+          "sha256": "89ab1b89c87fa066db88c716c9de97ae35db4fe61e54e5c735a6d1078ecb1cca"
+        },
+        {
+          "path": "verdicts-p4.json",
+          "sha256": "c1fe24db25bd2d7570d464edec718b8f1e97cc07709a72b836edc0ef79581fa0"
+        },
+        {
+          "path": "attestation.json",
+          "sha256": "7b01d5fcd5e10b6305d0be50be08271c374f7ab727dd389b3f46a83b171b3d52"
+        }
+      ],
+      "notes": "Partial result: mirror position and separation from the main camera measured; the asymmetric sign check was not part of P4.",
+      "check_notes": {
+        "mirror_position": "P4 view_desktop_mirror PASS: mirror mode 2, camera mode 0, effect on, draw position = _VRChatMirrorCameraPos (1.6e-6 m)",
+        "different_from_main": "the mirror pass evaluated at the mirror camera, 1.882-1.899 m from the screen camera (P1 d_screen)",
+        "asymmetric_sign": "not measured in P4 (no left/right asymmetric marker judged in the mirror)"
+      }
+    },
+    {
+      "id": "V3",
+      "condition": "VR both eyes",
+      "status": "NOT RUN",
+      "checks": {
+        "left_eye": null,
+        "right_eye": null,
+        "same_frame": null,
+        "shared_center": null,
+        "vertex_weight_equal": null
+      },
+      "provenance": null,
+      "evidence": [],
+      "notes": "NOT RUN in P4 (VR, Face Mirror, two observers or the no-stereo-array path were not captured). NOT RUN is not FAIL."
+    },
+    {
+      "id": "V4",
+      "condition": "VR Mirror",
+      "status": "NOT RUN",
+      "checks": {
+        "left_eye": null,
+        "right_eye": null,
+        "same_frame": null,
+        "mirror_center": null,
+        "vertex_weight_equal": null
+      },
+      "provenance": null,
+      "evidence": [],
+      "notes": "NOT RUN in P4 (VR, Face Mirror, two observers or the no-stereo-array path were not captured). NOT RUN is not FAIL."
+    },
+    {
+      "id": "V5",
+      "condition": "Handheld Camera / Screenshot",
+      "status": "INCONCLUSIVE",
+      "checks": {
+        "handheld_desktop": null,
+        "handheld_vr": null,
+        "screenshot": null,
+        "independent_from_main": null
+      },
+      "provenance": {
+        "source": "VRChatClient",
+        "client_version": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+        "session_label": "2026-12-04 P4 Desktop re-capture (r2)",
+        "capture_method": "VRChat handheld camera photo (PNG 1920x1080)",
+        "human_operator_attestation": "owner (attestation.json). Captures by the owner in VRChat Desktop with the P4 diagnostic avatar (Build & Test, not uploaded); visual items answered from memory about 30 minutes after captures 1-3; tile colours measured from the images with the owner's approval.",
+        "diagnostic": "P4 card shader (VLP3 telemetry), not the product shader",
+        "avatar_distribution": "build_and_test_local_only"
+      },
+      "evidence": [
+        {
+          "path": "photo3.decoded.json",
+          "sha256": "5b82774604e4fc4a273c4b40333d1e81459d63d5ef0d8996737b6436c4d334a2"
+        },
+        {
+          "path": "verdicts-p4.json",
+          "sha256": "c1fe24db25bd2d7570d464edec718b8f1e97cc07709a72b836edc0ef79581fa0"
+        },
+        {
+          "path": "attestation.json",
+          "sha256": "7b01d5fcd5e10b6305d0be50be08271c374f7ab727dd389b3f46a83b171b3d52"
+        }
+      ],
+      "notes": "Evidence exists but no sub-check can be counted: the handheld camera needs one photo taken after the P5 rule was frozen.",
+      "check_notes": {
+        "handheld_desktop": "P4 rule UNASSESSED (the saved photo is mirrored left-right). The P5 rule gives PASS (cards 20-23, 25: camera mode 2, effect on, draw position = photo camera, 0 mm) but it was written after seeing this photo: post-hoc only, not a verdict. A new photo is needed.",
+        "handheld_vr": "NOT RUN (VR later)",
+        "screenshot": "not captured in P4",
+        "independent_from_main": "post-hoc only (same photo)"
+      }
+    },
+    {
+      "id": "V6",
+      "condition": "Face Mirror",
+      "status": "NOT RUN",
+      "checks": {
+        "face_flag": null,
+        "distinct_from_regular_mirror": null,
+        "evaluation_policy_verified": null
+      },
+      "provenance": null,
+      "evidence": [],
+      "notes": "NOT RUN in P4 (VR, Face Mirror, two observers or the no-stereo-array path were not captured). NOT RUN is not FAIL."
+    },
+    {
+      "id": "V7",
+      "condition": "Head Chop / first person",
+      "status": "INCONCLUSIVE",
+      "checks": {
+        "first_person": true,
+        "mirror_control": true,
+        "keep_head_off": true,
+        "keep_head_on": null,
+        "proxy_tracking": null,
+        "effect_off": null
+      },
+      "provenance": {
+        "source": "VRChatClient",
+        "client_version": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+        "session_label": "2026-12-04 P4 Desktop re-capture (r2)",
+        "capture_method": "Windows screen capture (PNG 1920x1041) of the VRChat Desktop window",
+        "human_operator_attestation": "owner (attestation.json). Captures by the owner in VRChat Desktop with the P4 diagnostic avatar (Build & Test, not uploaded); visual items answered from memory about 30 minutes after captures 1-3; tile colours measured from the images with the owner's approval.",
+        "diagnostic": "P4 card shader (VLP3 telemetry), not the product shader",
+        "avatar_distribution": "build_and_test_local_only"
+      },
+      "evidence": [
+        {
+          "path": "trial4.decoded.json",
+          "sha256": "475f781c6bc5abcf4497c58227fd281a1a5c2a0a315e2294be514fdc8be08a61"
+        },
+        {
+          "path": "trial1.decoded.json",
+          "sha256": "f5961feacbfad4bda2ddc872a4acbe20b77192f102d3ba1df247860dc8bf93e4"
+        },
+        {
+          "path": "trial2.decoded.json",
+          "sha256": "89ab1b89c87fa066db88c716c9de97ae35db4fe61e54e5c735a6d1078ecb1cca"
+        },
+        {
+          "path": "verdicts-p4.json",
+          "sha256": "c1fe24db25bd2d7570d464edec718b8f1e97cc07709a72b836edc0ef79581fa0"
+        },
+        {
+          "path": "attestation.json",
+          "sha256": "7b01d5fcd5e10b6305d0be50be08271c374f7ab727dd389b3f46a83b171b3d52"
+        }
+      ],
+      "notes": "Partial result: first person with Head Chop does not break the chest card (effect on, correct draw position, |n| = world scale).",
+      "check_notes": {
+        "first_person": "capture 3 card 26 (normal pass, Head Chop active): effect on, draw position = screen camera",
+        "mirror_control": "captures 1-2 at the same place in the mirror (mirror mode 2): capture 1 cards 20-25, capture 2 cards 20, 21, 23-25 decoded; the head is visible in the mirror",
+        "keep_head_off": "the normal Head Chop state (= Keep Head OFF; P4 has no Keep Head toggle): chest card 26 valid with effect on and draw position = screen camera; no head card was decoded directly in first person (0), consistent with the head being hidden, but the hiding itself was not recorded separately",
+        "keep_head_on": "P4 has no Keep Head toggle; not measured",
+        "proxy_tracking": "not applicable after K-070 (no proxy); not measured",
+        "effect_off": "no OFF reference capture in P4"
+      }
+    },
+    {
+      "id": "V8",
+      "condition": "Two observers",
+      "status": "NOT RUN",
+      "checks": {
+        "observer_a": null,
+        "observer_b": null,
+        "same_avatar": null,
+        "same_time": null,
+        "independent_angles": null
+      },
+      "provenance": null,
+      "evidence": [],
+      "notes": "NOT RUN in P4 (VR, Face Mirror, two observers or the no-stereo-array path were not captured). NOT RUN is not FAIL."
+    },
+    {
+      "id": "V9",
+      "condition": "Actual path without stereo arrays",
+      "status": "NOT RUN",
+      "checks": {
+        "actual_path_without_arrays": null,
+        "explicit_invalid_status": null,
+        "no_silent_fallback": null
+      },
+      "provenance": null,
+      "evidence": [],
+      "notes": "NOT RUN in P4 (VR, Face Mirror, two observers or the no-stereo-array path were not captured). NOT RUN is not FAIL."
+    },
+    {
+      "id": "V10",
+      "condition": "Head / body / avatar scale",
+      "status": "INCONCLUSIVE",
+      "checks": {
+        "head_rotation": true,
+        "body_rotation": null,
+        "avatar_scale": null,
+        "proxy_tracking": null
+      },
+      "provenance": {
+        "source": "VRChatClient",
+        "client_version": "2026.4.2p1-1954-15415d008d-Release (Unity 6000.0.67f1-DWR, Steam, standalonewindows, Direct3D 11.0 [level 11.1])",
+        "session_label": "2026-12-04 P4 Desktop re-capture (r2)",
+        "capture_method": "Windows screen capture (PNG 1920x1041) of the VRChat Desktop window",
+        "human_operator_attestation": "owner (attestation.json). Captures by the owner in VRChat Desktop with the P4 diagnostic avatar (Build & Test, not uploaded); visual items answered from memory about 30 minutes after captures 1-3; tile colours measured from the images with the owner's approval.",
+        "diagnostic": "P4 card shader (VLP3 telemetry), not the product shader",
+        "avatar_distribution": "build_and_test_local_only"
+      },
+      "evidence": [
+        {
+          "path": "trial1.decoded.json",
+          "sha256": "f5961feacbfad4bda2ddc872a4acbe20b77192f102d3ba1df247860dc8bf93e4"
+        },
+        {
+          "path": "trial2.decoded.json",
+          "sha256": "89ab1b89c87fa066db88c716c9de97ae35db4fe61e54e5c735a6d1078ecb1cca"
+        },
+        {
+          "path": "verdicts-p4.json",
+          "sha256": "c1fe24db25bd2d7570d464edec718b8f1e97cc07709a72b836edc0ef79581fa0"
+        },
+        {
+          "path": "attestation.json",
+          "sha256": "7b01d5fcd5e10b6305d0be50be08271c374f7ab727dd389b3f46a83b171b3d52"
+        }
+      ],
+      "notes": "Partial result: the head frame follows the head relative to the chest at a fixed mirror; the scale is carried by the normal length at one non-unit scale (a change of scale was not captured).",
+      "check_notes": {
+        "head_rotation": "P4 P1 PASS: head card frame Pitch change 9.32 deg vs chest card 0.22 deg (R = 9.10 deg >= 5 deg), same place and scale",
+        "body_rotation": "not measured (the body was not turned between captures)",
+        "avatar_scale": "not measured as a change of scale. One non-unit scale only (world scale 1.2045): H1 (model matrix columns 1.000) and P2 (|n| / world scale = 1.000; Renderer x100 gives 1.0002). A second scale was not captured.",
+        "proxy_tracking": "not applicable after K-070 (no proxy); not measured"
+      }
+    }
+  ],
+  "linked_protocol": "experiments/VRCClientValidation/README.md (V1-V10); P4 criteria: experiments/VRCClientValidationP4/CRITERIA.md"
+}
