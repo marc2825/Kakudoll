@@ -45,8 +45,9 @@ def near(value, want, tolerance=RATIO):
     return value is not None and want and abs(math.log(value / want)) <= math.log(1 + tolerance)
 
 
-def verdict(status, why, **values):
-    return {"verdict": status, "why": why, **values}
+def verdict(result, why, **values):
+    # Not "status": card 24's values include the decoded status byte (the first client trial crashed here).
+    return {"verdict": result, "why": why, **values}
 
 
 def judge(c1, c2, c3, attestation, c1b=None):

@@ -1,0 +1,212 @@
+"""P4 unit tests (NumPy only): card 26 layout (read from the Unity setup code), the P4 judge and the preflight checks.
+
+The card protocol and decoder are P3's (experiments/VRCClientValidationP3, tested there); these tests cover what P4 adds.
+"""
+from __future__ import annotations
+
+import math
+import re
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "VRCClientValidationP3"))
+import collect_preflight_p4 as collect  # noqa: E402
+import judge_captures_p4 as judge  # noqa: E402
+
+SETUP = (HERE / "Overlay/Editor/ClientP4Setup.cs").read_text(encoding="utf-8")
+BASE = (HERE.parent / "VRCClientValidation/Overlay/Editor/ClientAvatarAssets.cs").read_text(encoding="utf-8")
+
+
+def vector(pattern, text):
+    m = re.search(pattern + r"\s*=?\s*new Vector3\(([^)]*)\)", text)
+    assert m, pattern
+    return np.array([float(v.strip().rstrip("f")) for v in m.group(1).split(",")])
+
+
+CARD26 = vector(r"\[26\]", SETUP)
+CARD24 = vector(r"\[24\]", SETUP)
+TARGET = vector(r"FirstPersonTarget", SETUP)
+VIEW = vector(r"descriptor\.ViewPosition", BASE)
+HEAD = vector(r"Add\(HumanBodyBones\.Head,human\[HumanBodyBones\.Neck\],", BASE.replace("new Vector3", "=new Vector3"))
+CHEST = vector(r"Add\(HumanBodyBones\.Chest,human\[HumanBodyBones\.Spine\],", BASE.replace("new Vector3", "=new Vector3"))
+W, H = (float(v.rstrip("f")) for v in re.search(r"CardWidth = ([\d.]+f), CardHeight = ([\d.]+f)", SETUP).groups())
+SIZE = float(re.search(r"SizeFactor\(int id\) => id == 26 \? ([\d.]+)f", SETUP).group(1))
+CELL = 0.010 * SIZE                               # 10 mm cells at full size
+BASE_WALL_Z = float(re.search(r"1\.19f,\.(\d+)f\)", BASE).group(1)) / 100   # the base avatar's diagnostic cards 0 and 1 (z = 0.23)
+
+
+def look_rotation(forward, up):
+    """Unity Quaternion.LookRotation as a matrix (columns = right, up, forward; right = Cross(up, forward))."""
+    f = forward / np.linalg.norm(forward)
+    r = np.cross(up, f); r /= np.linalg.norm(r)
+    return np.column_stack([r, np.cross(f, r), f])
+
+
+R26 = look_rotation(TARGET - CARD26, np.array([0.0, 0.0, 1.0]))
+CORNERS = [CARD26 + R26 @ np.array([sx * W * SIZE / 2, sy * H * SIZE / 2, 0]) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def pitched(angle_deg, pivot=True):
+    """Eye and view axis when looking down by angle_deg (desktop): the eye turns about the head bone, or stays (pivot=False)."""
+    a = math.radians(angle_deg)
+    rot = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])   # Unity Euler(+x): forward goes down
+    eye = HEAD + rot @ (VIEW - HEAD) if pivot else VIEW
+    return eye, rot @ np.array([0.0, 0.0, 1.0]), rot @ np.array([0.0, 1.0, 0.0])
+
+
+class Card26LayoutTests(unittest.TestCase):
+    def test_faces_the_view_and_reads_unmirrored(self):
+        for angle in (0, 70, 75, 80):
+            for pivot in (True, False):
+                eye = pitched(angle, pivot)[0]
+                off = math.degrees(math.acos(np.dot(R26[:, 2], (eye - CARD26) / np.linalg.norm(eye - CARD26))))
+                self.assertLess(off, 15, (angle, pivot))
+        # Same orientation as the P3 front-view preflight (decoded as not mirrored): uv.x grows to screen right, uv.y to screen up.
+        eye = VIEW
+        forward = (CARD26 - eye) / np.linalg.norm(CARD26 - eye)
+        cam = look_rotation(forward, np.array([0.0, 0.0, 1.0]))
+        self.assertLess(np.dot(R26[:, 0], cam[:, 0]), 0)        # card +x -> uv.x decreases (uv = 1 - q.x)
+        self.assertGreater(np.dot(R26[:, 1], cam[:, 1]), 0)
+
+    def test_cell_size_on_a_1080p_screen(self):
+        for fov in (60, 75):                                    # default vertical view, and a wider setting
+            focal = 540 / math.tan(math.radians(fov / 2))
+            for angle in (70, 75, 80):                              # the angles of the first-person preflight images
+                for pivot in (True, False):
+                    eye, axis, up = pitched(angle, pivot)
+                    px = focal * CELL / np.linalg.norm(CARD26 - eye)
+                    self.assertGreater(px, 4.0, (fov, angle, pivot))       # decoder limit 2.5 px; the P3 trial decoded 2.5-7 px
+                    for corner in CORNERS:                                  # the whole card is in the frame
+                        d = corner - eye
+                        self.assertLess(abs(math.degrees(math.atan2(np.dot(d, up), np.dot(d, axis)))), fov / 2 - 1, (fov, angle, pivot))
+
+    def test_does_not_cover_board_cards_and_is_not_blocked(self):
+        self.assertTrue(all(c[2] < CARD24[2] - 0.01 for c in CORNERS))      # behind the board: cannot cover cards 20-25 in the mirror
+        # In front of the base avatar's diagnostic cards (the first P4 preflight: a card crossing them was cut in half), so no sight
+        # line from the eye (z < 0.23) to card 26 crosses them.
+        self.assertTrue(all(c[2] < BASE_WALL_Z - 0.01 for c in CORNERS))
+        chest_front = CHEST[2] + 0.16 / 2                                    # base avatar chest box (0.28 x 0.25 x 0.16)
+        self.assertTrue(all(c[2] > chest_front + 0.01 for c in CORNERS))
+        # Up to 80 deg. Looking straight down (85 deg) the base avatar's eye, 15 cm in front of and 6 cm above the head bone, reaches
+        # the top front edge of its own chest box; CAPTURE_PROCEDURE.md asks to stop when card 26 is near the middle of the screen.
+        for angle in (60, 70, 75, 80):
+            eye = pitched(angle)[0]
+            for corner in CORNERS:
+                for t in np.linspace(0, 1, 50):
+                    p = eye + t * (corner - eye)
+                    self.assertLess(p[2], CARD24[2])                         # the sight line stays on this side of the board
+                    if abs(p[1] - CHEST[1]) < 0.125 and abs(p[0]) < 0.14:
+                        self.assertGreater(p[2], chest_front)                 # and outside the chest box
+
+
+def entry(card_id, mirrored, **fields):
+    base = dict(mirror_mode=2 if mirrored else 0, camera_mode=0, view_valid=1, d_mirror=0.0, d_screen=1.8 if mirrored else 0.0, d_photo=0.0,
+                col_x=1.0, col_y=1.0, col_z=1.0, normal_len=1.2, world_scale=1.2, pitch=0.0, status=58, stereo=0, ipd=0.0)
+    base.update(fields)
+    return {"card_id": card_id, "mirrored": mirrored, "px_per_cell": 7.0, "fields": base}
+
+
+def mirror_capture(head_pitch, chest_pitch, d_screen=1.8, scale=1.2):
+    return {"cards": [entry(20, True, pitch=head_pitch, d_screen=d_screen, normal_len=scale, world_scale=scale),
+                      entry(21, True, world_scale=scale), entry(22, True, normal_len=100 * scale, world_scale=scale),
+                      entry(25, True, pitch=chest_pitch, d_screen=d_screen, normal_len=scale, world_scale=scale)]}
+
+
+class JudgeTests(unittest.TestCase):
+    def test_no_evidence_is_unassessed(self):
+        out = judge.judge(None, None, None, None, None, None)
+        self.assertTrue(all(v["verdict"] == "UNASSESSED" for v in out.values() if isinstance(v, dict)))
+        self.assertFalse(out["attestation_complete"])
+
+    def test_p1_uses_the_change_between_captures(self):
+        # Untilted geometry: the chest frame sees the mirror camera about 9 deg higher than the head frame in BOTH captures.
+        level = mirror_capture(2.0, 11.2)
+        down = mirror_capture(17.0, 10.6)                     # head tilted about 15 deg, the eye moved a little
+        self.assertEqual(judge.judge(level, down, None, None, None, None)["P1"]["verdict"], "PASS")
+        # A single-capture difference would pass this (|0.5 - 11| > 10 deg) although nothing turned between the captures: P4 must not.
+        same = mirror_capture(0.5, 11.0)
+        out = judge.judge(same, same, None, None, None, None)["P1"]
+        self.assertEqual(out["verdict"], "UNASSESSED")
+        self.assertAlmostEqual(out["relative_deg"], 0.0)
+        tilted = {"capture2": {"head_tilt_visible_in_mirror": True}}
+        self.assertEqual(judge.judge(same, same, None, None, None, tilted)["P1"]["verdict"], "FAIL")
+        self.assertEqual(judge.judge(level, mirror_capture(-8.0, 11.0), None, None, None, None)["P1"]["verdict"], "FAIL")
+
+    def test_p1_needs_the_same_place_and_scale(self):
+        level, down = mirror_capture(2.0, 11.2), mirror_capture(17.0, 10.6, d_screen=1.2)
+        self.assertEqual(judge.judge(level, down, None, None, None, None)["P1"]["verdict"], "UNASSESSED")
+        down = mirror_capture(17.0, 10.6, scale=1.0)
+        self.assertEqual(judge.judge(level, down, None, None, None, None)["P1"]["verdict"], "UNASSESSED")
+        self.assertEqual(judge.judge(level, None, None, None, None, None)["P1"]["verdict"], "UNASSESSED")
+
+    def test_p3_trial_capture_as_capture1(self):
+        # Decoded values of the 2026-12-04 desktop trial (P3 avatar, scale 1.2012, mirror): P2 and H1 hold, mirror view mode 2.
+        s = 1.2012
+        trial = {"cards": [entry(20, True, normal_len=1.201, world_scale=s, pitch=9.3), entry(21, True, normal_len=1.201, world_scale=s),
+                           entry(22, True, normal_len=120.15, world_scale=s), entry(24, True, normal_len=1.201, world_scale=s),
+                           entry(25, True, world_scale=s, pitch=11.1)]}
+        out = judge.judge(trial, None, None, None, None, None)
+        self.assertEqual([out[k]["verdict"] for k in ("capture1_scale", "P2", "H1_H2", "view_desktop_mirror", "P1")],
+                         ["PASS", "PASS", "PASS", "PASS", "UNASSESSED"])
+        self.assertEqual(out["H1_H2"]["answer"], "H1")
+        self.assertEqual((out["MC-1"]["verdict"], out["MC-1"]["status"]), ("UNASSESSED", 58))   # card 24 decoded; no receiver attested
+        normalised = {"cards": [entry(20, True, normal_len=1.0, world_scale=s), entry(21, True, world_scale=s), entry(22, True, normal_len=100.0, world_scale=s)]}
+        self.assertEqual(judge.judge(normalised, None, None, None, None, None)["P2"]["verdict"], "FAIL")
+
+    def test_first_person_card_26(self):
+        direct = {"cards": [entry(26, False, d_screen=0.0004)]}
+        out = judge.judge(None, None, direct, None, None, None)
+        self.assertEqual((out["view_normal_pass_and_head_chop"]["verdict"], out["P2_first_person"]["verdict"]), ("PASS", "PASS"))
+        self.assertEqual(judge.judge(None, None, {"cards": [entry(26, True)]}, None, None, None)["view_normal_pass_and_head_chop"]["verdict"], "UNASSESSED")
+        self.assertEqual(judge.judge(None, None, {"cards": [entry(25, False)]}, None, None, None)["view_normal_pass_and_head_chop"]["verdict"], "UNASSESSED")
+        wrong_pass = {"cards": [entry(26, False, mirror_mode=2)]}
+        self.assertEqual(judge.judge(None, None, wrong_pass, None, None, None)["view_normal_pass_and_head_chop"]["verdict"], "FAIL")
+        normalised = {"cards": [entry(26, False, normal_len=1.0)]}
+        self.assertEqual(judge.judge(None, None, normalised, None, None, None)["P2_first_person"]["verdict"], "FAIL")
+        scale_one = {"cards": [entry(26, False, normal_len=1.0, world_scale=1.0)]}
+        self.assertEqual(judge.judge(None, None, scale_one, None, None, None)["P2_first_person"]["verdict"], "UNASSESSED")
+
+    def test_camera_and_vr_captures(self):
+        photo = {"cards": [entry(20, False, camera_mode=1, d_photo=0.0002)]}
+        self.assertEqual(judge.judge(None, None, None, photo, None, None)["view_handheld_camera"]["verdict"], "PASS")
+        down, mirror = {"cards": [entry(26, False, stereo=1, ipd=0.063)]}, {"cards": [entry(20, True, mirror_mode=1, d_mirror=0.0316)]}
+        out = judge.judge(None, None, None, None, judge.merge(down, mirror), None)
+        self.assertEqual((out["VR_stereo"]["verdict"], out["view_VR_mirror"]["verdict"]), ("PASS", "PASS"))
+        self.assertEqual(judge.judge(None, None, None, None, judge.merge(None, mirror), None)["VR_stereo"]["verdict"], "UNASSESSED")
+        self.assertIsNone(judge.merge(None, None))
+
+
+class PreflightCheckTests(unittest.TestCase):
+    EXPECTED = {"card26": {"column_length_H1": 1.0, "normal_length_per_avatar_scale": 1.0, "world_scale_per_avatar_scale": 1.0, "s1_ratio": 1.0}}
+    VIEW = {"card": 26, "avatar_scale": 1.0, "head_proxy_view": [0.0, 80.0]}
+
+    def payload(self, card_id=26, **change):
+        p = dict(card_id=card_id, col_x=1.0, col_y=1.0, col_z=1.0, normal_len=1.0, world_scale=1.0, s1_ratio=1.0, yaw=0.0, pitch=80.0,
+                 mirror_mode=0, camera_mode=0, face_mirror=0, stereo=0, eye_index=2, d_mirror=0.0, d_screen=0.0, d_photo=0.0,
+                 d_mid_screen=0.0, ipd=0.0, status=10, view_valid=1)
+        p.update(change)
+        return p
+
+    def test_first_person_checks(self):
+        good = [{"payload": self.payload(), "mirrored": False}]
+        self.assertEqual(collect.check_first_person(self.VIEW, good, self.EXPECTED), [])
+        self.assertTrue(collect.check_first_person(self.VIEW, [], self.EXPECTED))
+        self.assertTrue(collect.check_first_person(self.VIEW, good * 2, self.EXPECTED))
+        self.assertTrue(collect.check_first_person(self.VIEW, [{"payload": self.payload(), "mirrored": True}], self.EXPECTED))
+        self.assertTrue(collect.check_first_person(self.VIEW, good + [{"payload": self.payload(21), "mirrored": False}], self.EXPECTED))
+        self.assertTrue(collect.check_first_person(self.VIEW, [{"payload": self.payload(pitch=70.0), "mirrored": False}], self.EXPECTED))
+
+    def test_isolated_card_must_not_be_mirrored(self):
+        decoded = {"accepted": True, "mirrored": True, "payload": self.payload()}
+        self.assertEqual(collect.check_card_image(self.VIEW, decoded, self.EXPECTED), ["seen mirrored"])
+        decoded["mirrored"] = False
+        self.assertEqual(collect.check_card_image(self.VIEW, decoded, self.EXPECTED), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

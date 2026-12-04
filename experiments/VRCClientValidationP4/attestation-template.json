@@ -1,0 +1,55 @@
+{
+  "protocol": "P4 (VLP3 v1 cards; experiments/VRCClientValidationP4/CRITERIA.md, frozen 2026-12-04)",
+  "operator": "",
+  "date": "",
+  "client_build": "",
+  "avatar": "ClientDiagnosticP4 (Build & Test only, not uploaded)",
+  "capture1": {
+    "file_sha256": "",
+    "mode": "Desktop",
+    "method": "Windows screen capture (PNG, not the VRChat camera), looking level at the mirror",
+    "avatar_scale_setting": null,
+    "distance_to_mirror_m": null,
+    "material_contacts_receiver": false,
+    "notes": ""
+  },
+  "capture2": {
+    "file_sha256": "",
+    "method": "Windows screen capture right after capture 1, same place and scale, looking down about 30 deg in the mirror (PNG)",
+    "looked_down_deg": null,
+    "head_tilt_visible_in_mirror": null,
+    "notes": ""
+  },
+  "capture3": {
+    "file_sha256": "",
+    "method": "Windows screen capture right after capture 2, same place, looking down until card 26 is in the middle of the screen (PNG)",
+    "card26_fully_visible": null,
+    "notes": ""
+  },
+  "capture4": {
+    "file_sha256": "",
+    "method": "VRChat handheld camera photo with the mirror in view (PNG)",
+    "vr_or_desktop": "",
+    "notes": ""
+  },
+  "capture5a": {
+    "file_sha256": "",
+    "method": "SteamVR mirror view (both eyes), looking down at card 26 (PNG)",
+    "headset": "",
+    "notes": ""
+  },
+  "capture5b": {
+    "file_sha256": "",
+    "method": "SteamVR mirror view (both eyes), in front of the mirror (PNG)",
+    "notes": ""
+  },
+  "visual": {
+    "long_arm_centred": null,
+    "aiming_rings_concentric": null,
+    "s1_tile_colour": null,
+    "negative_tile_colour": null,
+    "blink_seen": null,
+    "proof_texture_seen": null
+  },
+  "deviations_from_procedure": ""
+}

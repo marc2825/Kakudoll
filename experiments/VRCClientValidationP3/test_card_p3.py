@@ -152,6 +152,15 @@ class CaptureToolTests(unittest.TestCase):
         normalised = {"cards": [entry(20, True, world_scale=s), entry(21, True, world_scale=s), entry(22, True, normal_len=100.0, world_scale=s)]}
         self.assertEqual(judge.judge(normalised, None, None, None)["P2"]["verdict"], "FAIL")
 
+    def test_judge_with_card_24_decoded(self):
+        # The first client trial (2026-12-04) decoded card 24 and the judge crashed: verdict() took the status byte as its own argument.
+        import judge_captures_p3 as judge
+        fields = dict(mirror_mode=2, camera_mode=0, view_valid=1, d_mirror=0.0, d_screen=1.8, col_x=1.0, col_y=1.0, col_z=1.0,
+                      normal_len=1.2, world_scale=1.2, pitch=0.0, status=58)
+        capture = {"cards": [{"card_id": 24, "mirrored": True, "fields": fields}]}
+        self.assertEqual(judge.judge(capture, None, None, None)["MC-1"]["status"], 58)
+        self.assertEqual(judge.judge(capture, None, None, {"capture1": {"material_contacts_receiver": True}})["MC-1"]["verdict"], "FAIL")
+
 
 if __name__ == "__main__":
     unittest.main()

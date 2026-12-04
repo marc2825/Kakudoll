@@ -1,0 +1,16 @@
+{
+  "experiment": "P4 client diagnostic overlay (VLP3 cards, CRC-32; first-person card 26)",
+  "repository_commit": "b18d0db4a1ad4c04e4b645e0110220435056e198",
+  "overlay_uncommitted_changes": true,
+  "unity": "2022.3.22f1",
+  "sdk": "3.10.5",
+  "overlay_sha256": {
+    "Assets/HeadFrame/ClientP3Card.cginc": "adbec4dffa2e3392571b41aba88bda5516919011bfc08684b9363b4f5888804f",
+    "Assets/HeadFrame/ClientP3Card.shader": "ff17594d018a6204e113bee3c1ef4cb93992dbd6f135c8185e492b2ec351d7fe",
+    "Assets/HeadFrame/Editor/P4/ClientP4Setup.cs": "a6b07ae5e62ba9eba4aef3f0057ca57a7ef6bd3faed9e4d659d7303b41da19d1"
+  },
+  "base": "experiments/VRCClientValidation (frozen, unchanged)",
+  "client_results": "NOT RUN",
+  "authentication": "human only",
+  "upload": "not authorized"
+}

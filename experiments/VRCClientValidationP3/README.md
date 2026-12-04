@@ -1,5 +1,9 @@
 # P3 実機診断（VLP3 card）
 
+**P4（[../VRCClientValidationP4/README.md](../VRCClientValidationP4/README.md)）で作り直した。次の撮影は P4 で行う。**
+2026-12-04 に、このアバターで VRChat Desktop の試し撮りをした（手順どおりの撮影ではない。[記録](results/2026-12-04-vrchat-desktop-trial/README.md)）。
+鏡の pass で P2・H1・鏡の視点が PASS、P1・一人称は UNASSESSED。P1 の測り方と、一人称で card 25 が読めないことが P3 の弱点と分かった。
+
 状態（2026-12-02）: **VRChat クライアントでの項目はすべて未実施**。作ったのは、診断アバター（Unity Editor の preflight まで）、
 card の符号化と復号器、合成画像での復号器の受け入れ試験、判定基準（[CRITERIA.md](CRITERIA.md)、凍結）、撮影の手順（[CAPTURE_PROCEDURE.md](CAPTURE_PROCEDURE.md)、撮影 3 回・4 枚（撮影 1 は 30° と 50° の 2 枚）・約 1 時間）。
 Material Contacts の card（MC-1〜MC-4）は、VRChat SDK 3.10.6 以上の分離プロジェクトが要るため **未実施**（card 24 の Material だけ作った。receiver は付けていない）。
@@ -62,7 +66,8 @@ Material Contacts の card（MC-1〜MC-4）は、VRChat SDK 3.10.6 以上の分�
 | 2 回目 | **FAIL** | card 24 / 24 PASS、marker 0 / 4（球と照準の輪が描かれない。Unity が skinning 後の、Shader で動かす前の頂点で Renderer をカリングしていた。VRChat でも同じことが起きうる） | 同上 |
 | 3 回目（Renderer の bounds を固定） | **PASS** | 28 / 28（card 24、marker 4: 長い腕の球は輪の中心から 0.0 px（スケール 1・2）、照準の輪は頭部の投影から 0.23・0.83 px） | 同上（球は輪の半径の 10 % 以内、照準の輪は 2 px 以内） |
 | Player 用の Shader のコンパイル（AssetBundle） | **PASS** | | |
-| VRChat クライアント | **未実施** | | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（2026-12-04 の試し撮り、Desktop、証明なし） | 一部 | scale・P2・H1 / H2（H1）・鏡の視点が PASS。P1・通常の pass・MC・Camera・VR・目視は UNASSESSED（[記録](results/2026-12-04-vrchat-desktop-trial/README.md)） | [CRITERIA.md](CRITERIA.md) |
+| VRChat クライアント（手順どおりの撮影） | **未実施**（P4 で行う） | | [CRITERIA.md](CRITERIA.md) |
 | Material Contacts（SDK 3.10.6 以上） | **未実施** | | |
 
 結果のフォルダ: [results/](results/)（合成の試験は JSON、preflight は画像・summary.json・SHA256SUMS）。
