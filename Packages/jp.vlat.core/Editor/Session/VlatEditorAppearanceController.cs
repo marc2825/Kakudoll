@@ -231,7 +231,9 @@ namespace VLat.Editor.Authoring
                 track.Interpolation, track.SupportStart, track.SupportEnd, Array.Empty<AppearanceKey>(),
                 string.IsNullOrEmpty(track.Semantic) ? null : track.Semantic, track.PitchSupportStart, track.PitchSupportEnd));
             copy.Name = track.Name;
-            foreach (var key in track.Keys) copy.Keys.Add(key?.Copy());
+            // 1対1の置き換えなので、トラックとキーのidentityを引き継ぐ（格子の操作で選択が外れないように）。
+            copy.AdoptIdentity(track.EditorIdentity);
+            foreach (var key in track.Keys) copy.Keys.Add(key?.Copy(keepIdentity: true));
             return copy;
         }
 

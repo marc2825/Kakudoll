@@ -3,6 +3,8 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 using Newtonsoft.Json.Linq;
+using VLat.Core.Model;
+using VLat.Core.Validation;
 using System.Text;
 
 namespace VLat.Editor.Authoring
@@ -212,15 +214,25 @@ namespace VLat.Editor.Authoring
             if (document.KeyformGroups.Count > 1) throw new InvalidDataException("RecoveryのKeyform能力が未対応です。");
             foreach (var group in document.KeyformGroups)
             {
-                if (group == null || group.Keys == null || group.Keys.Count < 1 || group.Keys.Count > 16 ||
-                    group.CoordinateSpace != "bind-mesh-local" || group.Interpolation != "yaw-smoothstep")
+                if (group == null || group.Keys == null || group.Keys.Count < 1 || group.Keys.Count > VlatValidator.MaximumKeyformKeys)
                     throw new InvalidDataException("RecoveryのKeyform形式が不正または未対応です。");
-                foreach (var key in group.Keys)
+                var keys = new YawKeyform[group.Keys.Count];
+                for (var k = 0; k < keys.Length; k++)
                 {
+                    var key = group.Keys[k];
                     if (key == null || key.Deltas == null) throw new InvalidDataException("Recoveryのキーが不正です。");
                     if (key.SerializationError != null)
                         throw new InvalidDataException("Recoveryのキー差分が不正です: " + key.SerializationError);
+                    keys[k] = new YawKeyform(key.Yaw, null, key.Pitch);
                 }
+                // 補間（Yawだけ・Pitchの格子）・座標系・角度の契約はCoreの検証に任せる（文字列の比較で新しい補間を拒否しない）。
+                // 未bindの編集中も復元できるよう、meshBinding・topologyHashは仮の値で検証する（保存時の検証は別にある）。
+                var definition = new KeyformGroup(string.IsNullOrEmpty(group.Id) ? "recovery" : group.Id, Math.Max(0, group.MeshBinding),
+                    "sha256:" + new string('0', 64), group.CoordinateSpace, group.Interpolation, group.SupportStart, group.SupportEnd, keys,
+                    group.PitchSupportStart, group.PitchSupportEnd);
+                foreach (var diagnostic in VlatValidator.ValidateKeyformDefinition(definition))
+                    if (diagnostic.Severity == VlatDiagnosticSeverity.Error)
+                        throw new InvalidDataException("RecoveryのKeyform形式が不正または未対応です: " + diagnostic.Message);
             }
         }
 

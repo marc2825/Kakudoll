@@ -22,6 +22,13 @@ namespace VLat.Editor.Authoring
         [NonSerialized] private string _serializationError;
 
         internal string EditorIdentity => VlatAuthoringIdentity.Ensure(ref _editorIdentity);
+
+        /// <summary>1対1で置き換える複製に、元のEditor内のidentity（選択・ドラッグの基準）を引き継ぎます。</summary>
+        internal void AdoptIdentity(string identity)
+        {
+            if (!string.IsNullOrEmpty(identity)) _editorIdentity = identity;
+        }
+
         internal double Yaw { get => _yaw; set => _yaw = value; }
         internal double? Pitch
         {
@@ -105,6 +112,13 @@ namespace VLat.Editor.Authoring
         [SerializeField] private List<VlatAuthoringKeyform> _keys = new List<VlatAuthoringKeyform>();
 
         internal string EditorIdentity => VlatAuthoringIdentity.Ensure(ref _editorIdentity);
+
+        /// <summary>1対1で置き換える複製に、元のEditor内のidentityを引き継ぎます。</summary>
+        internal void AdoptIdentity(string identity)
+        {
+            if (!string.IsNullOrEmpty(identity)) _editorIdentity = identity;
+        }
+
         internal string Id { get => _id; set => _id = value; }
         internal int MeshBinding { get => _meshBinding; set => _meshBinding = value; }
         internal string TopologyHash { get => _topologyHash; set => _topologyHash = value; }

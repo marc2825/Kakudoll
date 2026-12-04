@@ -252,12 +252,19 @@ namespace VLat.Editor.Authoring
             return true;
         }
 
-        private static bool SamePositions(IReadOnlyList<VlatAuthoringVertexDelta> left, IReadOnlyList<VlatAuthoringVertexDelta> right)
+        // 位置差分だけを比べる。法線差分だけの頂点（位置差分0）は位置の確定と関係しない（SetKeyformPositionsは法線差分を保つ）。
+        private static bool SamePositions(IReadOnlyList<VlatAuthoringVertexDelta> current, IReadOnlyList<VlatAuthoringVertexDelta> positions)
         {
-            if (left.Count != right.Count) return false;
-            for (var i = 0; i < left.Count; i++)
-                if (left[i].VertexIndex != right[i].VertexIndex || !left[i].PositionDelta.Equals(right[i].PositionDelta)) return false;
-            return true;
+            int i = 0, j = 0;
+            while (true)
+            {
+                while (i < current.Count && current[i].PositionDelta.Equals(Vector3.zero)) i++;
+                while (j < positions.Count && positions[j].PositionDelta.Equals(Vector3.zero)) j++;
+                if (i >= current.Count || j >= positions.Count) return i >= current.Count && j >= positions.Count;
+                if (current[i].VertexIndex != positions[j].VertexIndex || !current[i].PositionDelta.Equals(positions[j].PositionDelta)) return false;
+                i++;
+                j++;
+            }
         }
 
         private static bool HasKeyformPositions(VlatAuthoringKeyformGroup group)
@@ -276,12 +283,20 @@ namespace VLat.Editor.Authoring
         private bool ValidateKeyformAngles(VlatAuthoringKeyformGroup group, string id, double start, double end,
             List<double> yaws, int editedKeyIndex = -1)
         {
-            yaws.Sort();
             var keys = new YawKeyform[yaws.Count];
-            for (var k = 0; k < keys.Length; k++) keys[k] = new YawKeyform(yaws[k], null);
+            if (group.UsesPitch && yaws.Count == group.Keys.Count)
+            {
+                // Pitchの格子: キーの並び（段ごとにYaw昇順）とPitchをそのまま使う（並べ替えると格子が崩れる）。
+                for (var k = 0; k < keys.Length; k++) keys[k] = new YawKeyform(yaws[k], null, group.Keys[k].Pitch);
+            }
+            else
+            {
+                yaws.Sort();
+                for (var k = 0; k < keys.Length; k++) keys[k] = new YawKeyform(yaws[k], null);
+            }
             // 未bindingの編集中も角度編集は可能。ここでは角度契約だけをCoreで検証する。
             var definition = new KeyformGroup(id, 0, "sha256:" + new string('0', 64),
-                group.CoordinateSpace, group.Interpolation, start, end, keys);
+                group.CoordinateSpace, group.Interpolation, start, end, keys, group.PitchSupportStart, group.PitchSupportEnd);
             var diagnostics = VlatValidator.ValidateKeyformDefinition(definition);
             if (!VlatAuthoringResultUtility.ContainsError(diagnostics)) return true;
             var related = new List<VlatDiagnostic>(diagnostics.Count);

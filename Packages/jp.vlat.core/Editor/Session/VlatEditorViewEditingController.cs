@@ -464,10 +464,12 @@ namespace VLat.Editor.Authoring
             return Math.Max(1, columns);
         }
 
-        private static VlatAuthoringKeyform CopyKey(VlatAuthoringKeyform key, double? pitch)
+        // keepIdentity: 1対1の複製（グループの丸ごとの差し替え）ならidentityを引き継ぐ。段を作るための複製（1つのキーから複数）では引き継がない。
+        private static VlatAuthoringKeyform CopyKey(VlatAuthoringKeyform key, double? pitch, bool keepIdentity = false)
         {
             var copy = new VlatAuthoringKeyform { Yaw = key.Yaw, Pitch = pitch };
             foreach (var d in key.Deltas) copy.Deltas.Add(d.Copy());
+            if (keepIdentity) copy.AdoptIdentity(key.EditorIdentity);
             return copy;
         }
 
@@ -480,7 +482,8 @@ namespace VLat.Editor.Authoring
                 SupportStart = group.SupportStart, SupportEnd = group.SupportEnd,
             };
             if (group.PitchSupportStart.HasValue) { copy.PitchSupportStart = group.PitchSupportStart; copy.PitchSupportEnd = group.PitchSupportEnd; }
-            if (includeKeys) foreach (var key in group.Keys) copy.Keys.Add(CopyKey(key, key.Pitch));
+            copy.AdoptIdentity(group.EditorIdentity);
+            if (includeKeys) foreach (var key in group.Keys) copy.Keys.Add(CopyKey(key, key.Pitch, keepIdentity: true));
             return copy;
         }
 
