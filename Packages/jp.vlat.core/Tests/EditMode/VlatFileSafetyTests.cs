@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using VLat.Core.Model;
@@ -406,6 +407,37 @@ namespace VLat.Tests.Edit
 
             AssertNoSidecars();
             Assert.That(VlatSerializer.RecoverInterruptedSave(jsonPath).Outcome, Is.EqualTo(VlatInterruptedSaveOutcome.None));
+        }
+
+        /// <summary>
+        /// binが変わらない上書き保存（JSONだけが変わる）を、何も置き換わる前に中断したとき、次回Loadが「組み合わせが一致しない」と
+        /// エラーにせず、保存前の内容を警告つきで読み、復旧で保存前の内容へ戻ることを検証します（変わらないbinを「保存後」と数えない）。
+        /// </summary>
+        [TestCase("JournalWritten", 0)]
+        [TestCase("Staged", 1)]
+        public void Save_InterruptedWithUnchangedBinIsNotReportedAsTorn(string stepName, int index)
+        {
+            var step = (VlatSaveStep)Enum.Parse(typeof(VlatSaveStep), stepName);
+            var jsonPath = Path.Combine(_directory, "same-bin.vlat.json");
+            var bin = new byte[] { 3, 3, 3, 3 };
+            Assert.That(VlatSerializer.Save(jsonPath, CreateDocument("Old", new VlatBuffer("same-bin.vlat.bin", 4)), new[] { bin }).Success, Is.True);
+            var oldJson = File.ReadAllBytes(jsonPath);
+            VlatSerializer.SaveStepHook = (current, currentIndex) =>
+            {
+                if (current == step && currentIndex == index) throw new SimulatedCrashException("simulated crash");
+            };
+            Assert.Throws<SimulatedCrashException>(() =>
+                VlatSerializer.Save(jsonPath, CreateDocument("New", new VlatBuffer("same-bin.vlat.bin", 4)), new[] { bin }));
+            VlatSerializer.SaveStepHook = null;
+
+            var inspected = VlatSerializer.Load(jsonPath);
+            Assert.That(inspected.Success, Is.True, string.Join("\n", inspected.Diagnostics.Select(d => d.Message)));
+            Assert.That(inspected.Document.Metadata.TargetAvatar.Name, Is.EqualTo("Old"));
+            AssertWarning(inspected.Diagnostics, "中断");
+            var recovery = VlatSerializer.RecoverInterruptedSave(jsonPath);
+            Assert.That(recovery.Outcome, Is.EqualTo(VlatInterruptedSaveOutcome.PreviousContentRestored));
+            CollectionAssert.AreEqual(oldJson, File.ReadAllBytes(jsonPath));
+            AssertNoSidecars();
         }
 
         /// <summary>新規保存の途中で異常終了したとき、復旧で新規に作られたbinだけを削除することを検証します。</summary>

@@ -1187,7 +1187,9 @@ namespace VLat.Core.Serialization
                 "angleBands",
                 "layers",
                 "keyformGroups",
-                "appearanceTracks");
+                "appearanceTracks",
+                "extensionsRequired",
+                "extensions");
 
             var metadata = GetExactObject(root, "vlat");
             if (metadata != null)
@@ -1196,8 +1198,10 @@ namespace VLat.Core.Serialization
                 var avatar = GetExactObject(metadata, "targetAvatar");
                 if (avatar != null)
                 {
-                    ValidateAllowedJsonProperties(avatar, diagnostics, "name", "vrmVersion", "meshBindings");
+                    ValidateAllowedJsonProperties(avatar, diagnostics, "name", "vrmVersion", "meshBindings", "viewFrame");
                     VisitObjectArray(avatar, "meshBindings", diagnostics, ValidateMeshBindingJson);
+                    var frame = GetExactObject(avatar, "viewFrame");
+                    if (frame != null) ValidateAllowedJsonProperties(frame, diagnostics, "rotation", "origin");
                 }
             }
 
@@ -1214,11 +1218,11 @@ namespace VLat.Core.Serialization
             if (groups?.Value is JArray groupArray && groupArray.Count == 0)
                 diagnostics.Add(Error("$.keyformGroups", 0, 0, "拡張フィールドを指定する場合は1グループが必要です。"));
             VisitObjectArray(root, "keyformGroups", diagnostics,
-                versionText == VlatValidator.ViewEditingVersion ? (Action<JObject, List<VlatDiagnostic>>)ValidateKeyformGroupJsonV04 : ValidateKeyformGroupJson);
+                VlatValidator.IsViewEditingCapableVersion(versionText) ? (Action<JObject, List<VlatDiagnostic>>)ValidateKeyformGroupJsonV04 : ValidateKeyformGroupJson);
             var tracks = GetExactProperty(root, "appearanceTracks");
             if (tracks != null && !VlatValidator.IsTracksCapableVersion(versionText))
-                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksはversion 0.3.0・0.4.0でのみ使用できます。"));
-            var v04 = versionText == VlatValidator.ViewEditingVersion;
+                diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksはversion 0.3.0・0.4.0・0.5.0でのみ使用できます。"));
+            var v04 = VlatValidator.IsViewEditingCapableVersion(versionText);
             if (tracks?.Value is JArray trackArray && trackArray.Count == 0)
                 diagnostics.Add(Error("$.appearanceTracks", 0, 0, "appearanceTracksを指定する場合は1本以上のトラックが必要です。"));
             VisitObjectArray(root, "appearanceTracks", diagnostics, v04 ? (Action<JObject, List<VlatDiagnostic>>)ValidateAppearanceTrackJsonV04 : ValidateAppearanceTrackJson);

@@ -262,6 +262,12 @@ namespace VLat.Editor.Authoring
             {
                 build.Report.placement = mapped ? "persistent-id" : "original";
                 build.Report.warnings.AddRange(placement.Warnings);
+                // 形式 0.5: 外観の LUT は CPU の評価器から焼くので直線の補間と切り替えの規則はそのまま効く。形状の重みと視点の角度は Shader が計算するため、
+                // この版の GPU Runtime は視点の枠と、形状の直線の補間を使わない（CPU Runtime は対応）。
+                if (document.Metadata?.TargetAvatar?.ViewFrame != null)
+                    build.Report.unsupported.Add("視点の枠（viewFrame、形式 0.5）は GPU Runtime では使いません。頭部Boneの軸と原点で評価します（CPU Runtime は対応）。");
+                if (document.KeyformGroups.Count != 0 && document.KeyformGroups[0].UsesLinear)
+                    build.Report.unsupported.Add("形状の直線の補間（yaw-linear・yaw-pitch-linear、形式 0.5）は GPU Runtime では smoothstep で補間します（CPU Runtime は対応）。");
                 var targets = ResolveTargets(build, placement, options);
                 if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, placement, head, options);
                 var rows = document.AppearanceTracks.Count != 0
@@ -868,7 +874,7 @@ namespace VLat.Editor.Authoring
             KakudollGpuPlacement placement, KakudollGpuCompileOptions options, Dictionary<(Renderer, int), Target> targets,
             IReadOnlyList<Texture> textures)
         {
-            var evaluator = new AppearanceEvaluator(document.AppearanceTracks);
+            var evaluator = AppearanceEvaluator.For(document);
             var channels = evaluator.Channels;
             var rows = new Dictionary<(int, int), RowSet>();
             var lutRows = new List<LutRow>();
@@ -966,6 +972,12 @@ namespace VLat.Editor.Authoring
                 {
                     build.Report.unsupported.Add(Describe(channel) + ": " + (target.Family == KakudollShaderFamily.LilToon ? "lilToonの拡張Shader" : "参照Shader") +
                         "にこのプロパティのフックがありません（" + string.Join(", ", target.Hooks.Keys) + " に対応）。");
+                    continue;
+                }
+                if (set.Rows.ContainsKey(hook))
+                {
+                    // 同じslotの同じフックを、別の適用先（意味で指定したトラックとプロパティ名で指定したトラック）が両方操作している。
+                    build.Report.unsupported.Add(Describe(channel) + ": 同じプロパティ（" + targetProperty + "）を別のトラックが操作しているため、このトラックは使いません。");
                     continue;
                 }
                 var row = lutRows.Count;

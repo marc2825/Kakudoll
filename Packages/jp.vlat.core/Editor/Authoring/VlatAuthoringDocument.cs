@@ -40,8 +40,22 @@ namespace VLat.Editor.Authoring
         [SerializeField] private string _avatarName = string.Empty;
         [SerializeField] private string _vrmVersion = "1.0";
         [SerializeField] private List<VlatAuthoringMeshBinding> _meshBindings = new List<VlatAuthoringMeshBinding>();
+        // v0.5: 視点の枠、拡張（JSON の object の文字列。空なら無し）、必須の拡張。Editor は中身を変えずに保存する。
+        [SerializeField] private bool _hasViewFrame;
+        [SerializeField] private double[] _viewRotation = { 0, 0, 0, 1 };
+        [SerializeField] private double[] _viewOrigin = { 0, 0, 0 };
+        [SerializeField] private string _extensionsJson = string.Empty;
+        [SerializeField] private List<string> _extensionsRequired = new List<string>();
 
         internal string Version { get => _version; set => _version = value; }
+        internal bool HasViewFrame { get => _hasViewFrame; set => _hasViewFrame = value; }
+        internal double[] ViewRotation { get => _viewRotation; set => _viewRotation = value; }
+        internal double[] ViewOrigin { get => _viewOrigin; set => _viewOrigin = value; }
+        internal string ExtensionsJson { get => _extensionsJson; set => _extensionsJson = value ?? string.Empty; }
+        internal List<string> ExtensionsRequired => _extensionsRequired;
+
+        /// <summary>Core の視点の枠（無ければ null）。</summary>
+        internal VLat.Core.Model.ViewFrame ToViewFrame() => _hasViewFrame ? new VLat.Core.Model.ViewFrame(_viewRotation, _viewOrigin) : null;
         internal string Generator { get => _generator; set => _generator = value; }
         internal string AvatarName { get => _avatarName; set => _avatarName = value; }
         internal string VrmVersion { get => _vrmVersion; set => _vrmVersion = value; }

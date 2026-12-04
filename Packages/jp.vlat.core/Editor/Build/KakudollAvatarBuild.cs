@@ -198,6 +198,15 @@ namespace VLat.Editor.Authoring
                     created.hideFlags = HideFlags.None;
                     saveAsset?.Invoke(created);
                 }
+                // 差し替え画像のうち一時的なTexture（プロジェクトの外の画像・埋め込み画像）も保存する。保存したMaterialが参照するため
+                // （保存しないと、保存したMaterialの差し替え画像の参照が失われていた）。
+                if (saveAsset != null)
+                    foreach (var texture in textures)
+                        if (VlatAuthoringTextures.IsTemporary(texture))
+                        {
+                            texture.hideFlags = HideFlags.None;
+                            saveAsset(texture);
+                        }
                 foreach (var u in build.Report.unsupported) report.warnings.Add(entry.path + ": " + u);
                 foreach (var w in build.Report.warnings) report.warnings.Add(entry.path + ": " + w);
                 if (plan.Player != null)

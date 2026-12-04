@@ -16,10 +16,23 @@ namespace VLat.Editor.Authoring
         internal static string ContentVersion(VlatAuthoringDocument document)
         {
             var version = document.Metadata.Version;
+            if (UsesFormat05Features(document)) return VlatValidator.ExtensibleVersion;
             if (UsesViewEditingFeatures(document)) return VlatValidator.ViewEditingVersion;
             if (document.AppearanceTracks.Count != 0) return VlatValidator.TracksVersion;
             if (document.KeyformGroups.Count != 0) return VlatValidator.KeyformVersion;
             return VlatValidator.IsKeyformCapableVersion(version) ? VlatValidator.SupportedVersion : version;
+        }
+
+        // 形式 0.5 の追加（視点の枠、拡張、vrmVersion の省略、直線の補間）を使っているか。v0.1文書は対象外。
+        internal static bool UsesFormat05Features(VlatAuthoringDocument document)
+        {
+            if (document.Layers.Count != 0 || document.Bands.Count != 0) return false;
+            var metadata = document.Metadata;
+            if (metadata.HasViewFrame || !string.IsNullOrEmpty(metadata.ExtensionsJson) || metadata.ExtensionsRequired.Count != 0 ||
+                string.IsNullOrEmpty(metadata.VrmVersion)) return true;
+            foreach (var group in document.KeyformGroups) if (group != null && ViewInterpolations.IsLinear(group.Interpolation)) return true;
+            foreach (var track in document.AppearanceTracks) if (track != null && ViewInterpolations.IsLinear(track.Interpolation)) return true;
+            return false;
         }
 
         // v0.4の機能（Pitch、texture・renderQueue・semantic、Keyformの法線差分、textures）を使っているか。v0.1文書は対象外。

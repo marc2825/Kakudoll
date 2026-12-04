@@ -27,7 +27,22 @@ namespace VLat.Core.Evaluation
         /// </summary>
         public ViewKeyGrid(double supportStart, double supportEnd, IReadOnlyList<double> yawKeys,
             double pitchStart, double pitchEnd, IReadOnlyList<double> pitchKeys)
+            : this(supportStart, supportEnd, yawKeys, pitchStart, pitchEnd, pitchKeys, false)
         {
+        }
+
+        /// <summary>格子（またはYawだけ）の重みを、キーの間の補間の種類を指定して作ります。</summary>
+        /// <param name="supportStart">Yawの支持区間の開始。</param>
+        /// <param name="supportEnd">Yawの支持区間の終了。</param>
+        /// <param name="yawKeys">Yawの列。</param>
+        /// <param name="pitchStart">Pitchの支持区間の開始（Yawだけならnull相当のNaN）。</param>
+        /// <param name="pitchEnd">Pitchの支持区間の終了。</param>
+        /// <param name="pitchKeys">Pitchの段（Yawだけならnullか空）。</param>
+        /// <param name="linear">キーとキーの間を直線にするか（v0.5）。</param>
+        public ViewKeyGrid(double supportStart, double supportEnd, IReadOnlyList<double> yawKeys,
+            double pitchStart, double pitchEnd, IReadOnlyList<double> pitchKeys, bool linear)
+        {
+            Linear = linear;
             if (yawKeys == null || yawKeys.Count == 0) throw new ArgumentException("Yawのキーが1つ以上必要です。", nameof(yawKeys));
             SupportStart = supportStart;
             SupportEnd = supportEnd;
@@ -40,6 +55,9 @@ namespace VLat.Core.Evaluation
         }
 
         /// <summary>Yawの支持区間の開始。</summary>
+        /// <summary>キーとキーの間が直線か（v0.5）。</summary>
+        public bool Linear { get; }
+
         public double SupportStart { get; }
 
         /// <summary>Yawの支持区間の終了。</summary>
@@ -79,7 +97,7 @@ namespace VLat.Core.Evaluation
         {
             if (weights == null || weights.Length != KeyCount)
                 throw new ArgumentException("キー数と同じ長さの重みバッファが必要です。", nameof(weights));
-            var yawResidual = YawKeyInterpolation.Evaluate(yaw, SupportStart, SupportEnd, _yawKeys, _yawWeights);
+            var yawResidual = YawKeyInterpolation.Evaluate(yaw, SupportStart, SupportEnd, _yawKeys, _yawWeights, Linear);
             if (_pitchKeys.Length == 0)
             {
                 Array.Copy(_yawWeights, weights, _yawWeights.Length);
@@ -87,7 +105,7 @@ namespace VLat.Core.Evaluation
             }
             if (double.IsNaN(pitch) || double.IsInfinity(pitch))
                 throw new ArgumentOutOfRangeException(nameof(pitch), "Pitchは有限値である必要があります。");
-            var pitchResidual = PitchKeyInterpolation.Evaluate(pitch, PitchStart, PitchEnd, _pitchKeys, _pitchWeights);
+            var pitchResidual = PitchKeyInterpolation.Evaluate(pitch, PitchStart, PitchEnd, _pitchKeys, _pitchWeights, Linear);
             Array.Clear(weights, 0, weights.Length);
             if (yawResidual >= 1 || pitchResidual >= 1) return 1;
             for (var j = 0; j < _pitchKeys.Length; j++)
@@ -119,7 +137,17 @@ namespace VLat.Core.Evaluation
     public static class PitchKeyInterpolation
     {
         /// <summary>全キーの重みを上書きし、中立の残余重みを返します。</summary>
-        public static double Evaluate(double pitch, double supportStart, double supportEnd, IReadOnlyList<double> keys, double[] weights)
+        public static double Evaluate(double pitch, double supportStart, double supportEnd, IReadOnlyList<double> keys, double[] weights) =>
+            Evaluate(pitch, supportStart, supportEnd, keys, weights, false);
+
+        /// <summary>Pitchの段の重み。linearなら段と段の間は直線（v0.5）。支持区間の両端は常にsmoothstep。</summary>
+        /// <param name="pitch">頭部ローカルPitch（度）。</param>
+        /// <param name="supportStart">支持区間の開始。</param>
+        /// <param name="supportEnd">支持区間の終了。</param>
+        /// <param name="keys">昇順の段。</param>
+        /// <param name="weights">段数以上の長さの出力バッファ。</param>
+        /// <param name="linear">段と段の間を直線にするか。</param>
+        public static double Evaluate(double pitch, double supportStart, double supportEnd, IReadOnlyList<double> keys, double[] weights, bool linear)
         {
             if (weights == null || keys == null || weights.Length < keys.Count)
                 throw new ArgumentException("キー数以上の長さの重みバッファが必要です。", nameof(weights));
@@ -134,7 +162,8 @@ namespace VLat.Core.Evaluation
             for (var i = 1; i < keys.Count; i++)
             {
                 if (pitch > keys[i]) continue;
-                var t = YawKeyInterpolation.Smooth((pitch - keys[i - 1]) / (keys[i] - keys[i - 1]));
+                var u = (pitch - keys[i - 1]) / (keys[i] - keys[i - 1]);
+                var t = linear ? u : YawKeyInterpolation.Smooth(u);
                 weights[i - 1] = 1 - t;
                 weights[i] = t;
                 return 0;
@@ -160,7 +189,7 @@ namespace VLat.Core.Evaluation
             var yaws = new List<double>();
             var pitches = new List<double?>();
             foreach (var key in track.Keys) { yaws.Add(key.Yaw); pitches.Add(key.Pitch); }
-            return Create(track.UsesPitch, track.SupportStart, track.SupportEnd, track.PitchSupportStart, track.PitchSupportEnd, yaws, pitches);
+            return Create(track.UsesPitch, track.UsesLinear, track.SupportStart, track.SupportEnd, track.PitchSupportStart, track.PitchSupportEnd, yaws, pitches);
         }
 
         /// <summary>Keyformのキー配置。</summary>
@@ -170,7 +199,7 @@ namespace VLat.Core.Evaluation
             var yaws = new List<double>();
             var pitches = new List<double?>();
             foreach (var key in group.Keys) { yaws.Add(key.Yaw); pitches.Add(key.Pitch); }
-            return Create(group.UsesPitch, group.SupportStart, group.SupportEnd, group.PitchSupportStart, group.PitchSupportEnd, yaws, pitches);
+            return Create(group.UsesPitch, group.UsesLinear, group.SupportStart, group.SupportEnd, group.PitchSupportStart, group.PitchSupportEnd, yaws, pitches);
         }
 
         /// <summary>格子の段の数を返します（最初の段と同じPitchを持つキーの数がYawの列の数）。</summary>
@@ -182,15 +211,15 @@ namespace VLat.Core.Evaluation
             return columns;
         }
 
-        private static ViewKeyGrid Create(bool usesPitch, double start, double end, double? pitchStart, double? pitchEnd,
+        private static ViewKeyGrid Create(bool usesPitch, bool linear, double start, double end, double? pitchStart, double? pitchEnd,
             List<double> yaws, List<double?> pitches)
         {
-            if (!usesPitch) return new ViewKeyGrid(start, end, yaws);
+            if (!usesPitch) return new ViewKeyGrid(start, end, yaws, double.NaN, double.NaN, null, linear);
             var columns = YawColumns(pitches);
             var yawKeys = yaws.GetRange(0, columns);
             var pitchKeys = new List<double>();
             for (var j = 0; j * columns < pitches.Count; j++) pitchKeys.Add(pitches[j * columns] ?? 0);
-            return new ViewKeyGrid(start, end, yawKeys, pitchStart ?? -90, pitchEnd ?? 90, pitchKeys);
+            return new ViewKeyGrid(start, end, yawKeys, pitchStart ?? -90, pitchEnd ?? 90, pitchKeys, linear);
         }
     }
 }

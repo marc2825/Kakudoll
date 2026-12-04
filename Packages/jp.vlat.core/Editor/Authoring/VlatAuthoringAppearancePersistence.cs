@@ -11,7 +11,7 @@ namespace VLat.Editor.Authoring
         {
             if (source.AppearanceTracks.Count == 0) return;
             var expected = VlatAuthoringCommands.ContentVersion(source);
-            if (source.Layers.Count != 0 || source.Bands.Count != 0 || (source.Textures.Count != 0 && expected != VlatValidator.ViewEditingVersion))
+            if (source.Layers.Count != 0 || source.Bands.Count != 0 || (source.Textures.Count != 0 && !VlatValidator.IsViewEditingCapableVersion(expected)))
                 diagnostics.Add(VlatAuthoringResultUtility.Error("$.appearanceTracks",
                     "外観トラックは旧形式（v0.1）のLayer/AngleBandと同じファイルに入れられません。"));
             if (source.Metadata.Version != expected)

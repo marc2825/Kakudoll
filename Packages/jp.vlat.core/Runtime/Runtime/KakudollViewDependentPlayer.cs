@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using VLat.Core.Evaluation;
 using VLat.Core.Model;
+using VLat.Core.Validation;
 using VLat.Core.Serialization;
 
 namespace VLat.Runtime
@@ -228,7 +229,7 @@ namespace VLat.Runtime
                     var renderers = new Renderer[report.Count];
                     for (var i = 0; i < renderers.Length; i++) renderers[i] = report[i].IsSuccess ? report[i].Renderer : null;
                     _appearance = new VlatAppearanceBinder();
-                    _appearance.Initialize(document.AppearanceTracks, renderers, _hiddenShader, _textures);
+                    _appearance.Initialize(document.AppearanceTracks, renderers, _hiddenShader, _textures, VlatValidator.SumsDiscreteByValue(document.Metadata?.Version));
                     diagnostics.AddRange(_appearance.Diagnostics);
                 }
             }
@@ -253,7 +254,7 @@ namespace VLat.Runtime
             pitch = 0;
             if (_head == null) return false;
             var local = _head.InverseTransformPoint(camera.transform.position);
-            if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles)) return false;
+            if (!AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), _document?.Metadata?.TargetAvatar?.ViewFrame, out var angles)) return false;
             yaw = angles.Yaw;
             pitch = angles.Pitch;
             return true;

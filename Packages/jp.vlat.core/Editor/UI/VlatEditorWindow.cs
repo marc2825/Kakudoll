@@ -220,6 +220,7 @@ namespace VLat.Editor.Authoring
             CancelWindowDrag();
             _preview?.Dispose();
             _preview = null;
+            ReleaseDocumentTextures();
             // Window再生成/Editor終了時も、最後の編集・保存基準・選択をcheckpointする。
             if (!_closeApproved && _controller != null && _controller.Document != null)
                 _controller.PrepareForDomainReload();

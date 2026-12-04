@@ -60,6 +60,35 @@ namespace VLat.Core.Evaluation
             return true;
         }
 
+        /// <summary>
+        /// 視点の枠（v0.5）を通して角度を求めます。頭部局所の視点の位置から枠の原点を引き、枠の回転 q で v_frame = q·v·q* に写してから測ります
+        /// （GPU の Shader の _KdViewRotation・_KdViewOrigin と同じ向き）。枠がなければ <see cref="TryCalculateAngles(Float3, out ViewAngles)"/> と同じです。
+        /// </summary>
+        /// <param name="cameraPositionHeadLocal">頭部Boneの局所座標での視点の位置。</param>
+        /// <param name="frame">文書の視点の枠（null なら頭部Boneの軸と原点）。</param>
+        /// <param name="angles">Yaw・Pitch（度）。</param>
+        /// <returns>角度を求められたか。</returns>
+        public static bool TryCalculateAngles(Float3 cameraPositionHeadLocal, ViewFrame frame, out ViewAngles angles) =>
+            TryCalculateAngles(ToViewFrame(cameraPositionHeadLocal, frame), out angles);
+
+        /// <summary>頭部局所の位置を、視点の枠の局所座標に直します（枠がなければそのまま）。</summary>
+        /// <param name="headLocal">頭部Boneの局所座標。</param>
+        /// <param name="frame">視点の枠（null 可）。</param>
+        /// <returns>枠の局所座標。</returns>
+        public static Float3 ToViewFrame(Float3 headLocal, ViewFrame frame)
+        {
+            if (frame == null || frame.Rotation.Count != 4 || frame.Origin.Count != 3) return headLocal;
+            double x = headLocal.X - frame.Origin[0], y = headLocal.Y - frame.Origin[1], z = headLocal.Z - frame.Origin[2];
+            double qx = frame.Rotation[0], qy = frame.Rotation[1], qz = frame.Rotation[2], qw = frame.Rotation[3];
+            var n = Math.Sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+            if (!(n > 1e-12)) return new Float3(x, y, z);
+            qx /= n; qy /= n; qz /= n; qw /= n;
+            // v + w·t + q × t、t = 2 q × v（Shader の KdRotateView と同じ式）
+            double tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+            return new Float3(x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx));
+        }
+
+
         /// <summary>頭部ローカルのカメラ位置からyawとpitchを算出します。</summary>
         /// <param name="cameraPositionHeadLocal">頭部原点から見たカメラ位置。</param>
         /// <param name="angles">算出された視点角度。</param>

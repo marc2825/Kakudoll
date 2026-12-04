@@ -95,22 +95,24 @@ namespace VLat.Runtime
         /// <param name="renderers">meshBindingsと同じ順序のRenderer。</param>
         /// <param name="hiddenShader">slotを描画しないShader。nullなら<see cref="HiddenShaderName"/>を探します。</param>
         /// <param name="textures">文書のtexturesと同じ順のTexture（textureトラック用、v0.4）。足りない番号は未対応として報告します。</param>
+        /// <param name="sumDiscreteByValue">切り替えを値ごとの重みの合計で選ぶか（形式 0.5 の文書。<c>VlatValidator.SumsDiscreteByValue</c>）。</param>
         /// <returns>エラーなしで結び付けられたかどうか（未対応の適用先は警告として<see cref="Support"/>に残ります）。</returns>
         public bool Initialize(IReadOnlyList<AppearanceTrack> tracks, IReadOnlyList<Renderer> renderers, Shader hiddenShader = null,
-            IReadOnlyList<Texture> textures = null)
+            IReadOnlyList<Texture> textures = null, bool sumDiscreteByValue = false)
         {
             if (tracks == null) throw new ArgumentNullException(nameof(tracks));
             if (renderers == null) throw new ArgumentNullException(nameof(renderers));
             Dispose();
             _pendingTracks = tracks;
             var diagnostics = new List<VlatRuntimeDiagnostic>();
-            var evaluator = new AppearanceEvaluator(tracks);
+            var evaluator = new AppearanceEvaluator(tracks, sumDiscreteByValue);
             _textures = new Texture[textures?.Count ?? 0];
             for (var i = 0; i < _textures.Length; i++) _textures[i] = textures[i];
             var rendererStates = new List<RendererState>();
             var slotStates = new List<SlotState>();
             var channels = new ChannelState[evaluator.Channels.Count];
             var support = new AppearanceChannelSupport[channels.Length];
+            var writtenProperties = new HashSet<(int, int)>();
             for (var c = 0; c < channels.Length; c++)
             {
                 var channel = evaluator.Channels[c];
@@ -140,6 +142,12 @@ namespace VLat.Runtime
                 state.Slot = FindOrAddSlot(slotStates, rendererStates, state.Renderer, channel.MaterialSlot);
                 var slot = slotStates[state.Slot];
                 support[c] = BindChannel(state, slot, hiddenShader, diagnostics, path);
+                // 同じslotの同じプロパティを、別の適用先（意味で指定したトラックと、プロパティ名で指定したトラック）が両方操作すると、
+                // 書く順で結果が変わる。後の適用先を未対応として報告し、使わない。
+                if (support[c].Level != AppearanceSupportLevel.Unsupported && state.PropertyId != 0 &&
+                    !writtenProperties.Add((state.Slot, state.PropertyId)))
+                    support[c] = Unsupported(c, diagnostics, path,
+                        "同じMaterialのプロパティを、別のトラック（意味で指定したものとプロパティ名で指定したもの）が操作しています。このトラックは使いません。");
                 if (support[c].Level == AppearanceSupportLevel.Unsupported) { state.Renderer = -1; state.Slot = -1; }
             }
             // 輪郭線の表示（幅に0か1を掛ける）を持つslotでは、同じ幅のプロパティを書く適用先の値をslotで合成する。

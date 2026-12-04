@@ -25,6 +25,9 @@ namespace VLat.Editor.Authoring
                 destination = VlatAuthoringDocument.CreateTemporary();
                 destination.SetSourcePath(sourcePath);
                 CopyMetadata(source.Metadata, destination.Metadata);
+                destination.Metadata.ExtensionsJson = source.Extensions?.ToString(Newtonsoft.Json.Formatting.None) ?? string.Empty;
+                destination.Metadata.ExtensionsRequired.Clear();
+                destination.Metadata.ExtensionsRequired.AddRange(source.ExtensionsRequired);
                 CopyTextures(source, buffers, destination.Textures);
                 CopyBands(source.AngleBands, destination.Bands);
                 CopyLayers(source, buffers, destination.Layers);
@@ -73,6 +76,13 @@ namespace VLat.Editor.Authoring
             destination.Generator = source.Generator;
             destination.AvatarName = source.TargetAvatar.Name;
             destination.VrmVersion = source.TargetAvatar.VrmVersion;
+            var frame = source.TargetAvatar.ViewFrame;
+            destination.HasViewFrame = frame != null;
+            if (frame != null)
+            {
+                destination.ViewRotation = new[] { frame.Rotation[0], frame.Rotation[1], frame.Rotation[2], frame.Rotation[3] };
+                destination.ViewOrigin = new[] { frame.Origin[0], frame.Origin[1], frame.Origin[2] };
+            }
             for (var bindingIndex = 0; bindingIndex < source.TargetAvatar.MeshBindings.Count; bindingIndex++)
             {
                 var sourceBinding = source.TargetAvatar.MeshBindings[bindingIndex];

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace VLat.Core.Model
 {
@@ -15,7 +16,6 @@ namespace VLat.Core.Model
         /// <param name="layers">差分レイヤの定義。</param>
         /// <param name="keyformGroups">v0.2のキー集合。v0.1では省略します。</param>
         /// <param name="appearanceTracks">視点依存の外観トラック（v0.3、省略可）。</param>
-        [JsonConstructor]
         public VlatDocument(
             VlatMetadata vlat,
             IEnumerable<VlatBuffer> buffers,
@@ -25,6 +25,24 @@ namespace VLat.Core.Model
             IEnumerable<VlatLayer> layers,
             IEnumerable<KeyformGroup> keyformGroups = null,
             IEnumerable<AppearanceTrack> appearanceTracks = null)
+            : this(vlat, buffers, bufferViews, textures, angleBands, layers, keyformGroups, appearanceTracks, null, null)
+        {
+        }
+
+        // JSON の読み込みと WithExtensions 用。JObject を引数に持つ公開のコンストラクターを作らない
+        // （作ると、文書を作るだけの全アセンブリが Newtonsoft.Json の参照を要求される）。
+        [JsonConstructor]
+        private VlatDocument(
+            VlatMetadata vlat,
+            IEnumerable<VlatBuffer> buffers,
+            IEnumerable<VlatBufferView> bufferViews,
+            IEnumerable<VlatTexture> textures,
+            IEnumerable<AngleBand> angleBands,
+            IEnumerable<VlatLayer> layers,
+            IEnumerable<KeyformGroup> keyformGroups,
+            IEnumerable<AppearanceTrack> appearanceTracks,
+            IEnumerable<string> extensionsRequired,
+            JObject extensions)
         {
             Metadata = vlat;
             Buffers = ImmutableModelCollection.Copy(buffers);
@@ -34,7 +52,16 @@ namespace VLat.Core.Model
             Layers = ImmutableModelCollection.Copy(layers);
             KeyformGroups = ImmutableModelCollection.Copy(keyformGroups);
             AppearanceTracks = ImmutableModelCollection.Copy(appearanceTracks);
+            ExtensionsRequired = ImmutableModelCollection.Copy(extensionsRequired);
+            Extensions = extensions == null ? null : (JObject)extensions.DeepClone();
         }
+
+        /// <summary>拡張（v0.5）を付けた写しを返します。他の内容は同じです。</summary>
+        /// <param name="extensionsRequired">読み込みに必須の拡張の名前（null・空なら無し）。</param>
+        /// <param name="extensions">拡張（null なら無し。中身は解釈せずに残す）。</param>
+        /// <returns>拡張を付けた文書。</returns>
+        public VlatDocument WithExtensions(IEnumerable<string> extensionsRequired, JObject extensions) =>
+            new VlatDocument(Metadata, Buffers, BufferViews, Textures, AngleBands, Layers, KeyformGroups, AppearanceTracks, extensionsRequired, extensions);
 
         /// <summary>フォーマット情報と対象アバター情報を取得します。</summary>
         [JsonProperty("vlat", Order = 0, Required = Required.Always)]
@@ -73,6 +100,19 @@ namespace VLat.Core.Model
 
         /// <summary>外観トラックがあるときだけJSONへ出力します。</summary>
         public bool ShouldSerializeAppearanceTracks() => AppearanceTracks.Count > 0;
+
+        /// <summary>
+        /// 読み込みに必須の拡張の名前（v0.5）。この実装が知らない名前があれば、文書は読み込めません（<see cref="Extensions"/>の他の拡張は無視して残ります）。
+        /// </summary>
+        [JsonProperty("extensionsRequired", Order = 8, Required = Required.DisallowNull)]
+        public IReadOnlyList<string> ExtensionsRequired { get; }
+
+        /// <summary>ExtensionsRequiredが空のときは書き出しません。</summary>
+        public bool ShouldSerializeExtensionsRequired() => ExtensionsRequired.Count > 0;
+
+        /// <summary>拡張（v0.5）。名前 → 内容。この実装は中身を解釈せず、保存のときにそのまま残します。</summary>
+        [JsonProperty("extensions", Order = 9, NullValueHandling = NullValueHandling.Ignore)]
+        public JObject Extensions { get; }
     }
 
     /// <summary>VLatフォーマット情報と対象アバター情報を表します。</summary>

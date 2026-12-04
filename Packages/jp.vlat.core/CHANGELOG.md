@@ -26,6 +26,16 @@
   座標変換の前後で結果が保たれることの確認（metamorphic）、製品の参照 Shader と lilToon の拡張版の pass を通る被覆の比較。
   v0.3 の GPU 検証の判定に NaN の拒否を足しました。
 
+- 形式 v0.5.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §9）。すべて任意のフィールドで、v0.5 の追加を使う文書だけが 0.5.0 で保存されます。
+  - 拡張の入れ物（`extensions`・`extensionsRequired`）。知らない拡張は中身を変えずに残し、知らない必須の拡張がある文書は読み込みません。
+  - 視点の枠（`targetAvatar.viewFrame`）。Yaw・Pitch を頭部Bone ではなく指定した枠で測ります（CPU Runtime・Editor のプレビュー）。
+  - 直線の補間（`yaw-linear`・`yaw-pitch-linear`）。キーとキーの間は直線、支持区間の両端は smoothstep。
+  - 切り替え（texture の switch、renderQueue）は、値ごとに重みを合計して最大の値を選びます（0.4.0 までの文書は従来の規則）。
+  - `vrmVersion` を省略できます。
+  - GPU Runtime は視点の枠と形状の直線の補間を使わず、ビルド報告に未対応として出します（外観の直線の補間と切り替えの規則は効きます）。
+- `VlatDocument.WithExtensions`、`AppearanceEvaluator.For(VlatDocument)`、`AngleEvaluator.TryCalculateAngles(Float3, ViewFrame, out ViewAngles)`・`ToViewFrame`、
+  `YawKeyInterpolation`・`PitchKeyInterpolation`・`ViewKeyGrid` の直線の補間の引数、`VlatAppearanceBinder.Initialize` の省略可能な引数 `sumDiscreteByValue`。
+
 ### 変更
 
 - Kakudoll Editor の画面を作り直しました（[見直しの記録](../../docs/product/EDITOR_UI_REVIEW.md)）。
@@ -73,6 +83,7 @@
 
 ### 互換性
 
+- `TargetAvatar.VrmVersion` は JSON で必須の指定（`Required.Always`）をやめ、版ごとの検証で確かめます（0.4.0 までは今までどおり必須）。
 - 既定では、`.vlat.json` と同じフォルダの外にある buffer や画像を読まなくなりました。`../` で外を指すファイルは読み込みエラーになります。
   信頼できるファイルは、`new VlatFileAccessPolicy(共通の親フォルダ)` か `VlatFileAccessPolicy.TrustedLegacy` を渡せば読めます。
 - uri に `\`、`:`、制御文字、Windows の予約名（`CON`、`NUL` など）を使えなくなりました（既定の設定のとき）。
@@ -100,6 +111,14 @@
 - NDMF のビルドで GPU Runtime の形状が効かなかった問題。Compiler が Material に書く Yaw の列（`_KdKeys0〜3`）と、参照 Shader の `_KdIndexSource` が
   Shader の Properties になく、NDMF が Material をアセットとして保存すると値が失われていました（参照 Shader と lilToon の拡張版の両方）。
 - 頂点を並べ替える設定（`ReorderVertices`）で、UV1〜UV7 が失われていた問題（UV0 だけを写していました）。次元（2〜4）も保ちます。
+- v0.4 の textures の画像の読み込みが、外部ファイルの安全規則（JSON のフォルダの外・リンク・予約名の拒否）と画像の大きさの上限を通っていなかった問題。
+  `uri: "../x.png"` のような文書で、フォルダの外の画像を読んでいました。法線マップの意味（texture.normal）の画像は linear で読みます。
+- Kakudoll Editor が文書の画像を読み直すたびに、前の一時的な Texture を破棄していなかった問題。NDMF のビルドで、差し替え画像が
+  一時的な Texture のとき、保存した Material から画像の参照が失われていた問題。
+- 保存の前後で内容が変わらない bin があると、何も置き換わる前に中断した保存を「JSON と bin の組み合わせが一致しない」とエラーにしていた問題。
+  保存ジャーナルに保存前の内容のハッシュを記録し、変わらないファイルを判定から外します。
+- 意味で指定したトラックとプロパティ名で指定したトラックが同じプロパティを操作すると、書く順で結果が変わっていた問題。
+  CPU と GPU の両方で、後のトラックを未対応として報告します。
 
 ## 0.1.0 より前
 

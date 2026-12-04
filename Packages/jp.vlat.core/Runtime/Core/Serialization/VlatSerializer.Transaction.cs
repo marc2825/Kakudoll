@@ -108,9 +108,11 @@ namespace VLat.Core.Serialization
                     return new VlatInterruptedSaveRecovery(VlatInterruptedSaveOutcome.Failed, diagnostics);
                 }
 
+                // 保存の前後で内容が同じファイル（変わらないbinなど）は、どちらの状態とも一致するので判定に使わない。
                 var allNew = true;
                 for (var i = 0; i < entries.Count; i++)
                 {
+                    if (entries[i].Unchanged) continue;
                     allNew &= HasContent(entries[i].Target, entries[i].Length, entries[i].Sha256);
                 }
 
@@ -191,16 +193,21 @@ namespace VLat.Core.Serialization
                     return diagnostics;
                 }
 
+                // 保存の前後で内容が同じファイル（変わらないbinなど）は、保存前とも保存後とも一致するので数えない。
+                // 以前は「保存後の内容」と数え、何も置き換わっていない中断を「組み合わせが一致しない」と誤ってエラーにしていた。
                 var newCount = 0;
+                var changing = 0;
                 for (var i = 0; i < entries.Count; i++)
                 {
+                    if (entries[i].Unchanged) continue;
+                    changing++;
                     if (HasContent(entries[i].Target, entries[i].Length, entries[i].Sha256))
                     {
                         newCount++;
                     }
                 }
 
-                if (newCount == entries.Count)
+                if (newCount == changing)
                 {
                     diagnostics.Add(Warning("$", "前回の保存は書き込み済みですが、後片付けの前に中断されています。" +
                                                  "Kakudoll Editorで開くか RecoverInterruptedSave で一時ファイルを片付けられます。"));
@@ -379,6 +386,13 @@ namespace VLat.Core.Serialization
                     ["length"] = write.Length,
                     ["sha256"] = write.Sha256,
                 });
+                // 保存前の内容のハッシュ（あれば）。保存の前後で内容が同じファイルを、中断の判定から外すために使う。
+                if (TryHashFile(write.TargetPath, out var previousLength, out var previousSha256))
+                {
+                    var entry = (JObject)entries[entries.Count - 1];
+                    entry["previousLength"] = previousLength;
+                    entry["previousSha256"] = previousSha256;
+                }
             }
 
             var root = new JObject
@@ -468,6 +482,15 @@ namespace VLat.Core.Serialization
                     var sha256 = (string)item["sha256"];
                     var lengthToken = item["length"];
                     var hadOriginalToken = item["hadOriginal"];
+                    // 2026-12-02 から: 保存前の内容（任意。古いjournalにはない）。
+                    var previousSha256 = (string)item["previousSha256"];
+                    var previousLengthToken = item["previousLength"];
+                    if (previousSha256 != null && (!Regex.IsMatch(previousSha256, "^[0-9a-f]{64}$", RegexOptions.CultureInvariant) ||
+                                                   previousLengthToken == null || previousLengthToken.Type != JTokenType.Integer))
+                    {
+                        diagnostics.Add(Error("$", 0, 0, broken + "保存前の内容の記録が不正です。"));
+                        return false;
+                    }
                     if (target == null || temporary == null || backup == null || sha256 == null ||
                         lengthToken == null || lengthToken.Type != JTokenType.Integer ||
                         hadOriginalToken == null || hadOriginalToken.Type != JTokenType.Boolean ||
@@ -500,7 +523,9 @@ namespace VLat.Core.Serialization
                         Path.Combine(directory, backup),
                         (bool)hadOriginalToken,
                         (long)lengthToken,
-                        sha256));
+                        sha256,
+                        previousSha256 != null && (long)previousLengthToken == (long)lengthToken &&
+                        string.Equals(previousSha256, sha256, StringComparison.Ordinal)));
                 }
 
                 entries = result;
@@ -586,6 +611,28 @@ namespace VLat.Core.Serialization
             }
         }
 
+        // ファイルがあれば長さとSHA-256を返す（保存前の内容の記録用）。
+        private static bool TryHashFile(string path, out long length, out string sha256)
+        {
+            length = 0;
+            sha256 = null;
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists) return false;
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    length = info.Length;
+                    sha256 = HashStream(stream);
+                    return true;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         private static bool HasContent(string path, long length, string sha256)
         {
             try
@@ -649,7 +696,7 @@ namespace VLat.Core.Serialization
 
         private sealed class JournalEntry
         {
-            public JournalEntry(string target, string temporary, string backup, bool hadOriginal, long length, string sha256)
+            public JournalEntry(string target, string temporary, string backup, bool hadOriginal, long length, string sha256, bool unchanged)
             {
                 Target = target;
                 Temporary = temporary;
@@ -657,7 +704,11 @@ namespace VLat.Core.Serialization
                 HadOriginal = hadOriginal;
                 Length = length;
                 Sha256 = sha256;
+                Unchanged = unchanged;
             }
+
+            /// <summary>保存の前後で内容が同じ（中断の判定に使わない）。</summary>
+            public bool Unchanged { get; }
 
             public string Target { get; }
 

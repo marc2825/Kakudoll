@@ -23,6 +23,7 @@
     <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/KeyformTests.cs" />
     <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/AppearanceTrackTests.cs" />
     <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/VlatV04Tests.cs" />
+    <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/VlatV05Tests.cs" />
     <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/VlatMigrationReportTests.cs" />
     <Compile Include="../../Packages/jp.vlat.core/Tests/EditMode/VlatFileSafetyTests.cs" />
   </ItemGroup>

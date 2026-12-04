@@ -29,7 +29,7 @@ namespace VLat.Core.Validation
                 AddError(diagnostics, path, "Keyform拡張にはversion 0.2.0（外観トラックと併用するときは0.3.0、v0.4の機能を使うときは0.4.0）が必要です。");
             // 合成順序を推測せず、単独グループのみを許可します。texturesはv0.4のtextureトラック用です。
             if (document.KeyformGroups.Count != 1 || document.Layers.Count != 0 ||
-                document.AngleBands.Count != 0 || (document.Textures.Count != 0 && version != ViewEditingVersion))
+                document.AngleBands.Count != 0 || (document.Textures.Count != 0 && !IsViewEditingCapableVersion(version)))
                 AddError(diagnostics, path, "初期Keyformは単独1グループのみです。Layer/AngleBand/Textureとの合成は未対応です。");
 
             long total = 0;
@@ -61,7 +61,7 @@ namespace VLat.Core.Validation
                     if (delta == null) continue;
                     if (delta.MeshBinding != group.MeshBinding)
                         AddError(diagnostics, p + ".keys[" + Invariant(k) + "]", "全キーは同じmeshBindingを参照する必要があります。");
-                    if (delta.Normals != null && version != ViewEditingVersion)
+                    if (delta.Normals != null && !IsViewEditingCapableVersion(version))
                         AddError(diagnostics, p + ".keys[" + Invariant(k) + "]", "Keyformの法線差分にはversion 0.4.0が必要です。");
                     ValidateModifier(document, buffers, delta, p + ".keys[" + Invariant(k) + "].delta", diagnostics);
                 }

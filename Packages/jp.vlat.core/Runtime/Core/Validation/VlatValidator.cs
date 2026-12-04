@@ -54,6 +54,7 @@ namespace VLat.Core.Validation
             ValidateAnglesAndLayers(document, binaryBuffers, diagnostics);
             ValidateKeyformGroups(document, binaryBuffers, diagnostics);
             ValidateAppearanceTracks(document, diagnostics);
+            ValidateFormat05(document, diagnostics);
             return diagnostics.AsReadOnly();
         }
 
@@ -107,7 +108,9 @@ namespace VLat.Core.Validation
                 AddError(diagnostics, "$.vlat.targetAvatar.name", "対象アバター名は空にできません。");
             }
 
-            if (!string.Equals(avatar.VrmVersion, "0.x", StringComparison.Ordinal) &&
+            // v0.5 では vrmVersion を省略できる（VRM 以外のアバター）。0.4 までは従来どおり必須。
+            if (!(avatar.VrmVersion == null && metadata.Version == ExtensibleVersion) &&
+                !string.Equals(avatar.VrmVersion, "0.x", StringComparison.Ordinal) &&
                 !string.Equals(avatar.VrmVersion, "1.0", StringComparison.Ordinal))
             {
                 AddError(diagnostics, "$.vlat.targetAvatar.vrmVersion", "vrmVersionは0.xまたは1.0である必要があります。");
