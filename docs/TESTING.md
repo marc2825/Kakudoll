@@ -57,6 +57,12 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 | テスト | 実行した場所 | 結果 | 日付・コミット・環境 |
 |---|---|---|---|
+| Unity 不要のテスト | 手元 | 合格 31 件。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-06、`d03f729`（ブランチ `feature/static-route-head-chop`、静的経路の Head Chop の対策 K-071）と同じ木、WSL2、.NET SDK 10、Python 3.12 |
+| Core .NET（NUnit） | 手元 | 195 件すべて合格 | 同上 |
+| Unity EditMode（lilToon 2.3.4・NDMF 1.15.1 あり） | 手元 | 610 件すべて合格（Head Chop の対策の 4 件 HC1〜HC4 を含む。[GPU_ROBUSTNESS.md](experiments/GPU_ROBUSTNESS.md) §9） | 2026-12-06、`d03f729`、Windows、Unity 2022.3.62f3、D3D11 |
+| Unity EditMode（lilToon・NDMF・Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 あり） | 手元 | 614 件すべて合格 | 同上 |
+| Unity PlayMode（lilToon・NDMF あり） | 手元 | 5 件すべて合格 | 同上 |
+| VRChat クライアントでの Head Chop の対策（一人称で体が消えないこと） | — | NOT RUN（[確認の手順](experiments/VRCHAT_STATIC_ROUTE_CHECK.md) の S-5） | — |
 | Unity 不要のテスト | 手元 | 合格 30 件。配布していないファイルが必要な 5 件は NOT RUN | 2026-12-04、`d61b6f5`（ブランチ `feature/vrchat-static-runtime`、VRChat の静的経路）と同じ木、WSL2、.NET SDK 10、Python 3.12 |
 | Core .NET（NUnit） | 手元 | 195 件すべて合格 | 同上 |
 | Unity EditMode（lilToon 2.3.4・NDMF 1.15.1 あり） | 手元 | 606 件すべて合格（静的経路の 17 件を含む。SR1・SR2・NC-S1・NC-S2・SR3・SB、ビルドの試験。[GPU_ROBUSTNESS.md](experiments/GPU_ROBUSTNESS.md) §8） | 2026-12-04、`d61b6f5` と同じ木（試験の後に CHANGELOG と文書だけを変えた）、Windows、Unity 2022.3.62f3、D3D11 |

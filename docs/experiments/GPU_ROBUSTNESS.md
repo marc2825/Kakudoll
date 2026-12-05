@@ -190,3 +190,16 @@ Object 行列は TRS(頭部の位置, 頭部の回転, 1) のまま（局所の�
 | HC2 | §8 の SB の体の Mesh を `Kakudoll Head Frame` に付け、Head Chop を模擬し、関節を最大 90° ずつ回す 200 姿勢 | 全頂点の world 位置が `Renderer.bounds` に入る（外の頂点 0）。負対照: 同じ bounds で rootBone を頭部そのものにすると、頂点がはみ出す（> 0） |
 | HC3 | アバターに `VRCHeadChop` がすでに上限（16）ある | 17 個目を付けず、警告を出す（ビルドは止めない） |
 | HC4 | §8 の SR1 と同じ描画の比較（スケール 1.2、同じ Camera と姿勢）で、rootBone を `Kakudoll Head Frame` にする（Head Chop の模擬なし） | 頭部剛体の誤差が閾値以内、NaN なし（rootBone を頭部の子に替えても Object 行列が変わらない） |
+
+結果（2026-12-06、`d03f729`、Unity 2022.3.62f3、Windows、D3D11。lilToon 2.3.4・NDMF 1.15.1 の試験用プロジェクトで EditMode 610 件すべて合格、
+Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 ありで 614 件すべて合格、PlayMode 5 件合格）:
+
+| ID | 判定 | 値 |
+|---|---|---|
+| HC1 | **PASS** | Head Frame の位置・回転が頭部と一致、`VRCHeadChop`（偽物）が 1 つ増えて `targetBones` が Head Frame 1 つ（`scaleFactor` 1、`AlwaysApply`、`globalScaleFactor` 1）。頭部の PhysBone の除外に追加 1 件、髪の PhysBone と頭部を除外済みの PhysBone は変わらない。VRChat 向けのビルドで rootBone が Head Frame になり、元のアバターは変わらない。MeshRenderer だけのときは作らない。§8 の SR1〜SB は同じ値で合格 |
+| HC2 | **PASS** | Head Chop の模擬で 200 姿勢、Head Frame の bounds の外の頂点 0。負対照（rootBone が頭部そのもの）は 13596 頂点がはみ出す（bounds の一辺が 1 mm 未満に縮む） |
+| HC3 | **PASS** | 上限 16 のとき 17 個目を付けず、警告 1 件。Head Frame は作る |
+| HC4 | **PASS** | 0.0046 mm（許容に対する比 0.046）、NaN 0。同じ seed の SR1（スケール 1.2）と同じ値 |
+
+測定の途中で直したこと: なし。試験用プロジェクトの `Library/PackageCache` が Windows の一時フォルダの掃除で空になっていたので、`Library`（キャッシュ）を消して作り直した。
+VRChat クライアントでの確認（Head Chop が実際に `Kakudoll Head Frame` を縮めないこと、一人称で体が消えないこと）は NOT RUN（[確認の手順](VRCHAT_STATIC_ROUTE_CHECK.md) の S-5）。
