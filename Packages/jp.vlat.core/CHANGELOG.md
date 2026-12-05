@@ -47,6 +47,10 @@
 
 ### 変更
 
+- VRChat（PC）向けの静的経路の rootBone を、頭部の子に作る `Kakudoll Head Frame`（頭部と同じ位置・回転、スケール 1）にしました（[DECISIONS.md](../../docs/product/DECISIONS.md) K-071）。
+  VRChat SDK の `VRCHeadChop` で一人称の Head Chop から外し、頭部に付いた PhysBone の除外の一覧にも加えます（`KakudollStaticHeadFrame`、VRChat SDK に依存しない）。
+  rootBone を頭部そのものにすると、一人称で頭部が縮むと bounds も縮み、体が描画されないおそれがありました。ビルド報告に `headFrames` を足しました。
+  一般 Unity の模型で確かめました（[GPU_ROBUSTNESS.md](../../docs/experiments/GPU_ROBUSTNESS.md) §9）が、**VRChat クライアントでは確認していません**。
 - NDMF の VRChat platform（PC）は、Kakudoll の部品を外すだけでなく、静的経路で視点依存の形状・外観を焼くようにしました（Resolving で永続 ID、
   Optimizing で焼いて rootBone を頭部にし、Kakudoll の実行時コンポーネントをすべて外します）。Player が CPU の指定でも静的経路で焼きます。
   Android・iOS のビルド先では、今までどおり Kakudoll の部品を外します。ビルド報告に `route`（`generic`・`vrchat-static`・`vrchat-strip`）を足し、

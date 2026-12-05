@@ -56,6 +56,44 @@ namespace VLat.Editor.Authoring
             return moving.Contains;
         }
 
+        /// <summary>
+        /// targetを揺らす部品（rootTransformがtargetの祖先で、ignoreTransformsで除かれていないPhysBone・DynamicBone）の除外の一覧にtargetを加えます。
+        /// 静的経路で頭部の下に作るTransform（rootBone）を、頭部に付いたPhysBoneが揺らさないようにするために使います。
+        /// </summary>
+        /// <param name="avatarRoot">アバターのルート。</param>
+        /// <param name="target">揺らさないTransform。</param>
+        /// <param name="failed">除外の一覧を書けなかった部品の数（型の版の違いなど）。</param>
+        /// <returns>除外の一覧にtargetを加えた部品の数。</returns>
+        internal static int Exclude(Transform avatarRoot, Transform target, out int failed)
+        {
+            var added = 0;
+            failed = 0;
+            if (avatarRoot == null || target == null) return 0;
+            foreach (var component in avatarRoot.GetComponentsInChildren<Component>(true))
+            {
+                if (component == null || component is Transform) continue;
+                var type = component.GetType();
+                string rootName, listName;
+                if (IsPhysBone(type)) { rootName = "rootTransform"; listName = "ignoreTransforms"; }
+                else if (type.FullName == DynamicBoneType) { rootName = "m_Root"; listName = "m_Exclusions"; }
+                else continue;
+                var root = Read(component, rootName) ?? component.transform;
+                if (!target.IsChildOf(root)) continue;
+                var ignores = ReadList(component, listName);
+                var covered = false;
+                foreach (var ignore in ignores)
+                    if (target.IsChildOf(ignore)) { covered = true; break; }
+                if (covered) continue;
+                if (Member(component, listName) is IList list && !list.IsFixedSize)
+                {
+                    list.Add(target);
+                    added++;
+                }
+                else failed++;
+            }
+            return added;
+        }
+
         private static bool IsPhysBone(Type type)
         {
             for (var t = type; t != null; t = t.BaseType)

@@ -166,3 +166,27 @@ VR の鏡・ステレオ・Material Contacts が実際にこの配列を書く�
 測定の途中で直したこと（閾値・条件は変えていない）: SR3 の試験体は `updateWhenOffscreen` が有効で、Unity が localBounds を使わずに毎フレーム計算する設定だった（最初の実行で 5113 頂点が外）。
 試験の中で無効にして localBounds を確かめるようにし、製品はこの設定の Renderer を報告に書くようにした。Revert の試験の bounds の比較は、Unity の中の表現の違いによる float の丸め（1e-6）を許すようにした。
 VRChat クライアントでの製品のビルドは NOT RUN（[確認の手順](VRCHAT_STATIC_ROUTE_CHECK.md)）。
+
+## 9. 静的経路の一人称（Head Chop）の対策（2026-12-06、事前登録）
+
+問題: VRChat は一人称で頭部の Bone をほぼ 0 に縮める（Head Chop）。Unity の SkinnedMeshRenderer の bounds は rootBone の局所空間でスケールを含む（§8 の SR3 で確かめた）ので、
+§8 の静的経路のように rootBone を頭部にし、`updateWhenOffscreen` が無効の Renderer は、一人称で bounds がほぼ 0 になって描画されないおそれがある。
+Modular Avatar 1.19.3 の `FixupHeadChopRootBone` のコメントにも同じ挙動が書かれている（rootBone が頭部かその子だと、一人称で bounds が縮んで描画されない）。
+§8 までの試験は頭部のスケールを変えていなかった。P4 の一人称の card 26 は胸の card で、rootBone を頭部にした Renderer ではない。
+
+製品の変更（K-071）: rootBone を頭部そのものではなく、頭部の子の `Kakudoll Head Frame`（局所の位置 0、回転なし、スケール 1）にする。
+VRChat SDK の `VRCHeadChop`（型の名前と reflection で付ける。SDK 3.10.5 の DLL で `targetBones`・`HeadChopBone.transform`・`scaleFactor`・`applyCondition`・`globalScaleFactor`、
+部品の数の上限 16 を確かめた）で、この Transform の一人称のスケールを元の大きさ（`scaleFactor` 1、`AlwaysApply`）にする。
+この Transform を動かす PhysBone（rootTransform がこの Transform の祖先）があれば、その `ignoreTransforms` に加える。
+Object 行列は TRS(頭部の位置, 頭部の回転, 1) のまま（局所の変換が単位なので、§8 の H1 の前提は変わらない）。
+
+一般 Unity では VRChat の Head Chop を模擬する: 頭部の `localScale` を 1e-4 にし、VRCHeadChop の `scaleFactor` 1 の効果として `Kakudoll Head Frame` の `localScale` を 1e4 にする。
+これは VRChat の挙動の**模型**で、VRChat クライアントでの確認（[手順](VRCHAT_STATIC_ROUTE_CHECK.md) の S-5）の代わりにはならない。
+試験: `KakudollStaticRouteBuildTests.cs`・`KakudollAvatarBuildTests.cs`（描画なし、VRChat SDK の代わりに試験専用の偽の `VRCHeadChop`・`VRCPhysBone`）。次の条件は測定の前に書いた。
+
+| ID | 問い | 判定 |
+|---|---|---|
+| HC1 | VRChat 向けのビルドの後の構造 | 対象の Renderer の rootBone が頭部の子の `Kakudoll Head Frame`（局所の位置 0・回転なし・スケール 1、world の位置と回転が頭部と一致）。`VRCHeadChop` が 1 つ増え、その `targetBones` が この Transform 1 つ（`scaleFactor` 1、`AlwaysApply`、`globalScaleFactor` 1）。rootTransform が頭部の PhysBone の `ignoreTransforms` に加わり、ほかの PhysBone は変わらない。元のアバターは変わらない。§8 の静的経路の試験（SR1〜SB）はすべて合格のまま |
+| HC2 | §8 の SB の体の Mesh を `Kakudoll Head Frame` に付け、Head Chop を模擬し、関節を最大 90° ずつ回す 200 姿勢 | 全頂点の world 位置が `Renderer.bounds` に入る（外の頂点 0）。負対照: 同じ bounds で rootBone を頭部そのものにすると、頂点がはみ出す（> 0） |
+| HC3 | アバターに `VRCHeadChop` がすでに上限（16）ある | 17 個目を付けず、警告を出す（ビルドは止めない） |
+| HC4 | §8 の SR1 と同じ描画の比較（スケール 1.2、同じ Camera と姿勢）で、rootBone を `Kakudoll Head Frame` にする（Head Chop の模擬なし） | 頭部剛体の誤差が閾値以内、NaN なし（rootBone を頭部の子に替えても Object 行列が変わらない） |

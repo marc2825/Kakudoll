@@ -283,3 +283,15 @@ VRChat Desktop の P4 の診断（[記録](../../experiments/VRCClientValidation
   - MeshRenderer と Bone のない SkinnedMeshRenderer は、Object 行列が頭部の枠にならないので対象外にし、報告する（外観は元のまま）。
   - 既知の違い: rootBone を替えた体の Mesh は、Light Probe の補間の位置（Anchor Override がなければ bounds の中心）が頭部の原点になる。
     `_KdViewOrigin`（頭部局所）はスケールなしで読まれる（今の Compiler は 0 だけを書く）。
+- K-071: 静的経路（K-070）の rootBone は、頭部そのものではなく、頭部の子の `Kakudoll Head Frame`（局所の位置 0、回転なし、スケール 1）にする（K-070 の rootBone の部分を改める）。
+  VRChat SDK の `VRCHeadChop`（`scaleFactor` 1、`AlwaysApply`、`globalScaleFactor` 1）をアバターのルートの子の `Kakudoll Head Chop` に付けて、
+  この Transform を一人称の Head Chop で縮めない。この Transform を揺らす PhysBone（rootTransform が祖先で、ignoreTransforms で除かれていないもの）があれば、
+  その ignoreTransforms に加える。
+  - 理由: VRChat は一人称で頭部の Bone をほぼ 0 に縮める。SkinnedMeshRenderer の bounds は rootBone の局所空間でスケールを含む（GPU_ROBUSTNESS §8 の SR3）ので、
+    rootBone を頭部にした `updateWhenOffscreen` が無効の Renderer は、一人称で bounds がほぼ 0 になり、描画されないおそれがある（顔と体が同じ Mesh だと、見下ろした体が消える）。
+    Modular Avatar 1.19.3 の `FixupHeadChopRootBone` が同じ理由で同じ対策（頭部の下の代わりの Bone と VRCHeadChop）をとっている。K-070 の実装はこれを見落としていた。
+  - Object 行列は TRS(頭部の位置, 頭部の回転, 1) のまま（局所の変換が単位）なので、K-070 の H1・S1・`G = B` は変わらない。
+  - `VRCHeadChop` は型の名前と reflection で付ける（SDK に依存しない）。形は SDK 3.10.5 の DLL のメタデータで確かめた（`targetBones`、`HeadChopBone` の
+    `transform`・`scaleFactor`・`applyCondition`、`globalScaleFactor`、部品の数の上限 `MaxComponentCount` = 16）。上限に達していたら付けずに警告する。
+  - 一般 Unity では、頭部のスケールを 1e-4 にして `Kakudoll Head Frame` のスケールを戻す模型で確かめた（GPU_ROBUSTNESS §9）。VRChat クライアントでの確認は未実施
+    （[確認の手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) の S-5）。

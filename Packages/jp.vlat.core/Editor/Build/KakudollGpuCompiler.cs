@@ -341,14 +341,22 @@ namespace VLat.Editor.Authoring
 
         /// <summary>
         /// 静的経路（VRChat向け、実行時のC#なし）で生成物を割り当てます。Materialと形状のMeshを差し替え、対象のSkinnedMeshRendererの
-        /// rootBoneを頭部にして、boundsを頭部の局所空間で作り直します（<see cref="StaticBounds"/>）。KakudollGpuRendererは付けません。
-        /// 元に戻すには<see cref="Revert"/>。
+        /// rootBoneを頭部の枠（rootBoneを省くと頭部そのもの）にして、boundsを頭部の局所空間で作り直します（<see cref="StaticBounds"/>）。
+        /// KakudollGpuRendererは付けません。元に戻すには<see cref="Revert"/>。
         /// </summary>
-        internal static void ApplyStatic(KakudollGpuBuild build, Transform head)
+        /// <param name="build">ObjectMatrixでCompileした生成物。</param>
+        /// <param name="head">頭部のBone。</param>
+        /// <param name="rootBone">rootBoneにするTransform。頭部と同じ位置・回転・lossyScaleであること（VRChatのビルドでは
+        /// <see cref="KakudollStaticHeadFrame"/>が作る頭部の子。Head Chopで縮まない）。nullなら頭部。</param>
+        internal static void ApplyStatic(KakudollGpuBuild build, Transform head, Transform rootBone = null)
         {
             if (build.HeadSource != KakudollHeadSource.ObjectMatrix)
                 throw new InvalidOperationException("Componentの経路でCompileした生成物は Apply で割り当ててください（Materialが頭部の行列をC#から受け取る設定です）。");
             if (head == null) throw new ArgumentException("頭部が必要です。");
+            rootBone ??= head;
+            if (rootBone != head && (rootBone.parent != head || rootBone.localPosition != Vector3.zero || rootBone.localRotation != Quaternion.identity ||
+                                     rootBone.localScale != Vector3.one))
+                throw new ArgumentException("rootBoneは頭部の子で、局所の位置0・回転なし・スケール1である必要があります（描画のObject行列を頭部の枠にするため）。");
             var deltaWorld = DeltaMarginWorld(build, head);
             foreach (var pair in build.Materials)
             {
@@ -365,12 +373,13 @@ namespace VLat.Editor.Authoring
                     skinned.sharedMesh = build.GeometryMesh;
                 }
                 var bounds = StaticBounds(skinned, head, geometry ? deltaWorld : 0, out var radius);
-                skinned.rootBone = head;
+                skinned.rootBone = rootBone;
                 skinned.localBounds = bounds;
                 var beforeEdge = Mathf.Max(before.x, Mathf.Max(before.y, before.z));
                 var afterEdge = 2 * radius;
                 build.Report.staticRenderers.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    "{0}: rootBone {1} → {2}、boundsの一辺 {3:F2} m → {4:F2} m{5}", skinned.name, previousRoot != null ? previousRoot.name : "(なし)", head.name,
+                    "{0}: rootBone {1} → {2}、boundsの一辺 {3:F2} m → {4:F2} m{5}", skinned.name, previousRoot != null ? previousRoot.name : "(なし)",
+                    rootBone == head ? head.name : head.name + "/" + rootBone.name,
                     beforeEdge, afterEdge, skinned.updateWhenOffscreen ? "（updateWhenOffscreen: Unityが毎フレームboundsを計算するため、このboundsは使われない）" : string.Empty));
                 if (!skinned.updateWhenOffscreen && afterEdge > 1.5 * beforeEdge && afterEdge > 0.5)
                     build.Report.warnings.Add(skinned.name + string.Format(System.Globalization.CultureInfo.InvariantCulture,

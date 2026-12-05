@@ -24,6 +24,8 @@ namespace VLat.Editor.Authoring
         public string route = "generic";
         public List<Entry> players = new List<Entry>();
         public List<string> removedComponents = new List<string>();
+        // 静的経路で頭部の下に作ったrootBone（Kakudoll Head Frame）と、Head Chop・PhysBoneの設定。
+        public List<string> headFrames = new List<string>();
         public List<string> errors = new List<string>();
         public List<string> warnings = new List<string>();
         public string reportPath = string.Empty;
@@ -97,7 +99,8 @@ namespace VLat.Editor.Authoring
 
         /// <summary>
         /// VRChat向けの静的経路の最後の段階（NDMFのOptimizing、Modular Avatar・Avatar Optimizerの後）。最終のMeshに焼き、対象のRendererの
-        /// rootBoneを頭部にして、Kakudollのコンポーネントをすべて外します（実行時のC#を残さない）。
+        /// rootBoneを頭部の子の Kakudoll Head Frame（頭部と同じ位置・回転、VRCHeadChopでHead Chopから外す。<see cref="KakudollStaticHeadFrame"/>）にして、
+        /// Kakudollのコンポーネントをすべて外します（実行時のC#を残さない）。
         /// </summary>
         internal static KakudollAvatarBuildReport FinishVRChat(KakudollGenericBuildState state, GameObject avatarRoot, Action<Object> saveAsset)
         {
@@ -191,6 +194,8 @@ namespace VLat.Editor.Authoring
             var report = state.Report;
             // 対応はすべてのPlayerについて先に作る（焼くとIDのチャンネルがcompact indexで上書きされるため）。
             var placements = new Dictionary<KakudollGenericBuildState.Plan, KakudollGpuPlacement>();
+            // 静的経路のrootBone（頭部ごとに1つ。Head Chopで縮まない頭部の子）。
+            var frames = new Dictionary<Transform, Transform>();
             foreach (var plan in state.Plans)
             {
                 if (!plan.Gpu)
@@ -239,7 +244,13 @@ namespace VLat.Editor.Authoring
                 }
                 entry.runtime = state.StaticHead ? "gpu-static" : "gpu";
                 entry.gpu = build.Report;
-                if (state.StaticHead) KakudollGpuCompiler.ApplyStatic(build, plan.Head);
+                if (state.StaticHead)
+                {
+                    Transform frame = null;
+                    if (build.Materials.Keys.Any(r => r is SkinnedMeshRenderer) && !frames.TryGetValue(plan.Head, out frame))
+                        frames[plan.Head] = frame = KakudollStaticHeadFrame.Create(avatarRoot.transform, plan.Head, report.headFrames, report.warnings);
+                    KakudollGpuCompiler.ApplyStatic(build, plan.Head, frame);
+                }
                 else KakudollGpuCompiler.Apply(build, plan.Head);
                 foreach (var created in build.Created)
                 {

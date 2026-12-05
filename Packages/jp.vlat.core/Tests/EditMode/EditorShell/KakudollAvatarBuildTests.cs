@@ -9,6 +9,7 @@ using VLat.Core.Model;
 using VLat.Core.Serialization;
 using VLat.Editor.Authoring;
 using VLat.Runtime;
+using VRC.SDK3.Avatars.Components;
 using Object = UnityEngine.Object;
 
 namespace VLat.Tests.Edit
@@ -145,8 +146,9 @@ namespace VLat.Tests.Edit
         }
 
         /// <summary>
-        /// VRChat向けの静的経路: 複製のRendererがKakudollのMaterial（_KdHeadSource = 1、_KdEnabled = 1）とMeshになり、rootBoneが頭部になり、
-        /// Kakudollの実行時コンポーネント（C#）が1つも残らず、形状はS1、元のアバターは変わらないことを検証します。
+        /// VRChat向けの静的経路: 複製のRendererがKakudollのMaterial（_KdHeadSource = 1、_KdEnabled = 1）とMeshになり、rootBoneが頭部の子の
+        /// Kakudoll Head Frame（VRCHeadChopでHead Chopから外す）になり、Kakudollの実行時コンポーネント（C#）が1つも残らず、形状はS1、
+        /// 元のアバターは変わらないことを検証します。
         /// </summary>
         [Test]
         public void VRChatStaticBuild_BakesWithoutRuntimeComponents()
@@ -168,7 +170,12 @@ namespace VLat.Tests.Edit
                 Assert.That(entry.gpu.headSource, Is.EqualTo("object-matrix"));
                 Assert.That(entry.gpu.geometryMethod, Is.EqualTo("normal-length"));
                 Assert.That(entry.gpu.staticRenderers.Count, Is.EqualTo(1), string.Join("\n", entry.gpu.staticRenderers));
-                Assert.That(renderer.rootBone, Is.SameAs(clone.transform.Find("Head")));
+                var frame = clone.transform.Find("Head/" + KakudollStaticHeadFrame.ObjectName);
+                Assert.That(frame, Is.Not.Null);
+                Assert.That(renderer.rootBone, Is.SameAs(frame));
+                Assert.That(report.headFrames.Single(), Does.Contain("Head/" + KakudollStaticHeadFrame.ObjectName));
+                Assert.That(clone.GetComponentsInChildren<VRCHeadChop>(true).Single().targetBones.Single().transform, Is.SameAs(frame));
+                Assert.That(entry.gpu.staticRenderers.Single(), Does.Contain("Head/" + KakudollStaticHeadFrame.ObjectName));
                 Assert.That(renderer.sharedMesh, Is.Not.SameAs(_mesh));
                 var material = renderer.sharedMaterial;
                 Assert.That(material, Is.Not.SameAs(_material));
@@ -179,6 +186,8 @@ namespace VLat.Tests.Edit
                     Is.False, "実行時のC#を残さない: " + string.Join(", ", report.removedComponents));
                 Assert.That(saved, Is.GreaterThanOrEqualTo(3), "Texture・Mesh・Materialを保存する");
                 Assert.That(_renderer.rootBone, Is.SameAs(_head), "元のアバターは変えない");
+                Assert.That(_head.Find(KakudollStaticHeadFrame.ObjectName), Is.Null);
+                Assert.That(_source.GetComponentsInChildren<VRCHeadChop>(true), Is.Empty);
                 Assert.That(_renderer.sharedMaterial, Is.SameAs(_material));
                 Assert.That(_renderer.sharedMesh, Is.SameAs(_mesh));
                 Assert.That(_source.GetComponent<KakudollViewDependentPlayer>(), Is.Not.Null);
@@ -268,6 +277,8 @@ namespace VLat.Tests.Edit
                 AddPlayer(avatar, path, KakudollBuildRuntime.Gpu);
                 var report = KakudollAvatarBuild.BuildVRChat(avatar, null);
                 Assert.That(renderer.sharedMaterial, Is.SameAs(_material), "MeshRendererは元のまま");
+                Assert.That(head.Find(KakudollStaticHeadFrame.ObjectName), Is.Null, "rootBoneを替えるRendererがなければHead Frameを作らない");
+                Assert.That(report.headFrames, Is.Empty);
                 Assert.That(report.warnings, Has.Some.Contains("SkinnedMeshRendererだけ"), string.Join("\n", report.warnings));
                 Assert.That(avatar.GetComponentsInChildren<MonoBehaviour>(true).Any(c => c.GetType().Assembly == typeof(KakudollViewDependentPlayer).Assembly), Is.False);
             }

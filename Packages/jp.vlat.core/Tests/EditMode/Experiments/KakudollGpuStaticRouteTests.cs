@@ -43,11 +43,44 @@ namespace VLat.Tests.Edit
             var material = build.Materials[rig.Face][0];
             Assert.That(material.GetFloat("_KdHeadSource"), Is.EqualTo(1f));
             Assert.That(material.GetFloat("_KdEnabled"), Is.EqualTo(1f));
+            var result = MeasureFixedAndPoses(rig, build, 4242 + (int)(scale * 100));
+            Debug.Log($"[KakudollGpuStaticRoute] SR1 scale {scale}: max {result.MaxError * 1000:F4} mm, ratio {result.MaxRatio:F3}, NaN {result.NaN}");
+            Assert.That(result.NaN, Is.Zero);
+            Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), $"max {result.MaxError * 1000:F4} mm");
+        }
+
+        /// <summary>
+        /// HC4: SR1と同じ比較（スケール1.2）で、rootBoneを頭部の子の Kakudoll Head Frame（VRChatのビルドのrootBone。Head Chopで縮まない）にしても、
+        /// 頭部剛体の誤差が閾値以内、NaNなし（局所の変換が単位なので描画のObject行列は変わらない）。条件は GPU_ROBUSTNESS.md §9。
+        /// </summary>
+        [Test]
+        public void HC4_HeadFrameRootBoneMatchesReference()
+        {
+            var spec = RigSpec.Fixed();
+            spec.RootScale = 1.2f;
+            using var rig = new Rig(spec);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers, Static());
+            Assert.That(build.GeometryMesh, Is.Not.Null, string.Join("; ", build.Report.unsupported));
+            var report = new List<string>();
+            var warnings = new List<string>();
+            var frame = KakudollStaticHeadFrame.Create(rig.Root.transform, rig.Head, report, warnings);
+            KakudollGpuCompiler.ApplyStatic(build, rig.Head, frame);
+            Assert.That(rig.Face.rootBone, Is.SameAs(frame));
+            Assert.That(frame.parent, Is.SameAs(rig.Head));
+            var result = MeasureFixedAndPoses(rig, build, 4242 + 120);
+            Debug.Log($"[KakudollGpuStaticRoute] HC4 head frame scale 1.2: max {result.MaxError * 1000:F4} mm, ratio {result.MaxRatio:F3}, NaN {result.NaN}");
+            Assert.That(result.NaN, Is.Zero);
+            Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), $"max {result.MaxError * 1000:F4} mm");
+        }
+
+        // SR1・HC4の測定: 頭部を向くCamera 4つと、体と頭の姿勢 3つ × 頭部を向かないCamera 2つ。
+        private static Check MeasureFixedAndPoses(Rig rig, KakudollGpuBuild build, int seed)
+        {
             using var probe = new IndexProbe(rig, build);
             probe.RemoveDriver();
             var eligible = Eligible(build, rig.Mesh.vertexCount);
             Assert.That(eligible.Count(e => e), Is.GreaterThan(0));
-            var random = new System.Random(4242 + (int)(scale * 100));
+            var random = new System.Random(seed);
             var result = new Check();
             foreach (var (yaw, pitch) in new[] { (0.0, 0.0), (40.0, 10.0), (-70.0, -25.0), (100.0, 35.0) })
                 result.Add(Measure(rig, probe, eligible, rig.CameraAtHeadLocal(yaw, pitch, 0.8)));
@@ -56,9 +89,7 @@ namespace VLat.Tests.Edit
                 rig.Pose(random);
                 for (var c = 0; c < 2; c++) result.Add(Measure(rig, probe, eligible, rig.RandomCamera(random)));
             }
-            Debug.Log($"[KakudollGpuStaticRoute] SR1 scale {scale}: max {result.MaxError * 1000:F4} mm, ratio {result.MaxRatio:F3}, NaN {result.NaN}");
-            Assert.That(result.NaN, Is.Zero);
-            Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), $"max {result.MaxError * 1000:F4} mm");
+            return result;
         }
 
         /// <summary>SR2: 60個の固定seed（§2 の性質試験と同じ生成。スケールはすべて一様）で、静的経路でも頭部剛体の誤差が閾値以内、NaNなし。</summary>

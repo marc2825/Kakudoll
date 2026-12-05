@@ -127,11 +127,12 @@ Shader と生成物は §7 と同じで、頭部の行列の取り方と差分�
 | 項目 | 内容 |
 |---|---|
 | 頭部の行列 | `_KdHeadSource = 1` のとき `unity_ObjectToWorld`。ビルドで対象の SkinnedMeshRenderer の rootBone を頭部にするので、TRS(頭部の位置, 頭部の回転, 1) になる（Editor 280/280、VRChat Desktop P4 の H1） |
+| rootBone（K-071） | 頭部そのものではなく、頭部の子の `Kakudoll Head Frame`（局所の位置 0、回転なし、スケール 1）。`VRCHeadChop`（`scaleFactor` 1、`AlwaysApply`）で一人称の Head Chop から外し、この Transform を揺らす PhysBone の ignoreTransforms に加える。頭部を rootBone にすると、一人称で頭部が縮むと bounds も縮み、描画されないおそれがあるため（Modular Avatar の `FixupHeadChopRootBone` と同じ対策）。Object 行列は頭部と同じ。一般 Unity の模型で確認（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §9）、VRChat では未実施 |
 | 差分の運び方 | 頭部剛体は常に S1（法線長、表情が法線を変える頂点は接線長）。`G = B`（Shader は bindpose をそのまま返す）。スケールは skinning 後の法線の長さ（σ）が運ぶ。頭部剛体でない頂点は局所枠（S2） |
 | 実行時の C# | なし。`_KdEnabled = 1` を Material に焼く。Kakudoll の実行時コンポーネントはビルドで外す |
 | 対象の Renderer | Bone を持つ SkinnedMeshRenderer だけ。MeshRenderer・Bone のない SkinnedMeshRenderer は対象外（外観は元のまま、報告） |
 | bounds | 頭部の原点を中心とする立方体。半径は頂点ごとの「骨格の経路の長さ（頭部 → Bone）＋ Bone から頂点まで ＋ BlendShape の変位の和」の最大の 1.1 倍と、形状の差分の最大。頭部が体に対してどう回っても頂点が入る（試験 SB: 200 姿勢、スケール 0.5〜2 倍）。体の Mesh では大きくなる（報告に前後の大きさ）。updateWhenOffscreen の Renderer は Unity が毎フレーム計算する |
 | 頭部に対して動く Bone | PhysBone・VRC Constraint・Unity の Constraint が動かす Transform を型の名前で判定して局所枠へ回す（`KakudollDynamicBones`）。Animator が動かす Bone は判定できない |
-| NDMF | VRChat platform の PC: Resolving で永続 ID、Optimizing で焼いて `ApplyStatic`、Kakudoll の部品をすべて外す。Android・iOS: 外す（独自の Shader を使えない） |
+| NDMF | VRChat platform の PC: Resolving で永続 ID、Optimizing で焼いて `Kakudoll Head Frame` を作り `ApplyStatic`、Kakudoll の部品をすべて外す。Android・iOS: 外す（独自の Shader を使えない） |
 | 既知の違い | rootBone を替えた体の Mesh の Light Probe の補間の位置（Anchor Override がなければ bounds の中心）が頭部の原点になる。元の Shader が object 空間の座標を使う機能があれば、体の Mesh では頭部基準の座標を見る。`_KdViewOrigin` はスケールなしで読まれる（今は 0 だけ） |
 | 未実施 | VRChat クライアントでの製品のビルド（Build & Test、[確認の手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md)）、VR、Material Contacts との併用 |

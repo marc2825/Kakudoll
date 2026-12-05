@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Animations;
 using VLat.Editor.Authoring;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 using Object = UnityEngine.Object;
 
@@ -12,7 +13,7 @@ namespace VLat.Tests.Edit
 {
     /// <summary>
     /// 静的経路（VRChat向け）のビルドの部品の試験（描画なし）: 頭部に対して動くBoneの判定（PhysBone・Constraint）と、rootBoneを頭部にしたときの
-    /// bounds（関節の回転とアバターのスケールの変化で、体の頂点がはみ出さないこと）。
+    /// bounds（関節の回転とアバターのスケールの変化で、体の頂点がはみ出さないこと）と、Head Chopで縮まないrootBone（Kakudoll Head Frame）。
     /// </summary>
     public sealed class KakudollStaticRouteBuildTests
     {
@@ -64,6 +65,137 @@ namespace VLat.Tests.Edit
         [Test]
         public void StaticBounds_ContainBodyUnderJointRotationsAndAvatarScale()
         {
+            var (root, head, bones, body, mesh, shape) = NewBody();
+            var rest = Skin(body, mesh, shape);
+            var bounds = KakudollGpuCompiler.StaticBounds(body, head, 0, out var radius);
+            Assert.That(radius, Is.GreaterThan(1.0).And.LessThan(3.0), "体の半径（m）");
+            var tight = TightHeadBounds(head, rest);
+            body.rootBone = head;
+            body.localBounds = bounds;
+            var random = new System.Random(20261204);
+            var outside = 0;
+            var outsideTight = 0;
+            for (var trial = 0; trial < 200; trial++)
+            {
+                foreach (var bone in bones)
+                    bone.localRotation = Quaternion.Euler((float)Rand(random, 90), (float)Rand(random, 90), (float)Rand(random, 90));
+                root.localScale = Vector3.one * (float)Math.Exp(Rand(random, Math.Log(2)));
+                var world = body.bounds;
+                world.Expand(1e-4f * root.localScale.x);
+                var tightWorld = Transformed(head, tight);
+                foreach (var p in Skin(body, mesh, shape))
+                {
+                    if (!world.Contains(p)) outside++;
+                    if (!tightWorld.Contains(p)) outsideTight++;
+                }
+            }
+            Debug.Log($"[KakudollStaticRoute] bounds radius {radius:F3} m, outside {outside}, tight-negative-control outside {outsideTight}");
+            Assert.That(outside, Is.Zero, "boundsの外の頂点");
+            Assert.That(outsideTight, Is.GreaterThan(0), "負対照: restだけを囲むboundsははみ出す（試験が検出できること）");
+        }
+
+        /// <summary>
+        /// HC1: 静的経路のrootBone（Kakudoll Head Frame）が頭部の子で、頭部と同じ位置・回転、スケール1になり、VRCHeadChop（偽物）でHead Chopから外れ、
+        /// rootTransformが頭部のPhysBoneの除外の一覧に加わることを検証します。ほかのPhysBone（髪の部分木、頭部を除外済み）は変えません。
+        /// </summary>
+        [Test]
+        public void HeadFrame_IsExcludedFromHeadChopAndPhysBones()
+        {
+            var root = New("FrameAvatar", null);
+            var neck = New("Neck", root, new Vector3(0, 1.4f, 0));
+            var head = New("Head", neck, new Vector3(0, 0.1f, 0.01f));
+            head.localRotation = Quaternion.Euler(10, 20, 0);
+            var hair = New("Hair", head, new Vector3(0, 0.1f, -0.05f));
+            var headBone = head.gameObject.AddComponent<VRCPhysBone>();                // rootTransform = null → 頭部
+            var hairBone = hair.gameObject.AddComponent<VRCPhysBone>();
+            var neckBone = root.gameObject.AddComponent<VRCPhysBone>();
+            neckBone.rootTransform = neck;
+            neckBone.ignoreTransforms.Add(head);                                      // 頭部の部分木は除外済み
+            var report = new List<string>();
+            var warnings = new List<string>();
+            var frame = KakudollStaticHeadFrame.Create(root, head, report, warnings);
+            Assert.That(warnings, Is.Empty, string.Join("\n", warnings));
+            Assert.That(frame.name, Is.EqualTo(KakudollStaticHeadFrame.ObjectName));
+            Assert.That(frame.parent, Is.SameAs(head));
+            Assert.That(frame.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(frame.localRotation, Is.EqualTo(Quaternion.identity));
+            Assert.That(frame.localScale, Is.EqualTo(Vector3.one));
+            Assert.That((frame.position - head.position).magnitude, Is.LessThan(1e-6f));
+            Assert.That(Quaternion.Angle(frame.rotation, head.rotation), Is.LessThan(1e-3f));
+            Assert.That(headBone.ignoreTransforms, Is.EqualTo(new[] { frame }), "頭部のPhysBoneは除外する");
+            Assert.That(hairBone.ignoreTransforms, Is.Empty, "髪の部分木の外");
+            Assert.That(neckBone.ignoreTransforms, Is.EqualTo(new[] { head }), "頭部を除外済み");
+            var chop = root.GetComponentsInChildren<VRCHeadChop>(true).Single();
+            Assert.That(chop.transform.parent, Is.SameAs(root));
+            Assert.That(chop.name, Is.EqualTo(KakudollStaticHeadFrame.HeadChopObjectName));
+            Assert.That(chop.globalScaleFactor, Is.EqualTo(1f));
+            var target = chop.targetBones.Single();
+            Assert.That(target.transform, Is.SameAs(frame));
+            Assert.That(target.scaleFactor, Is.EqualTo(1f));
+            Assert.That(target.applyCondition, Is.EqualTo(VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply));
+            Assert.That(report.Single(), Does.Contain("Neck/Head/" + KakudollStaticHeadFrame.ObjectName).And.Contain("PhysBoneの除外に追加 1 件"));
+        }
+
+        /// <summary>
+        /// HC2: 体のMesh（SBと同じ試験体）のrootBoneを Kakudoll Head Frame にし、VRChatのHead Chopを模擬（頭部のスケール1e-4、VRCHeadChopのscaleFactor 1の効果として
+        /// Head Frameのスケール1e4）して関節を最大90°ずつ回す200姿勢で、全頂点のworld位置がRenderer.boundsに入ることを検証します。
+        /// 負対照: 同じboundsでrootBoneを頭部そのものにしたRendererは、boundsが縮んで頂点がはみ出す（一人称で描画されない）。条件は GPU_ROBUSTNESS.md §9。
+        /// </summary>
+        [Test]
+        public void HeadFrame_KeepsBodyBoundsUnderHeadChop()
+        {
+            var (root, head, bones, body, mesh, shape) = NewBody();
+            var bounds = KakudollGpuCompiler.StaticBounds(body, head, 0, out _);
+            var frame = KakudollStaticHeadFrame.Create(root, head, new List<string>(), new List<string>());
+            var control = New("Control", root).gameObject.AddComponent<SkinnedMeshRenderer>();
+            control.sharedMesh = mesh; control.bones = bones; control.updateWhenOffscreen = false;
+            control.rootBone = head; control.localBounds = bounds;
+            body.rootBone = frame; body.localBounds = bounds;
+            // Head Chopの模擬（VRChatの挙動の模型。実機の確認は VRCHAT_STATIC_ROUTE_CHECK.md の S-5）。
+            head.localScale = Vector3.one * 1e-4f;
+            frame.localScale = Vector3.one * 1e4f;
+            var random = new System.Random(20261206);
+            var outside = 0;
+            var outsideControl = 0;
+            for (var trial = 0; trial < 200; trial++)
+            {
+                foreach (var bone in bones)
+                    bone.localRotation = Quaternion.Euler((float)Rand(random, 90), (float)Rand(random, 90), (float)Rand(random, 90));
+                var world = body.bounds;
+                world.Expand(1e-4f);
+                var controlWorld = control.bounds;
+                controlWorld.Expand(1e-4f);
+                foreach (var p in Skin(body, mesh, shape))
+                {
+                    if (!world.Contains(p)) outside++;
+                    if (!controlWorld.Contains(p)) outsideControl++;
+                }
+            }
+            Debug.Log($"[KakudollStaticRoute] HC2 head chop: outside {outside}, rootBone-head negative control outside {outsideControl}, " +
+                      $"bounds edge {body.bounds.size.x:F3} m vs control {control.bounds.size.x:F5} m");
+            Assert.That(outside, Is.Zero, "Head Frameのboundsの外の頂点");
+            Assert.That(outsideControl, Is.GreaterThan(0), "負対照: rootBoneが頭部だとboundsが縮む（試験が検出できること）");
+        }
+
+        /// <summary>HC3: アバターにVRCHeadChopがすでに上限（16）あるときは、17個目を付けずに警告し、Head Frameは作ることを検証します。</summary>
+        [Test]
+        public void HeadFrame_HeadChopLimit_Warns()
+        {
+            var root = New("ChopLimitAvatar", null);
+            var head = New("Head", root, new Vector3(0, 1.5f, 0));
+            for (var i = 0; i < VRCHeadChop.MaxComponentCount; i++) New("Chop" + i, root).gameObject.AddComponent<VRCHeadChop>();
+            var report = new List<string>();
+            var warnings = new List<string>();
+            var frame = KakudollStaticHeadFrame.Create(root, head, report, warnings);
+            Assert.That(root.GetComponentsInChildren<VRCHeadChop>(true).Length, Is.EqualTo(VRCHeadChop.MaxComponentCount));
+            Assert.That(warnings.Single(), Does.Contain("上限 16"));
+            Assert.That(frame.parent, Is.SameAs(head));
+            Assert.That(report.Single(), Does.Contain("VRCHeadChop なし"));
+        }
+
+        // 体の Mesh の試験体（脚・腕・BlendShape あり、rootBone = Hips、updateWhenOffscreen 無効）。
+        private (Transform root, Transform head, Transform[] bones, SkinnedMeshRenderer body, Mesh mesh, Vector3[] shape) NewBody()
+        {
             var root = New("BoundsAvatar", null);
             var hips = New("Hips", root, new Vector3(0, 1.0f, 0));
             var spine = New("Spine", hips, new Vector3(0, 0.2f, 0));
@@ -102,33 +234,7 @@ namespace VLat.Tests.Edit
             body.sharedMesh = mesh; body.bones = bones; body.rootBone = hips;
             body.updateWhenOffscreen = false;
             body.SetBlendShapeWeight(0, 100);
-
-            var rest = Skin(body, mesh, shape);
-            var bounds = KakudollGpuCompiler.StaticBounds(body, head, 0, out var radius);
-            Assert.That(radius, Is.GreaterThan(1.0).And.LessThan(3.0), "体の半径（m）");
-            var tight = TightHeadBounds(head, rest);
-            body.rootBone = head;
-            body.localBounds = bounds;
-            var random = new System.Random(20261204);
-            var outside = 0;
-            var outsideTight = 0;
-            for (var trial = 0; trial < 200; trial++)
-            {
-                foreach (var bone in bones)
-                    bone.localRotation = Quaternion.Euler((float)Rand(random, 90), (float)Rand(random, 90), (float)Rand(random, 90));
-                root.localScale = Vector3.one * (float)Math.Exp(Rand(random, Math.Log(2)));
-                var world = body.bounds;
-                world.Expand(1e-4f * root.localScale.x);
-                var tightWorld = Transformed(head, tight);
-                foreach (var p in Skin(body, mesh, shape))
-                {
-                    if (!world.Contains(p)) outside++;
-                    if (!tightWorld.Contains(p)) outsideTight++;
-                }
-            }
-            Debug.Log($"[KakudollStaticRoute] bounds radius {radius:F3} m, outside {outside}, tight-negative-control outside {outsideTight}");
-            Assert.That(outside, Is.Zero, "boundsの外の頂点");
-            Assert.That(outsideTight, Is.GreaterThan(0), "負対照: restだけを囲むboundsははみ出す（試験が検出できること）");
+            return (root, head, bones, body, mesh, shape);
         }
 
         private Transform New(string name, Transform parent, Vector3 localPosition = default)

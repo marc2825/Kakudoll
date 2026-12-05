@@ -30,7 +30,8 @@
 4. `Library/Kakudoll/BuildReports/` の最新の報告（JSON）で次を見る（報告はリポジトリに入れない）:
    - `route` が `vrchat-static`、Player の `runtime` が `gpu-static`、`errors` が空
    - `gpu.headSource` が `object-matrix`、`gpu.geometryMethod` が `normal-length`
-   - `gpu.staticRenderers`: rootBone を頭部にした Renderer と bounds の前後の大きさ（体の Mesh だと大きくなる）
+   - `gpu.staticRenderers`: rootBone を `Head/Kakudoll Head Frame` にした Renderer と bounds の前後の大きさ（体の Mesh だと大きくなる）
+   - `headFrames`: `…/Head/Kakudoll Head Frame: VRCHeadChop（scaleFactor 1、AlwaysApply）、PhysBoneの除外に追加 … 件`（K-071。`VRCHeadChop なし` なら一人称で体が消えることがある）
    - `warnings`（bounds が大きくなる警告、対象外の Renderer など）
 
 ## 3. VRChat Desktop で確かめる（事前に決めた判定）
@@ -43,7 +44,7 @@ Build & Test のアバターに切り替え、鏡のあるワールドで行う�
 | S-2 | 鏡の前で、自分（アバター）を正面から横へ回して見る | 作った角度の近くで形状と外観の変化が見え、角度に沿って滑らかに変わり、支持区間の外では元に戻る |
 | S-3 | アバターのスケールを変える（ワールドや設定で変えられる場合） | 形状の変化がアバターと一緒に大きさを変える（変化だけが取り残されない・縮まない） |
 | S-4 | 手持ち Camera で、変化が出る横の角度から写真を撮る | 写真の中の変化が、自分の目ではなく Camera の位置から見た角度に合っている |
-| S-5 | 一人称で体を見下ろす（Head Chop 中） | 体が崩れない。視点の近くに余計な形が出ない |
+| S-5 | 一人称で体を見下ろす（Head Chop 中）。体と顔が同じ Mesh のアバターだと確かめやすい | 体が消えない（K-071 の Head Frame が効いている）。体が崩れない。視点の近くに余計な形が出ない |
 | S-6 | 鏡の中で体が画面の端に来るように動く | 体が早く消えない（bounds によるカリングの確認） |
 | S-7 | PhysBone の付いた髪を編集した場合: 頭を振って髪を揺らす | 編集した頂点が髪と一緒に動き、裂けない |
 
