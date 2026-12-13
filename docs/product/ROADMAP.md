@@ -2,13 +2,16 @@
 
 2026-12-13 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
 **VRChat Desktop で確認したのは診断用 Shader です。製品ビルドの動作は未確認です。**
-[環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md)
+[環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md) · [MMD・Unreal Engine などへの展開案](#4-他プラットフォームへの展開)
 
 ## 次に進める順序（提案）
 
 今回の修正前、`feature/vrchat-static-runtime`（`52c6eeb`）は `main`（`994db6f`）の 5 コミット先で、PC 向け静的経路と Head Chop 対策を含んでいました。
 ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。統合対象は `feature/vrchat-static-runtime` の 1 本です。
 [今回の修正](REVIEW_2026-12-13.md)は [Unity 5 構成の EditMode・PlayMode](../TESTING.md#最新の結果)で全件合格しました。製品の VRChat クライアントでの試験はこれからです。
+
+その後、[実アバター 3 体の比較シーン](../experiments/LOCAL_AVATAR_STATIC_CHECK.md)で、PC 向けの NDMF 処理と Unity 上の描画を確認しました。
+2 本のボーンが影響する頂点の計算を改め、同じ編集量で 12 条件すべてが合格しました。次は実機で揺れたときの境界と一人称の表示を確かめます。
 
 | 優先する場面 | 作業 | 完了の判断 |
 |---|---|---|
@@ -71,13 +74,13 @@
 | Face Mirror・Head Chop | K-071 の模型と実 SDK での設定を確認。製品の一人称・Face Mirror は未確認 | 高 | 顔と体が同じ Mesh のアバターで下を向く。Face Mirror は別に試す | Head Chop が無効な場合や設定上限の影響 | PC 静的経路 | 一人称で体が欠けず、画面端でも早く消えない | S-5・S-6。Face Mirror は旧 V6 の条件を確認 |
 | 複数観測者 | GPU 方式は Camera ごとに計算するので原理上は成り立つ | 中 | 他人から見た描画の確認 | 2 アカウント・2 台が必要 | 実機 | 各観測者の視点で正しい | 2 人での撮影 |
 | Desktop / HMD での実機検証 | 旧 V1〜V10 は全体 NO-GO | 高 | 静的経路に合わせて Proxy・OFF などの検証条件を見直す | 診断用と製品の差 | 実機 | 変更理由と各項目の証拠を残す | [旧項目との対応](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md) |
-| VRChat 向け NDMF ビルドの最終検証 | PC は SDK 3.10.5 で合成アバターの NDMF 処理を確認。Android・iOS は部品除去の関数を試験 | 高 | PC 向け Build & Test で製品の表示を確認。モバイルは任意 | SDK の最終処理とクライアントでの表示が未確認 | SDK・NDMF | 対象に効果が入り、複製外が変わらず、Kakudoll の実行時コンポーネントが 0 | [Build & Test](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) とビルド報告 |
+| VRChat 向け NDMF ビルドの最終検証 | PC は SDK 3.10.5 で合成アバターと実アバター 3 体の NDMF 処理を確認。Android・iOS は部品除去の関数を試験 | 高 | PC 向け Build & Test で製品の表示を確認。モバイルは任意 | SDK の最終処理とクライアントでの表示が未確認 | SDK・NDMF | 対象に効果が入り、複製外が変わらず、Kakudoll の実行時コンポーネントが 0 | [Build & Test](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) とビルド報告 |
 
 ### 3.2 Geometry
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| PhysBone で揺れる部位の視点依存の変形 | 合成の髪で S2 を確認。静的経路に PhysBone・Constraint の判定あり | 中 | 実際の髪・揺れ幅で適用率と誤差を測る | 表情の法線・接線、Animator は自動判定外 | SDK・動く髪 | 除外・近似の内訳が報告と一致し、揺れで裂けない | [非剛体の試験](../experiments/GPU_NONRIGID.md) と S-7 |
+| PhysBone で揺れる部位の視点依存の変形 | 実モデルのボーンを 4 軸で ±20° 回し、最大誤差は C で 0.098470 mm、D で 0.068423 mm | 中 | 実際の揺れで C と D の境界を比較する | 表情の法線・接線、Animator は自動判定外 | SDK・動く部位 | 除外・近似の内訳が報告と一致し、揺れで裂けない | [非剛体の試験](../experiments/GPU_NONRIGID.md) と S-7 |
 | S2-A・S3・CTT | S2 は製品に実装。S2-A・S3 は不採用（K-065）、CTT は研究段階 | 低 | S2 の精度で不足が出たときに再検討 | 表情との非可換、接線の扱い | S2 の実測 | 事前に定めた精度を満たす | E0・E1 と同じ方法 |
 | 複数 Bone の影響を受ける頂点 | S2 は静止時に首の段差を解消。頭部 40° 回転で 0.82 mm の誤差 | 中 | 可動範囲で誤差を測り、近似と除外の境界を確認 | 回転差が大きい姿勢で誤差が増える | 実アバター | 首の境界で段差が出ない | [N-4](../experiments/GPU_NONRIGID.md) と画像比較 |
 | 非一様・負のスケール | 一般 Unity の行列方式では頭部の非一様スケールを試験済み。静的経路の S1 には制約 | 低 | 負のスケールと静的経路の対応範囲を明示 | S1 の前提が崩れる | — | 検証済み範囲と警告が一致 | [設計 §7・8](GPU_RUNTIME_DESIGN.md) |
@@ -116,9 +119,37 @@
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
 | パフォーマンス | GPU フックの追加は 7 万頂点で +4〜5 µs/描画（E1）。Pitch の LUT は配置によって異なる | 中 | lilToon の拡張版の GPU 時間、Pitch の標本数の調整 | 測り方の分解能 | — | 記録 | GPU タイムスタンプ |
-| 大規模アバターでの検証 | 商用 2 体（顔の頭部剛体 4〜6 千頂点）で確認 | 中 | 衣装・小物の多いアバター、全身の Keyform | — | — | 記録 | 実在のアバター |
+| 大規模アバターでの検証 | 一般 Unity で 2 体、VRChat PC 向けの Editor 試験で 3 体を確認 | 中 | 衣装の統合、装飾の多いアバター、全身の Keyform | — | — | 記録 | [実アバターの試験](../experiments/LOCAL_AVATAR_STATIC_CHECK.md) |
 | メモリ消費の削減 | [単一の Pitch トラックを含む試験](../experiments/GPU_LUT.md) で旧配置の 0.077 倍。密な配置では 1.34 倍 | 低 | 複数トラックの密な行を削減する | 乗算の精度 | — | 対象の行で半分以下 | 同じ入力で誤差とバイト数を比較 |
 | ユーザビリティ評価 | [#11](https://github.com/marc2825/Kakudoll/issues/11) の移動中の選択表示を修正 | 中 | 文言、操作範囲、両テーマでの試用 | 実際の VRM での操作感は未確認 | Unity | 選択から変形・保存まで操作できる | 実操作と画像比較 |
 | ドキュメント・チュートリアル | 文書は機能ごと。チュートリアルなし | 中 | 画像つきの手順 | — | — | — | — |
 | パッケージ配布・リリース準備 | Git URL で導入。VPM・タグ・リリースなし | 中 | VPM リポジトリ、ライセンスの見直し | ライセンス方針 | — | タグとリリース | [RELEASING.md](RELEASING.md) |
 | CI の Unity 試験 | 通常の CI で skipped、公開判定の集計は実装済み | 高 | ライセンス設定、公開候補での再実行 | 所有者の設定 | [#1](https://github.com/marc2825/Kakudoll/issues/1) | EditMode・カバレッジ・PlayMode・性能が PASS | GitHub Actions の `release_check` |
+
+## 4. 他プラットフォームへの展開
+
+**将来の構想。各環境への出力・再生は未実装、未検証。** 当面は Unity 版の安定化と VRChat での製品検証を優先する。
+現在の Unity Editor の操作を保ち、一度作った正面・斜め・横顔の描き分けを、同じモデルの動画制作やゲームでも使えるようにする。
+
+### 4.1 共通化する部分
+
+- **編集データ**　[`.vlat.json` と必要に応じた `.vlat.bin`](../spec/02_FORMAT_SPEC.md) を共通の入力にする。[形式 v0.5](TRACK_SEMANTICS.md) では VRM 以外のモデルで `vrmVersion` を省略できる。
+- **角度と補間**　Unity に依存しない [VLat.Core](../../Packages/jp.vlat.core/Runtime/Core/Evaluation/) を参照実装にする。別言語で再実装する場合も、同じ頭部姿勢とカメラ位置から Yaw・Pitch、各キーの重み、頂点位置を比較できる試験データを用意する。
+- **モデル変換**　[Keyform の位置差分](KEYFORM_V0_2.md) はバインド時のメッシュ座標、視点は頭部座標で扱う。出力先ごとに軸・単位・ボーン・頂点番号を変換する。頂点の分割や並べ替えで対応を特定できない場合は、該当箇所を報告して誤適用を防ぐ。
+
+### 4.2 最初に試す順序（案）
+
+| 順序 | 対象 | 試作内容 | 確認すること |
+|---|---|---|---|
+| 1 | Blender | Keyform をシェイプキーに変換し、Python で角度ごとの重みを適用する | 同じモデルの正面・斜め・横・上下で Unity と形状を比較し、左右反転や倍率のずれを検出する |
+| 2 | MMD の動画制作 | モデルの複製に [PMX の頂点モーフ](https://noname0310.github.io/babylon-mmd/docs/reference/understanding-mmd-behaviour/introduction-to-pmx-and-pmd/#vertex-morph)を追加する。頭部とカメラの動きから各フレームの重みを計算し、[VMD のモーフキー](https://noname0310.github.io/babylon-mmd/docs/reference/understanding-mmd-behaviour/introduction-to-vmd-and-vpd/#morph-keyframes)として書き出す | MMD で既存の表情と一緒に再生できる。カメラや頭部の動きを変えたらキーを再生成できる |
+| 3 | Unreal Engine 5 | まず単一カメラで頭部から見た視点を求め、Blueprint または C++ から [Morph Target](https://dev.epicgames.com/documentation/unreal-engine/morph-target-previewer?lang=en-US) の重みを更新する | カメラを自由に動かしても形状が追従し、補正範囲を出ると元に戻る。外観は Material で別途検証する |
+
+最初の比較には共通の合成モデルを使う。キーの位置、キー間、補正範囲の両端と範囲外で、変形対象の最大位置誤差と対象外の頂点の移動量を記録する。
+
+### 4.3 その先の検討候補
+
+- **MMD のリアルタイム表示**　MME などでカメラと頭部の位置・向き、頂点の対応を取得できるかを調べ、既存エフェクトとの併用を試す。
+- **UE の複数視点**　同じフレームで正面と側面から同時に描画し、視点ごとに異なる形状を出せるか、[World Position Offset](https://dev.epicgames.com/documentation/unreal-engine/world-position-offset-material-functions-in-unreal-engine) などの GPU 処理を検証する。
+- **Godot・Web**　Godot の Blend Shape やブラウザ上の Three.js で、共通の試験データを使って再生を試す。必要に応じて WebGPU での変形も検討する。
+- **データ交換と編集環境**　複数の環境で必要になった情報を整理し、VRM・glTF の拡張案や Unity から独立した編集アプリの必要性を検討する。

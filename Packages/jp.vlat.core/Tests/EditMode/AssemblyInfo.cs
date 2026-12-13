@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
 
-// Modular Avatar・Avatar Optimizerとの統合試験（それらがあるプロジェクトだけでコンパイルされる）が、GPUの読み戻しの試験体を使えるようにする。
+// NDMF の統合試験で GPU 読み戻しと Head Chop の検査を共用する。
+[assembly: InternalsVisibleTo("VLat.Tests.Ndmf")]
 [assembly: InternalsVisibleTo("VLat.Tests.NdmfOptimizers")]

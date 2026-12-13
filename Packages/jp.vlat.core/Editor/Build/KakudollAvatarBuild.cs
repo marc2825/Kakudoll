@@ -136,7 +136,7 @@ namespace VLat.Editor.Authoring
             {
                 var entry = new KakudollAvatarBuildReport.Entry { path = PathOf(avatarRoot.transform, player.transform), document = player.DocumentPath };
                 report.players.Add(entry);
-                var fullPath = ResolveDocumentPath(player.DocumentPath);
+                var fullPath = KakudollViewDependentPlayer.ResolveDocumentPath(player.DocumentPath);
                 var load = fullPath == null ? null : VlatSerializer.Load(fullPath);
                 if (load == null || !load.Success)
                 {
@@ -388,15 +388,6 @@ namespace VLat.Editor.Authoring
             report.reportPath = path.Replace('\\', '/');
             File.WriteAllText(path, JsonUtility.ToJson(report, true));
             return report.reportPath;
-        }
-
-        /// <summary>Playerの文書のパスを絶対パスにします（絶対、Assets/・Packages/から始まるプロジェクトのパス、StreamingAssetsからの相対）。</summary>
-        internal static string ResolveDocumentPath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return null;
-            if (Path.IsPathRooted(path)) return path;
-            if (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) return Path.GetFullPath(path);
-            return Path.Combine(Application.streamingAssetsPath, path);
         }
 
         private static KakudollAvatarBuildReport NewReport(GameObject avatarRoot, string platform) => new KakudollAvatarBuildReport

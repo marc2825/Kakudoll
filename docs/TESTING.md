@@ -57,6 +57,27 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 ## 最新の結果
 
+### ローカルのアバターを使った追加試験
+
+2026-12-13、`109a6e2` に文書パスの修正、2 ボーンの局所枠の改善、ビルド報告・試験の追加を適用した作業ツリー。
+開発者の [実アバターの確認方法と結果](experiments/LOCAL_AVATAR_STATIC_CHECK.md) は通常の Unity テストと分けて記録する。
+3 体 × 4 条件の全件で NDMF の PC 向け処理が完了し、ボーンを回転させたときの位置誤差も含め 12/12 件が合格した。
+制作元のデータやビルド報告は配布しない。VRChat クライアントでの [S-1〜S-7](experiments/VRCHAT_STATIC_ROUTE_CHECK.md) は未実施。
+
+| Unity | 追加パッケージ | EditMode 合格 | PlayMode 合格 |
+|---|---|---:|---:|
+| 2022.3.62f3 | 追加なし（リポジトリの標準構成） | 617/617 | 6/6 |
+| 2022.3.62f3 | NDMF、lilToon、MA、AAO | 647/647 | 6/6 |
+| 2022.3.22f1 | NDMF、SDK、MA、AAO | 642/642 | 6/6 |
+
+全構成で失敗・スキップ・判定不能は 0 件。標準構成での VLat.Core の行カバレッジは 91.65%。
+修正前の PlayMode では `Start_LoadsProjectRelativeDocumentAndBuffer` が `StreamingAssets/Assets/…` の読み込みで失敗。
+修正後は全構成で、プロジェクト相対の JSON と隣の bin を読み込み、カメラ角度に対応する BlendShape が適用された。
+Unity 不要の検査は 31 件合格、非配布の入力を必要とする 5 件は未実施。Core の 198 件と保存中の強制終了 50 回を含む。
+公開用検査では既存の非配布ファイルへのリンクに関する警告が 1 件ある。
+
+### 5 構成での試験
+
 2026-12-13、`feature/vrchat-static-runtime` の `52c6eeb` に[今回の修正](product/REVIEW_2026-12-13.md)を加えた状態で実行。
 Windows 11、D3D11、RTX 3060 Ti、Built-in RP、UniVRM v0.128.3。各行は別の一時プロジェクトで、重複する試験がある。
 NDMF は 1.15.1、lilToon は 2.3.4、MA は Modular Avatar 1.19.3、AAO は Avatar Optimizer 1.9.25、SDK は VRChat SDK 3.10.5。

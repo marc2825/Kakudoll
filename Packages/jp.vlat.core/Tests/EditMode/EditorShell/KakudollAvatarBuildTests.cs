@@ -26,6 +26,18 @@ namespace VLat.Tests.Edit
         private Mesh _mesh;
         private Material _material;
 
+        [Test]
+        public void PlayerPaths_ResolveProjectPathsAndKeepStreamingAssetsDefault()
+        {
+            string Resolve(string path) => Path.GetFullPath(KakudollViewDependentPlayer.ResolveDocumentPath(path));
+            Assert.That(KakudollViewDependentPlayer.ResolveDocumentPath(" "), Is.Null);
+            var absolute = Path.Combine(_directory, "view.vlat.json");
+            Assert.That(KakudollViewDependentPlayer.ResolveDocumentPath(absolute), Is.EqualTo(absolute));
+            Assert.That(Resolve("Assets/Local/view.vlat.json"), Is.EqualTo(Path.GetFullPath("Assets/Local/view.vlat.json")));
+            Assert.That(Resolve(@"Packages\Local\view.vlat.json"), Is.EqualTo(Path.GetFullPath("Packages/Local/view.vlat.json")));
+            Assert.That(Resolve("Local/view.vlat.json"), Is.EqualTo(Path.GetFullPath(Path.Combine(Application.streamingAssetsPath, "Local/view.vlat.json"))));
+        }
+
         [SetUp]
         public void SetUp()
         {

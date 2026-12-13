@@ -2,6 +2,7 @@
 // 製品のKdView・KdVisibleView・KdDeformViewを通した結果を点トポロジーで読み戻す。既存のGpuProbe（TEXCOORD4固定）では通らない経路を通す。
 // _ProbeMode 0: 変形後のworld位置（a = id + 1）。1: 適用後のworld法線（正規化、a = id + 1）。2: 適用後のworld接線（長さを保つ、a = id + 1）。
 // 3: 可視性（x = 1 表示、0 非表示、a = id + 1）。
+// 4: 白に主色のトラックを作用させた RGB。
 Shader "Hidden/Kakudoll/Tests/GpuIndexProbe"
 {
     Properties
@@ -80,6 +81,7 @@ Shader "Hidden/Kakudoll/Tests/GpuIndexProbe"
                 if (mode == 0) o.value = float4(mul(unity_ObjectToWorld, float4(p, 1)).xyz, v.id + 1);
                 else if (mode == 1) o.value = float4(normalize(mul((float3x3)unity_ObjectToWorld, n)), v.id + 1);
                 else if (mode == 2) o.value = float4(mul((float3x3)unity_ObjectToWorld, t.xyz), v.id + 1);
+                else if (mode == 4) o.value = float4(KdLutView(_KdRowsA.z, view, float4(1, 1, 1, 1)).rgb, v.id + 1);
                 else o.value = float4(visible, 0, 0, v.id + 1);
                 return o;
             }

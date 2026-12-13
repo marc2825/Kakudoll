@@ -114,7 +114,7 @@ P2 が不成立（法線が正規化されている）なら、σ を別の経�
 | 補間 | 形状の `_KdGeometryLinear` が 1 なら Yaw・Pitch の実キー間は直線。外観 LUT の解析行はヘッダーの段数の絶対値が段数、負なら段間は直線。両端の中立への遷移は常に smoothstep。従来の正の段数と形状の既定値 0 は全区間 smoothstep |
 | 視点の角度 | 頭部局所の視点 `L⁻¹(c − o)` の向きを余因子（列の外積）で求める。割り算がなく、CPU の `InverseTransformPoint` と同じ向き（非一様スケールでも一致） |
 | 視点の選び方 | 描いている画像の投影中心、ステレオなら左右の中点。VR の鏡（mirror 1・camera 0）だけ `_VRChatMirrorCameraPos`（K-063） |
-| 差分の運び方（delta texture の A） | 0 = 行列 `G = M⁻¹·H·B`（既定。M は Unity が渡す `unity_WorldToObject`）、1 = S1・法線長、2 = S1・接線長（頭部の行列がスケールを持たない環境のため。`KakudollGpuCompileOptions.GeometryMethod`）、3 = 局所枠（S2、頭部剛体でない頂点。K-065、[検証](../experiments/GPU_NONRIGID.md)） |
+| 差分の運び方（delta texture の A） | 0 = 行列 `G = M⁻¹·H·B`（既定。M は Unity が渡す `unity_WorldToObject`）、1 = S1・法線長、2 = S1・接線長（頭部の行列がスケールを持たない環境のため。`KakudollGpuCompileOptions.GeometryMethod`）、3 = 局所枠（S2）、4 = 2 Bone かつ直交等長の局所枠（S2、K-072、[検証](../experiments/GPU_NONRIGID.md)） |
 | Bounds | 差分の最大長を頭部の bind 変換で world へ、rootBone のスケールで局所へ直して広げる（以前は固定の 0.2） |
 
 行列の方式では、σ（法線長）の推定・表情が法線を変える頂点の接線への切り替え・法線長 0 の頂点の除外・非一様スケールの非対応が、すべて不要になる。

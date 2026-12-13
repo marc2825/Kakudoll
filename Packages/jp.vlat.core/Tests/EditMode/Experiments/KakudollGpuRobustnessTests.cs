@@ -1397,6 +1397,12 @@ namespace VLat.Tests.Edit
                 _owned.Add(_material);
                 _material.CopyPropertiesFromMaterial(source);
                 _material.shaderKeywords = source.shaderKeywords;
+                // lilToon 版は同じ番号をキーワードではなく数値で保持する。試験 Shader の入力に変換する。
+                if (KakudollLilToonVariants.IsVariant(source.shader))
+                {
+                    int channel = Mathf.RoundToInt(source.GetFloat("_KdIndexSource"));
+                    _material.EnableKeyword(channel == 4 ? "KD_INDEX_VERTEXID" : "KD_INDEX_UV" + (4 + channel));
+                }
                 if (deltaOverride != null) _material.SetTexture("_KdDelta", deltaOverride);
                 _points = Object.Instantiate(mesh);
                 _points.hideFlags = HideFlags.DontSave;

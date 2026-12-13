@@ -116,6 +116,8 @@ namespace VLat.Editor.Authoring
         public int matrixVertices;
         public int normalLengthVertices;
         public int localFrameVertices;
+        public int localFrameBlendedVertices; // 局所枠のうち複数の Bone に weight があり、相対回転の影響を受けうる頂点
+        public int localFrameTwoBoneVertices; // 上記のうち 2 Bone・直交等長の枠で最大特異値を使う頂点
         public int headApproximationVertices;
         public int excludedFrameVertices;
         public int pitchLevels;
@@ -742,7 +744,7 @@ namespace VLat.Editor.Authoring
                 }
             }
             var compact = new List<int>();
-            var methods = new List<byte>();      // 頂点ごとの方式（delta textureのA）: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠
+            var methods = new List<byte>();      // delta texture の A。0 行列、1/2 S1、3/4 局所枠（4 は 2 Bone 用）
             for (var i = 0; i < n; i++)
             {
                 var any = false;
@@ -767,13 +769,22 @@ namespace VLat.Editor.Authoring
                 }
                 else if ((options.ForceLocalFrameForExpressionVertices || (!normalMorph[i] && !tangentMorph[i])) && FrameUsable(normals, tangents, n, i))
                 {
-                    // 3: 表情が法線・接線を変えない非剛体の頂点（髪・衣服・首の境界の大半）。局所枠（S2）。
+                    // 表情が法線・接線を変えない非剛体の頂点。局所枠（S2）。
                     method = 3;
                     build.Report.localFrameVertices++;
+                    if (weights.Length != 0 && weights[i].weight1 > 0)
+                    {
+                        build.Report.localFrameBlendedVertices++;
+                        if (UseTwoBoneFrame(weights[i], normals[i], tangents[i]))
+                        {
+                            method = 4;
+                            build.Report.localFrameTwoBoneVertices++;
+                        }
+                    }
                 }
                 else if (OnlyOn(weights, i, subtreeBone))
                 {
-                    // 4: 頭部の部分木のBoneだけ（表情が枠を変える、接線がないなど）。頭部の枠で近似（静止時は厳密、揺れで1次の誤差）。
+                    // 頭部の部分木のBoneだけ（表情が枠を変える、接線がないなど）。頭部の枠で近似（静止時は厳密、揺れで1次の誤差）。
                     if (!RigidMethod(build, matrix, normalMorph[i], tangentMorph[i], normals, tangents, n, i, out method)) continue;
                     build.Report.headApproximationVertices++;
                 }
@@ -848,7 +859,7 @@ namespace VLat.Editor.Authoring
                 var i = compact[c];
                 var tile = c / width;
                 var x = c - tile * width;
-                // 方式0（行列）: 差分そのもの。1・2（S1）: 差分 / bind時の法線長か接線長。3（局所枠）: bind時の枠 [t n b] での係数（βは√‖b‖を掛ける）。
+                // 0 は差分そのもの、1・2 は法線長か接線長で割る。3・4 は bind 時の枠 [t n b] での係数。
                 var method = methods[c];
                 for (var k = 0; k < keys; k++)
                 {
@@ -879,8 +890,9 @@ namespace VLat.Editor.Authoring
             build.Report.deltaTextureWidth = width;
             build.Report.deltaTextureHeight = height;
             build.Report.deltaTextureBytes = (long)width * height * 8 * (normalData != null ? 2 : 1);
-            if (build.Report.localFrameVertices > 0)
-                build.Report.warnings.Add(build.Report.localFrameVertices + " 頂点は頭部剛体でないため、skinning後の法線・接線の枠（S2）で差分を運びます。静止姿勢で厳密、Boneが頭部に対して回ると近似（30°・2 Boneで差分の約3.5%）になります。");
+            if (build.Report.localFrameBlendedVertices > 0)
+                build.Report.warnings.Add("局所枠（S2）で変形する " + build.Report.localFrameVertices + " 頂点のうち " +
+                    build.Report.localFrameBlendedVertices + " 頂点に複数の Bone が影響します。Bone 同士の相対回転で近似誤差が出るため、揺れたときの境界を確認してください。");
             if (build.Report.headApproximationVertices > 0)
                 build.Report.warnings.Add(build.Report.headApproximationVertices + " 頂点は表情が法線・接線を変えるなどで局所枠を使えないため、頭部の枠で近似します（静止姿勢で厳密、Boneの回転で1次の誤差）。");
             if (build.Report.excludedNonRigidVertices > 0)
@@ -976,7 +988,17 @@ namespace VLat.Editor.Authoring
             return nn.sqrMagnitude > 0 && t.sqrMagnitude > 0 && c > 1e-3 * nn.magnitude * t.magnitude;
         }
 
-        // delta textureに焼く値。方式0: そのまま。1: / ‖n_bind‖。2: / ‖t_bind‖。3: 枠 [t n b]（b = n × t）での係数 (α, γ, β√‖b‖)。
+        // 2 Bone の回転の混合では、直交・等長の [n t] の最大特異値を使うと回転軸に対する最悪誤差が小さくなる。
+        // Mesh.boneWeights は重みの降順。変形前から歪んだ枠や、3 Bone 以上では従来の面積に基づく方式を使う。
+        internal static bool UseTwoBoneFrame(BoneWeight w, Vector3 n, Vector3 t)
+        {
+            if (w.weight0 <= 0 || w.weight1 <= 0 || w.weight2 > 0 || w.weight3 > 0 || w.boneIndex0 == w.boneIndex1) return false;
+            float nn = n.sqrMagnitude, tt = t.sqrMagnitude;
+            float tolerance = 1e-4f * Mathf.Min(nn, tt);
+            return tolerance > 0 && Mathf.Abs(nn - tt) <= tolerance && Mathf.Abs(Vector3.Dot(n, t)) <= tolerance;
+        }
+
+        // 3・4: 枠 [t n b]（b = n × t）での係数 (α, γ, βs)。s は 3 で √‖b‖、4 で [n t] の最小特異値。
         internal static Float3 Encode(Float3 d, byte method, Vector3[] normals, Vector4[] tangents, int i)
         {
             switch (method)
@@ -992,6 +1014,7 @@ namespace VLat.Editor.Authoring
                     return new Float3(d.X * s, d.Y * s, d.Z * s);
                 }
                 case 3:
+                case 4:
                 {
                     double nx = normals[i].x, ny = normals[i].y, nz = normals[i].z;
                     double tx = tangents[i].x, ty = tangents[i].y, tz = tangents[i].z;
@@ -1004,8 +1027,14 @@ namespace VLat.Editor.Authoring
                     var alpha = Det(d.X, d.Y, d.Z, nx, ny, nz, bx, by, bz) / det;
                     var gamma = Det(tx, ty, tz, d.X, d.Y, d.Z, bx, by, bz) / det;
                     var beta = Det(tx, ty, tz, nx, ny, nz, d.X, d.Y, d.Z) / det;
-                    var root = Math.Sqrt(Math.Sqrt(bx * bx + by * by + bz * bz));
-                    return new Float3(alpha, gamma, beta * root);
+                    var areaSquared = bx * bx + by * by + bz * bz;
+                    if (method == 3) return new Float3(alpha, gamma, beta * Math.Sqrt(Math.Sqrt(areaSquared)));
+                    // σ_min = ‖n × t‖ / σ_max。差の小さい 2 数の引き算を避け、静止時の丸めも補う。
+                    var nn = nx * nx + ny * ny + nz * nz;
+                    var tt = tx * tx + ty * ty + tz * tz;
+                    var nt = nx * tx + ny * ty + nz * tz;
+                    var maxSquared = .5 * (nn + tt + Math.Sqrt((nn - tt) * (nn - tt) + 4 * nt * nt));
+                    return new Float3(alpha, gamma, beta * Math.Sqrt(areaSquared / maxSquared));
                 }
                 default:
                     return d;

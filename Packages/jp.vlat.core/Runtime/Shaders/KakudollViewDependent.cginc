@@ -5,7 +5,7 @@
 // このObject行列は TRS(頭部の位置, 頭部の回転, 1) でスケールを持たない（Editor 280/280、VRChat Desktop P4 の H1・P1）ため、形状は S1（法線長）で運ぶ。
 // 形状: delta textureのAが方式の番号。0: 行列（G = M⁻¹·H·B で差分を運ぶ。スケール・非一様スケールも厳密）、
 // 1: S1・法線長（σ = ‖normalOS‖、Q = G / |det G|^(1/3)、texelは D/‖n_bind‖）、2: S1・接線長、
-// 3: 局所枠（S2、頭部剛体でない頂点。skinning後の法線・接線の枠で運ぶ）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
+// 3・4: 局所枠（S2、skinning後の法線・接線の枠で運ぶ。4 は 2 Bone 用）。delta textureはRGBAHalf、Load 2回（Pitchの格子は4回）。
 // 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
 // 外観: Appearance LUT（論理行=適用先、列=Yaw 0〜360°の標本）。色・数値・ベクトルは元の値へのアフィン作用（M·b + N）で、実行中の元の値に追従する。
 // Pitchは論理行ごとに持ち方を選ぶ（Yawだけ・解析・密）。header行に論理行ごとの位置と持ち方を置く。
@@ -228,9 +228,9 @@ void KdLevel(uint c, int j, int k, float sy, out float4 pos, out float3 nrm)
     }
 }
 
-// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長、3 局所枠（S2）。
+// 差分（位置または法線、bind-mesh-local）を object 空間へ運ぶ。method: 0 行列、1 S1・法線長、2 S1・接線長、3・4 局所枠。
 // σ・n・tは編集前（法線差分を足す前）のskinning後の値。
-// 局所枠: d = (α, γ, β′) は bind 時の枠 [t n b] での係数。δ = α t′ + γ n′ + β′ b′/√‖b′‖（b′ = n′ × t′）。
+// 局所枠: δ = α t′ + γ n′ + β′ b′/s′（b′ = n′ × t′）。3 は s′ = √‖b′‖、4 は [n′ t′] の最小特異値。
 // 静止姿勢（skinningが相似変換）で厳密。枠が潰れる（‖b′‖ → 0、Head Chop・スケール0）ときはβの項を捨て、NaNを出さない。
 float3 KdCarry(float3 d, float method, float3x3 G, float sigma, float3 n, float3 t)
 {
@@ -239,8 +239,17 @@ float3 KdCarry(float3 d, float method, float3x3 G, float sigma, float3 n, float3
     {
         float3 b = cross(n, t);
         float b2 = dot(b, b);
-        float3 gb = b2 > 1e-30 ? b * pow(b2, -0.25) : 0;
-        return d.x * t + d.y * n + d.z * gb;
+        float3 delta = d.x * t + d.y * n;
+        if (b2 <= 1e-30) return delta;
+        if (method < 3.5) return delta + d.z * (b * pow(b2, -0.25));
+
+        // 2 Bone。外積方向の長さに [n t] の最大特異値を使う。直交等長の bind 枠では
+        // 相対回転の軸にかかわらず、外積方向の成分に対する誤差率が 1 − ρ になる。
+        float nn = dot(n, n), tt = dot(t, t);
+        float maxSquared = 0.5 * (nn + tt + length(float2(nn - tt, 2 * dot(n, t))));
+        // 2 本が逆向きに近づき枠が潰れたときは、σ_min に σ_max / 2 の下限を置き、外積の項を連続的に 0 へ戻す。
+        float invMin = sqrt(maxSquared / max(b2, 0.25 * maxSquared * maxSquared));
+        return delta + d.z * (b * invMin);
     }
     float c = pow(abs(determinant(G)), 1.0 / 3.0);
     return c > 0 ? sigma * mul(G, d) / c : 0;

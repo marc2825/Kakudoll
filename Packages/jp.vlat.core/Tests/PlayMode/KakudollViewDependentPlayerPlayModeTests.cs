@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -67,6 +68,35 @@ namespace VLat.Tests.Play
             Object.Destroy(_low);
             Object.Destroy(_high);
         }
+
+#if UNITY_EDITOR
+        /// <summary>NDMF と同じ Assets/ 相対の文書とその隣の bin を、Editor 再生時に読み込んで評価します。</summary>
+        [UnityTest]
+        public IEnumerator Start_LoadsProjectRelativeDocumentAndBuffer()
+        {
+            var folder = "KakudollPlay-" + System.Guid.NewGuid().ToString("N") + "~";
+            var directory = Directory.CreateDirectory(Path.Combine(Application.dataPath, folder));
+            try
+            {
+                var binding = new MeshBinding("Head/Face", _mesh.name, 8, PositionHashUtility.Calculate(_mesh), null);
+                var delta = new Float3[8];
+                delta[0] = new Float3(.012, 0, 0);
+                var built = KeyformDocumentBuilder.Create(binding, TopologyHash, new[] { 60d }, new[] { delta }, 0, 120);
+                Assert.That(built.Success, Is.True);
+                var file = Path.Combine(directory.FullName, "view.vlat.json");
+                Assert.That(VlatSerializer.Save(file, built.Document, built.Buffers).Success, Is.True);
+                var player = _root.AddComponent<KakudollViewDependentPlayer>();
+                player.ConfigureLoadOnStart(_root.transform, _head, _camera, "Assets/" + folder + "/view.vlat.json");
+                Place(60, 0);
+                yield return null;
+                yield return null;
+                Assert.That(player.IsInitialized, Is.True, string.Join("\n", player.Diagnostics.Select(d => d.Message)));
+                Assert.That(_renderer.sharedMesh, Is.Not.SameAs(_mesh));
+                Assert.That(_renderer.GetBlendShapeWeight(0), Is.EqualTo(100).Within(.001));
+            }
+            finally { directory.Delete(true); }
+        }
+#endif
 
         /// <summary>LateUpdateで視点の高さ（Pitch）に応じてBlendShapeの重みとtextureが変わり、Destroyで元のMesh・画像に戻ることを検証します。</summary>
         [UnityTest]

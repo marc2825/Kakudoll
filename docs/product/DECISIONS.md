@@ -295,3 +295,10 @@ VRChat Desktop の P4 の診断（[記録](../../experiments/VRCClientValidation
     `transform`・`scaleFactor`・`applyCondition`、`globalScaleFactor`、部品の数の上限 `MaxComponentCount` = 16）。上限に達していたら付けずに警告する。
   - 一般 Unity では、頭部のスケールを 1e-4 にして `Kakudoll Head Frame` のスケールを戻す模型で確かめた（GPU_ROBUSTNESS §9）。VRChat クライアントでの確認は未実施
     （[確認の手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) の S-5）。
+
+## 2026-12-13 — 2 本のボーンが影響する頂点の近似
+
+- K-072　K-065 で局所枠を選んだ頂点のうち、重みがあるボーンが 2 本で、法線・接線がほぼ直交かつ等長のものは、
+  外積方向の変位を [2 本のボーンに合わせて計算する（§7）](../experiments/GPU_NONRIGID.md)。
+  回転軸による最大誤差を抑えることを優先した。一部の姿勢では従来より誤差が増える。
+  既存の生成物は方式 3 のまま読み、新規ビルドでは対象頂点に方式 4 を記録する。編集データ、ユーザーの重み、テクスチャの枚数は変えない。

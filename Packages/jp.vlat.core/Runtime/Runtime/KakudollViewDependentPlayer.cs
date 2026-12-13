@@ -46,7 +46,7 @@ namespace VLat.Runtime
         [SerializeField, Tooltip("VRMでないアバターのとき: meshBindingsの階層パスの基準")] private Transform _avatarRoot;
         [SerializeField, Tooltip("VRMでないアバターのとき: 視点の基準にする頭部")] private Transform _headOverride;
         [SerializeField] private Camera _evaluationCamera;
-        [SerializeField, Tooltip("絶対パス、またはStreamingAssetsからの相対.vlat.jsonパス")] private string _documentPath = string.Empty;
+        [SerializeField, Tooltip(".vlat.json の絶対パスか StreamingAssets からの相対パス。Editor では Assets/、Packages/ も使用できます。")] private string _documentPath = string.Empty;
         [SerializeField] private bool _loadOnStart;
         [SerializeField] private KakudollViewMode _viewMode = KakudollViewMode.SingleCamera;
         [SerializeField] private bool _applicationEnabled = true;
@@ -78,7 +78,7 @@ namespace VLat.Runtime
             set => _buildRuntime = value;
         }
 
-        /// <summary>文書のパス（絶対、StreamingAssetsからの相対、Editorでは Assets/ から始まるプロジェクトのパスも使えます）。</summary>
+        /// <summary>文書のパス（絶対、StreamingAssetsからの相対、Editorでは Assets/・Packages/ から始まるプロジェクトのパスも使えます）。</summary>
         public string DocumentPath
         {
             get => _documentPath;
@@ -260,11 +260,23 @@ namespace VLat.Runtime
             return true;
         }
 
+        // Editor の再生と NDMF のビルドで同じファイルを読む。プレイヤービルドでは従来どおり StreamingAssets 基準。
+        internal static string ResolveDocumentPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            if (Path.IsPathRooted(path)) return path;
+#if UNITY_EDITOR
+            var relative = path.Replace('\\', '/');
+            if (relative.StartsWith("Assets/", StringComparison.Ordinal) || relative.StartsWith("Packages/", StringComparison.Ordinal))
+                return Path.Combine(Path.GetDirectoryName(Application.dataPath), relative);
+#endif
+            return Path.Combine(Application.streamingAssetsPath, path);
+        }
+
         private void Start()
         {
             if (!_loadOnStart || _initialized) return;
-            var path = _documentPath;
-            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path)) path = Path.Combine(Application.streamingAssetsPath, path);
+            var path = ResolveDocumentPath(_documentPath);
             if (_vrmInstance == null && _avatarRoot != null && _headOverride != null)
             {
                 var load = VlatSerializer.Load(path);

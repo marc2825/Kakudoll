@@ -61,6 +61,13 @@ _local_reference/
 *.blend1
 *.psd
 *.unitypackage
+**/Assets/KakudollLocal/
+**/Assets/KakudollLocal.meta
+**/Assets/ZZZ_GeneratedAssets/
+**/Assets/ZZZ_GeneratedAssets.meta
+# Local VRChat test notes exported by docs/experiments/VRCHAT_CHECKLIST.html
+Kakudoll-VRChat-*.json
+Kakudoll-VRChat-*.txt
 
 # Public export output (build it outside the repository)
 public-export/

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Kakudoll ｜ VRChat 実機チェック</title>
+<style>
+main{overflow-wrap:anywhere}article>div,header>div,.line>*{min-width:0}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#152c3d;font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif}main{max-width:1140px;margin:auto;padding:24px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,4vw,32px);letter-spacing:.02em}h2{font-size:19px}h3{font-size:16px}p{margin:.4em 0}small,.muted{color:#526677;font-size:13px}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:14px}
+strong{color:#006b60}button,input,textarea,select{font:inherit;border:1px solid #bdcad4;color:inherit;background:#fff;padding:7px 10px;border-radius:7px;min-width:0}
+button,select,summary{cursor:pointer}button:hover,summary:hover{color:#006b60}button.main,button[aria-pressed=true]{background:#006b60;color:white;border-color:#006b60}
+button:focus-visible,input:focus,textarea:focus,select:focus{outline:3px solid #65adcf;outline-offset:2px}
+nav,.actions,#counts{display:flex;flex-wrap:wrap;gap:7px}nav{margin:20px 0 8px}nav button{font-size:14px;padding:6px 11px}
+section,article,aside{background:white;border:1px solid #d9e2e8;border-radius:12px;padding:16px 20px;margin:11px 0}
+aside{background:#e7f5f1;border-color:#d1eae5}summary{font-weight:700}details p{font-size:14px}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}.fields label{color:#475967;font-size:13px}input,textarea{width:100%;display:block;font-size:14px}textarea{resize:vertical;line-height:1.45}
+#counts span,.tag{border-radius:6px;font-weight:600;font-size:13px;padding:3px 9px;background:#e6edf1}
+#counts .pass,[data-state=pass] select{background:#d7f1e6;color:#07563c}#counts .fail,[data-state=fail] select{background:#ffe0df;color:#992e33}
+#counts .unknown,[data-state=unknown] select{background:#ffefc9;color:#775012}#counts .na,[data-state=na] select{background:#ede6f8;color:#543478}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,30%);gap:16px;border-left:4px solid #bdcdd9}
+article[data-state=pass]{border-left-color:#09805e}article[data-state=fail]{border-left-color:#c5393e}article[data-state=unknown]{border-left-color:#ce8a00}
+.tag{display:inline-block;margin-right:7px;letter-spacing:.02em}select{width:100%;margin-bottom:6px}#cards h2{margin-top:23px}
+#save{display:block;font-size:13px}label{display:block}.opt{display:flex;gap:6px;align-items:center}.opt input{width:auto}
+footer{padding:12px 0;font-size:13px}#sub{margin-top:6px}
+@media(max-width:720px){main{padding:14px}.fields{grid-template-columns:1fr 1fr}article{grid-template-columns:1fr;gap:4px}section,article,aside{padding:13px}body{font-size:14px}}
+</style>
+<main>
+<header><div><strong>Kakudoll　/　PC 版</strong><h1>VRChat 実機チェック</h1></div>
+<div class="actions"><button id="open">記録を開く</button><input hidden style="display:none" id="file" type="file" accept=".json,application/json"><button id="report">報告用テキスト</button><button id="export" class="main">JSON に保存</button></div></header>
+<aside><b>初回は Desktop の 8 件から。</b> ローカルの「Build &amp; Test」で進めます。ログイン・操作は本人が行います。別の人からの見え方はローカルビルドでは確認できません。
+<details><summary>試験用モデルと比較条件を準備する</summary>
+<p>① 元データを複製。同一モデル、同じワールドと照明で、A は Kakudoll を外した状態、B は製品版を適用した状態にします。モデル名・ID・画像や個人情報は記録しません。</p>
+<p>自動生成した比較シーンでは、表中の B に顔なら B、揺れる部位なら C または D を使います。A と C、A と D は別々に保存してください。D は複数のボーンが影響する頂点で補正を弱めた例です。</p>
+<p>② B の例は正面で中立、Yaw +60° で顎か前髪を 1〜2 cm 動かし、−60° で主色を変える設定です。左右は頭部座標で決めます。鏡像の画面上の左右で決めないでください。Unity でキー間と補正範囲外も確認して見本にします。</p>
+<p>③ 比較用に顔と体が同一メッシュのモデル、揺れる髪と表情があるモデル、衣装や最適化を含むモデルを使います。条件を変えるときは記録を保存し、同じファイルを新しいタブで開きます。</p>
+<p>④ 「合格」はその項目だけの判定です。試せていない場合は未実施、見分けられなかった場合は判定不能。対象外には理由を書きます。失敗は最初の結果と再現回数を残します。肉眼で mm 単位の精度を判定しません。</p>
+</details></aside>
+<section>
+<div class="line"><h2>今回の条件</h2><span id="save" role="status">端末内で動作します。閉じる前に JSON へ保存してください。</span></div>
+<div class="fields" id="fields"></div>
+<small>1 記録につき 1 組の比較条件。ファイルの読み込み・ダウンロードのみで、通信や自動保存は行いません。報告用テキストにもメモが含まれます。</small>
+</section>
+<nav id="tabs" aria-label="試験グループ"></nav>
+<div class="line"><div id="counts" aria-live="polite"></div><label class="opt"><input type="checkbox" id="issues">失敗・判定不能だけ</label></div>
+<div id="sub" class="muted"></div><div id="cards"></div>
+<footer><span>製品の基準は docs/experiments/VRCHAT_STATIC_ROUTE_CHECK.md の S-1〜S-7。その他は追加の確認案です。</span><button id="top">先頭へ戻る ↑</button></footer>
+</main>
+<script>
+const groups=[
+['初回 Desktop','同じ姿勢とカメラ位置で A と B を見比べます。変化が全く出ない場合は合格にしません。',[
+['B-1','ビルド報告を確認','PC 向けに B を Build & Test。Library/Kakudoll/BuildReports/ で今回の JSON を開き、対象と警告を確認。','route は vrchat-static、対象は gpu-static、errors は空。形状は object-matrix と normal-length。対象に Head Frame と VRCHeadChop があり、意図した頂点が変形対象。'],
+['S-1','表示と対照','正面と範囲外で A と B を比較。顔、体、髪、輪郭、透過部分を見る。','ピンク、欠け、不要な色や変形がなく、元の外観を保つ。'],
+['S-2','鏡で角度を往復','鏡で正面から左右へゆっくり回転。キーの前後と補正範囲の外を通り、逆方向にも戻す。','B だけが見本どおりに形と色を変える。連続指定の区間が滑らかで、範囲外で戻る。'],
+['S-3','大きさを変える','同じ角度で等倍、小、大、等倍。設定できた実際の倍率を記録する。','顔に対する変形量の比が保たれ、等倍へ戻してもずれない。'],
+['S-4','手持ちカメラから直接撮影','頭を固定し、カメラだけを左右へ動かす。鏡を入れず、横から撮った写真とプレビューを比べる。','写真の形と色が撮影レンズの位置に対応する。自分の視点に固定されない。'],
+['S-5','一人称で下を見る','顔と体が同一メッシュのモデルで、鏡を見ずに胸、腕、脚を見下ろす。顔を上げて繰り返す。','A で見えていた体が B でも欠けず、頭部の破片や伸びた面が視界を遮らない。'],
+['S-6','画面端で消えないか','鏡の端へゆっくり移動。足や腕がまだ映る状態で頭を左右へ向ける。','見えるはずの体や髪が先に丸ごと消えず、戻るときも点滅しない。'],
+['D-1','鏡とカメラを同時に使う','鏡に正面、手持ちカメラには横顔を映す。片方だけを動かし、カメラを閉じる。','それぞれの角度に合う表示が同時に出る。閉じた後に他の視点の補正が残らない。']
+]],
+['視点と描画','初回のモデルで確認。機能が使えない場合は理由を記録します。',[
+['D-2','上下の角度と斜め','Pitch の段が異なるキーを準備。上・水平・下を往復し、斜めから段の中間も見る。','上下の差が消えず、キー間の形と色が Unity の見本に対応する。'],
+['D-3','頭だけ・体ごと','手持ちカメラを固定。頭だけの回転、全身の回転、顔を同じ向きに保った体の回転を比較。','頭部から見たカメラの位置に追従する。胸の回転だけで形状がずれない。'],
+['D-4','近距離と遠距離','同じ角度を保ち、接写から全身まで離れて戻る。バックライトや暗い場所でも見る。','距離で急に形が切り替わらず、輪郭や影だけが浮かない。'],
+['D-5','Face Mirror','通常の鏡と別に、Face Mirror 単独、両方表示、OFF を往復。Desktop と VR は別記録。','各表示の角度と補正が対応し、一方を切っても他方が壊れない。'],
+['D-6','鏡を経由する撮影','直接撮った写真と、手持ちカメラから鏡越しに撮った写真を分けて比較。','鏡内の像は反射した視点に対応し、撮影中にも効果が消えない。診断の撮影 4 には使わない。'],
+['D-7','再読み込み','アバターを替えて戻す、ワールドを移動する、鏡を再度開く。その都度、S-2 と S-5 を再確認。','初期化直後から同じ条件で同じ表示に戻る。'],
+['D-8','切り替え境界','明確な色やテクスチャ切り替えを用意。境界の両側、静止、素早い往復を試す。','指定した境界で切り替わり、静止中にちらつかない。連続値と離散値を区別する。']
+]],
+['髪・表情・衣装','顔と体の結合、髪の揺れ、表情の組み合わせを重点的に。元モデルの破綻と区別します。',[
+['S-7','PhysBone の髪・耳・小物','頭を左右に振って止める。静止、揺れの最大点、収束後にボーンの境界を見比べる。','補正した部位が揺れに追従し、境界に裂けや遅れがなく、静止後にずれが残らない。'],
+['A-1','表情と口の動き','正面と横顔で、まばたき、笑顔、発話、口を開いた状態を比較する。','補正と表情が共存し、まぶたや口が飛び出さず、表情解除後に戻る。'],
+['A-2','髪 × 表情 × 倍率','倍率を変え、斜めから髪を揺らしながら笑顔と発話を試す。','単独では出なかった貫通、裂け、法線の乱れが増えない。'],
+['A-3','衣装・髪型の切り替え','衣装の着脱、髪型の切り替え、非表示と再表示。対象外の部位も比較する。','対象の補正が復帰し、別の衣装や体の頂点・材質に誤適用されない。'],
+['A-4','最適化処理の切り分け','同じモデルを最適化なし、MA のみ、AAO のみ、併用で試す。結合・削除した部位をビルド報告と照合。','残った部位に補正が効き、削除された部位や対象外の材質に誤適用されない。'],
+['A-5','lilToon と透過・輪郭','拡張 Shader を再生成した複製で、髪、透過、発光、輪郭、影を各角度で比較する。','元の描画との差は設定した効果と既知の制約に限られる。'],
+['A-6','負荷と長時間の切り替え','同じ環境で比較順を A → B → A にする。鏡と手持ちカメラを同時に使い、同じ経路でフレーム時間を記録。','事前に決めた許容範囲で安定し、時間とともに悪化しない。測定できなければ判定不能。']
+]],
+['HMD','同じ瞬間の左右眼を確認します。両眼の視差は正常です。単眼のデスクトップ表示だけでは左右の整合性を判定できません。',[
+['H-1','一人称と Head Chop','HMD で S-5 を繰り返す。着席と立位、頭を傾ける動作、近距離で体を確認。','左右とも体が欠けず、片目だけ頭部のポリゴンが見えたりしない。'],
+['H-2','通常描画の左右眼','一人称で見える補正対象を用意し、両眼が同時に見える表示で境界をゆっくりまたぐ。','視差を除いて補正状態が揃う。片眼だけ色や形が切り替わらない。見える対象がなければ未実施。'],
+['H-3','鏡の左右眼','鏡で近距離と遠距離、顔の正面・横、キー境界の両側を試す。','左右で同じ補正状態。輪郭が片目だけ跳ねたり、奥行きが不自然に揺れたりしない。'],
+['H-4','VR の複合表示','鏡で両眼を確認しながら手持ちカメラを横に置き、撮影前後と保存画像を確認。','鏡では左右が整合し、写真にはレンズから見た補正が独立して出る。'],
+['H-5','VR での動作と負荷','頭を動かしながら髪・表情・鏡の組み合わせを確認。A/B で比較する。','負荷時にも片眼の欠けや表示の取り残しがない。違和感があれば中断して記録する。']
+]],
+['別の観測者','ローカルの Build & Test では全項目が未実施です。別途承認された共有可能な試験用アバターと協力者がいるときだけ実施します。',[
+['R-1','他人からの見え方','表示が許可された状態で、装着者は頭を固定し、別の観測者が正面・左右へ移動する。','相手の位置に応じて形と色が変わる。装着者の向きだけでは決まらない。'],
+['R-2','複数視点の同時観察','装着者に対し別の観測者 2 人が正面と真横から同時に見て、位置を交換する。','正面と横顔の補正が同時に異なり、交換後はそれぞれ新しい位置に追従する。'],
+['R-3','観測者の表示制限','観測者側でシェーダーが許可される場合と制限される場合の表示状態を区別して記録。','通常表示の結果と、代替表示時の崩れの有無を別に確認できる。代替表示を製品の動作合格に使わない。'],
+['R-4','遠隔での復帰','観測者が距離を変えて戻る。装着者は表情・衣装・倍率を替え、再入室後も比較。','再表示が済んだ後、元の角度で正しい状態に戻る。移動や揺れの差は静止後にも再確認する。']
+]],
+['P4 診断','製品とは別の診断アバターで行います。手順と数値判定は experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md と CRITERIA.md を参照。',[
+['P-4','撮影 4 の新規写真','正面から 30° 以内、約 0.7〜1 m で鏡を入れず診断カードを直接撮る。新しい PNG を既存の復号・判定スクリプトに渡す。','新規写真で view_handheld_camera_p5 が PASS。製品の横顔確認 S-4 とは別。'],
+['P-5a','VR で直接見る','SteamVR の両眼表示で見下ろし、胸の card 26 を両眼に入れて撮影。','直接の card で stereo が 1、両眼間距離が 45〜80 mm。'],
+['P-5b','VR で鏡を見る','同じ条件で鏡の中の板を撮る。5a と 5b をまとめて診断する。','mirror mode 1、camera mode 0、片眼から鏡の中心視点までの距離が両眼間距離の半分 ±5 mm。両眼間距離の記録がなければ判定不能。']
+]]];
+const states={todo:'未実施',pass:'合格',fail:'失敗',unknown:'判定不能',na:'対象外'};
+const fields=['実施日・試験番号','コードの版・ビルド報告の識別子','VRChat のビルド番号・Desktop / VR','Unity・SDK・NDMF の版','比較モデル A / B・使用した拡張','機器・倍率・照明・負荷の許容範囲'];
+const $=id=>document.getElementById(id);
+const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!=null)x.textContent=txt;if(cls)x.className=cls;return x};
+const rows=groups.flatMap(g=>g[2]);
+const version='kakudoll-vrc-local-1';
+let active=0,dirty=false;
+let data={version,fields:fields.map(()=>''),items:Object.fromEntries(rows.map(([id])=>[id,{state:'todo',note:''}]))};
+const changed=()=>{dirty=true;$('save').textContent='未保存の変更があります。再開用に JSON を保存してください。'};
+function makeFields(){
+ $('fields').replaceChildren();
+ fields.forEach((label,i)=>{
+  const wrap=el('label',label),input=el('input');input.maxLength=250;
+  input.value=data.fields[i];input.addEventListener('input',()=>{data.fields[i]=input.value;changed()});
+  wrap.append(input);$('fields').append(wrap)
+ })
+}
+function summary(){
+ const list=active===groups.length?rows:groups[active][2];
+ const count=(s,a)=>a.filter(([id])=>data.items[id].state===s).length;
+ $('counts').replaceChildren(...Object.entries(states).map(([s,t])=>el('span',t+' '+count(s,list),s)));
+ $('sub').textContent='選択中のグループ '+list.length+' 件　/　全 '+rows.length+' 件中、未実施 '+count('todo',rows)+' 件。製品と診断の合否は別々に扱います。';
+}
+function makeRow([id,title,how,goal]){
+ const r=el('article'),body=el('div'),form=el('div'),heading=el('h3'),result=el('select'),note=el('textarea');
+ const item=data.items[id];
+ heading.append(el('span',id,'tag'),title);
+ const pass=el('p');pass.append(el('strong','判定　'),goal);
+ body.append(heading,el('p',how),pass);
+ for(const [s,t] of Object.entries(states))result.append(new Option(t,s));
+ result.value=item.state;r.dataset.state=item.state;result.id='status-'+id;result.setAttribute('aria-label',id+' 判定');
+ note.value=item.note;note.rows=3;note.maxLength=2000;note.id='note-'+id;note.setAttribute('aria-label',id+' 観察メモ');note.placeholder='観察結果・再現回数・判定できない理由';
+ result.onchange=()=>{item.state=result.value;r.dataset.state=item.state;changed();summary();if($('issues').checked)draw()};
+ note.oninput=()=>{item.note=note.value;changed()};
+ form.append(result,note);r.append(body,form);return r
+}
+function draw(){
+ Array.from($('tabs').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===active?'true':'false'));
+ const view=$('cards');view.replaceChildren();
+ groups.forEach(([title,hint,items],i)=>{
+  if(i!==active&&active!==groups.length)return;
+  const shown=items.filter(([id])=>!$('issues').checked||['fail','unknown'].includes(data.items[id].state));
+  if(shown.length)view.append(el('h2',title),el('p',hint,'muted'),...shown.map(makeRow))
+ });
+ if(!view.children.length)view.append(el('section','選択中の範囲に失敗・判定不能の記録はありません。未実施の件数も確認してください。'));
+ summary()
+}
+for(const [i,name] of [...groups.map(g=>g[0]),'全項目'].entries()){
+ const b=el('button',name);b.onclick=()=>{active=i;draw()};$('tabs').append(b)
+}
+$('issues').onchange=draw;
+$('top').onclick=()=>window.scrollTo(0,0);
+function download(s,ext){
+ const a=el('a'),url=URL.createObjectURL(new Blob([s],{type:ext==='json'?'application/json':'text/plain;charset=utf-8'}));
+ a.href=url;a.download='Kakudoll-VRChat-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+$('export').onclick=()=>{download(JSON.stringify(data,null,2),'json');dirty=false;$('save').textContent='JSON の保存先を確認してください。再開時は「記録を開く」を使います。'};
+$('report').onclick=()=>{
+ const lines=['Kakudoll  /  VRChat 実機チェック','',...fields.map((f,i)=>f+'　'+(data.fields[i]||'未記入'))];
+ for(const [title,,items] of groups){
+  lines.push('','■ '+title);
+  for(const [id,name] of items){const v=data.items[id];lines.push('['+states[v.state]+'] '+id+'　'+name+(v.note?'　'+v.note:''))}
+ }
+ download('\uFEFF'+lines.join('\r\n'),'txt')
+};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  if(f.size>1000000)throw Error();
+  const x=JSON.parse(await f.text());
+  if(x?.version!==version||!Array.isArray(x.fields)||x.fields.length!==fields.length||
+    !x.fields.every(t=>typeof t==='string'&&t.length<=250)||!x.items||Object.keys(x.items).length!==rows.length||
+    !rows.every(([id])=>{const i=x.items[id];return i&&typeof i.state==='string'&&Object.hasOwn(states,i.state)&&typeof i.note==='string'&&i.note.length<=2000}))throw Error();
+  if(dirty&&!confirm('未保存の変更があります。今の記録を置き換えますか？'))return;
+  const items=Object.fromEntries(rows.map(([id])=>[id,{state:x.items[id].state,note:x.items[id].note}]));
+  data={version,fields:x.fields,items};dirty=false;active=groups.length;$('issues').checked=false;makeFields();draw();$('save').textContent='記録を読み込みました。'
+ }catch{$('save').textContent='読み込めませんでした。この表で保存した JSON を選んでください。今の記録は保持しています。'}
+};
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+makeFields();draw();
+</script></html>

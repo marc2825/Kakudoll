@@ -80,6 +80,8 @@ namespace VLat.Tests.Edit
             using var rig = new CloudRig(CloudTopology.Chain2, seed: 23, vertices: 2997, groups: 111);
             using var build = rig.Compile(dynamic: true);
             var share = (double)build.Report.affectedVertices / build.Report.keyformVertices;
+            Assert.That(build.Report.localFrameBlendedVertices, Is.EqualTo(build.Report.localFrameVertices));
+            Assert.That(build.Report.localFrameTwoBoneVertices, Is.EqualTo(build.Report.localFrameBlendedVertices));
             var errors = new Dictionary<double, double>();
             foreach (var phi in new[] { 0.0, 15, 30 }) errors[phi] = rig.MaxError(build, phi, out _);
             Debug.Log($"[KakudollGpuNonRigid] N-3 hair mesh: affected {build.Report.affectedVertices}/{build.Report.keyformVertices} ({share:P1}), " +
@@ -101,6 +103,8 @@ namespace VLat.Tests.Edit
             {
                 using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
                 Assert.That(build.Report.localFrameVertices, Is.GreaterThan(0));
+                var blended = rig.Mesh.boneWeights.Count(w => w.weight0 > 0 && w.weight1 > 0);
+                Assert.That(build.Report.localFrameBlendedVertices, Is.EqualTo(blended).And.LessThan(build.Report.localFrameVertices));
                 step = rig.MaxStep(build, 0);
                 turned = rig.MaxStep(build, 40);
             }
@@ -140,6 +144,121 @@ namespace VLat.Tests.Edit
             Assert.That(localFrame, Is.GreaterThan(0), "表情のない頂点は局所枠");
             Assert.That(honest, Is.LessThanOrEqualTo(RestThreshold), "N-5: 表情 50% で局所枠の頂点の誤差が N-1 の範囲");
             Assert.That(forced, Is.GreaterThanOrEqualTo(ExpressionNegativeMinimum), "N-5 負対照: 表情の頂点を局所枠に強制すると 1 次の誤差");
+        }
+
+        /// <summary>2 Bone 用の計算は等長直交の枠に限り、1 本や 3 本以上、歪んだ枠には適用しない。</summary>
+        [Test]
+        public void TwoBoneFrame_RequiresTwoWeightsAndOrthogonalEqualLengths()
+        {
+            var pair = new BoneWeight { boneIndex0 = 1, weight0 = .65f, boneIndex1 = 2, weight1 = .35f };
+            bool Accept(Vector3 n, Vector3 t) => KakudollGpuCompiler.UseTwoBoneFrame(pair, n, t);
+            Assert.That(Accept(Vector3.up * 2, Vector3.left * 2), Is.True);
+            Assert.That(Accept(Vector3.up * 2, Vector3.left), Is.False);
+            Assert.That(Accept(Vector3.up, (Vector3.left + Vector3.up).normalized), Is.False);
+            Assert.That(Accept(Vector3.zero, Vector3.zero), Is.False);
+            pair.weight2 = .1f;
+            pair.weight1 = .25f;
+            Assert.That(Accept(Vector3.up, Vector3.left), Is.False);
+            pair.weight0 = 1;
+            pair.weight1 = pair.weight2 = 0;
+            Assert.That(Accept(Vector3.up, Vector3.left), Is.False);
+        }
+
+        /// <summary>N-6。20° の相対回転で軸を振り、LBS との最大誤差を GPU で測る。旧版の方式 3 も同じ頂点で比較する。</summary>
+        [Test]
+        public void N6_TwoBoneFrame_BoundsWorstAxisWithoutReducingTheAuthoredDelta()
+        {
+            const int count = 21;
+            const float weight = .35f, distance = .007f;
+            using var rig = new CloudRig(CloudTopology.HeadChild, 42, count, count);
+            rig.Mesh.normals = Enumerable.Repeat(Vector3.up, count).ToArray();
+            rig.Mesh.tangents = Enumerable.Repeat(new Vector4(-1, 0, 0, 1), count).ToArray();
+            rig.Mesh.boneWeights = Enumerable.Range(0, count).Select(i =>
+                new BoneWeight { boneIndex0 = 3, weight0 = 1 - weight, boneIndex1 = 4 + i, weight1 = weight }).ToArray();
+            var delta = Enumerable.Repeat(new Float3(0, 0, distance), count).ToArray();
+            var built = KeyformDocumentBuilder.Create(rig.Document.Metadata.TargetAvatar.MeshBindings.Single(),
+                VlatBlendShapeKeyformImporter.CalculateTopologyHash(rig.Mesh), new[] { 0d }, new[] { delta }, -90, 90);
+            Assert.That(built.Success, Is.True);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, built.Document, built.Buffers,
+                new KakudollGpuCompileOptions { IsDynamicBone = b => b != rig.Head, ReleaseTextureCpuCopy = false });
+            Assert.That(build.Report.localFrameTwoBoneVertices, Is.EqualTo(count));
+            using var probe = new KakudollGpuRobustnessTests.IndexProbe(rig.Face, rig.Head, rig.Mesh, build);
+            var camera = rig.Camera(0);
+            var bones = rig.Face.bones;
+            double Worst(float angle)
+            {
+                var expected = new Vector3[count];
+                for (int i = 0; i < count; ++i)
+                {
+                    float tilt = i * Mathf.PI / (2 * (count - 1));
+                    var axis = Mathf.Cos(tilt) * Vector3.forward + Mathf.Sin(tilt) * (Vector3.right + Vector3.up).normalized;
+                    var rotation = Quaternion.AngleAxis(angle, axis);
+                    bones[4 + i].localRotation = rotation;
+                    expected[i] = distance * Vector3.Lerp(Vector3.forward, rotation * Vector3.forward, weight);
+                }
+                probe.Geometry = false;
+                var rest = probe.Read(camera, 0);
+                probe.Geometry = true;
+                var posed = probe.Read(camera, 0);
+                double worst = 0;
+                for (int i = 0; i < count; ++i)
+                {
+                    var d = expected[i];
+                    var error = posed[i] - rest[i] - new Vector3d { X = d.x, Y = d.y, Z = d.z };
+                    worst = Math.Max(worst, 1000 * error.Magnitude);
+                }
+                return worst;
+            }
+            try
+            {
+                Assert.That(Worst(0), Is.LessThan(.01));
+                var current = Worst(20);
+                // 単位直交枠なので係数は共通。新しく生成したテスト用テクスチャの方式だけを戻す。
+                var data = build.DeltaTexture.GetPixelData<ushort>(0);
+                for (int i = 3; i < data.Length; i += 4)
+                    if (data[i] == Mathf.FloatToHalf(4)) data[i] = Mathf.FloatToHalf(3);
+                build.DeltaTexture.Apply(false, false);
+                var legacy = Worst(20);
+                Debug.Log($"[KakudollGpuNonRigid] N-6 max {current:F6} mm, legacy {legacy:F6} mm");
+                Assert.That(current, Is.LessThanOrEqualTo(.1));
+                Assert.That(legacy, Is.GreaterThan(.1));
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); }
+        }
+
+        /// <summary>N-7。等しい重みで逆向きに回し、法線と外積がほぼ潰れたときに接線方向だけが残ることを確かめる。</summary>
+        [Test]
+        public void N7_TwoBoneFrame_FadesTheCrossProductAtRankLoss()
+        {
+            using var rig = new CloudRig(CloudTopology.HeadChild, 7, vertices: 3, groups: 1);
+            rig.Mesh.normals = Enumerable.Repeat(Vector3.up, 3).ToArray();
+            rig.Mesh.tangents = Enumerable.Repeat(new Vector4(1, 0, 0, 1), 3).ToArray();
+            rig.Mesh.boneWeights = Enumerable.Repeat(new BoneWeight
+                { boneIndex0 = 3, weight0 = .5f, boneIndex1 = 4, weight1 = .5f }, 3).ToArray();
+            using var build = rig.Compile(dynamic: true);
+            Assert.That(build.Report.localFrameTwoBoneVertices, Is.EqualTo(3));
+            using var probe = new KakudollGpuRobustnessTests.IndexProbe(rig.Face, rig.Head, rig.Mesh, build);
+            var delta = new Float3[3];
+            new KeyformReferenceEvaluator(rig.Document, rig.Buffers).Evaluate(0, delta);
+            var camera = rig.Camera(0);
+            try
+            {
+                foreach (var rotation in new[] { Quaternion.AngleAxis(179.99f, Vector3.right), new Quaternion(1, 0, 0, 0) })
+                {
+                    rig.Face.bones[4].localRotation = rotation;
+                    probe.Geometry = false;
+                    var before = probe.Read(camera, 0);
+                    probe.Geometry = true;
+                    var after = probe.Read(camera, 0);
+                    for (int i = 0; i < delta.Length; ++i)
+                    {
+                        var error = after[i] - before[i] - new Vector3d { X = delta[i].X };
+                        Assert.That(double.IsNaN(error.Magnitude), Is.False);
+                        Assert.That(error.Magnitude, Is.LessThan(RestThreshold));
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); }
         }
 
         private static string Row(CloudTopology topology, double phi, bool dynamic, KakudollGpuBuild build, double max, double mean) =>
@@ -341,7 +460,7 @@ namespace VLat.Tests.Edit
                 return max;
             }
 
-            private Camera Camera(double yaw)
+            internal Camera Camera(double yaw)
             {
                 var go = new GameObject("CloudCamera");
                 var camera = go.AddComponent<Camera>();

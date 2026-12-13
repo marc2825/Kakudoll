@@ -9,6 +9,8 @@
 
 ### 追加
 
+- GPU のビルド報告に、局所枠（S2）のうち複数のボーンに重みを持つ頂点数 `localFrameBlendedVertices` を追加しました。揺れたときに境界を確認する目安です。
+- 開発用のテストに、指定したローカル Prefab の比較シーン作成、VRChat PC 向け NDMF 処理、GPU の数値・描画検査を追加しました。[実行手順と測定結果](../../docs/experiments/LOCAL_AVATAR_STATIC_CHECK.md)
 - 形式 v0.4.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §8）: 上下の向き（Pitch）の格子、テクスチャの差し替え（switch・crossfade）、
   Render Queue、Shader に依存しない意味（輪郭線・陰影・深度オフセット・テクスチャの種類）、Keyform の法線差分。v0.4 の機能を使う文書だけが 0.4.0 で保存され、
   v0.1〜v0.3 の文書はそのまま読めます（自動では変換しません）。
@@ -50,6 +52,8 @@
 
 ### 変更
 
+- 2 本のボーンが影響し、変形前の法線と接線がほぼ直交・等長の頂点で、揺れによる変位の最大誤差を抑えました。
+  編集量やファイル形式は保たれます。新しい計算を適用するには GPU 用のデータを再ビルドしてください。
 - [ロードマップ](../../docs/product/ROADMAP.md)と[対応表](../../docs/product/CAPABILITY_MATRIX.md)に、ブランチごとの実装・検証範囲と残作業を整理しました。診断用の撮影と製品の確認手順を分けて案内しています。
 - VRChat（PC）向けの静的経路の rootBone を、頭部の子に作る `Kakudoll Head Frame`（頭部と同じ位置・回転、スケール 1）にしました（[DECISIONS.md](../../docs/product/DECISIONS.md) K-071）。
   VRChat SDK の `VRCHeadChop` で一人称の Head Chop から外し、頭部に付いた PhysBone の除外の一覧にも加えます（`KakudollStaticHeadFrame`、VRChat SDK に依存しない）。
@@ -120,6 +124,7 @@
 
 ### 修正
 
+- Unity Editor の再生開始時に `Assets/`・`Packages/` から始まる文書のパスに `StreamingAssets` が重複して付く問題を修正しました。ビルド処理と同じ基準で読み込みます。
 - 追加フィールドのない v0.5 文書を Editor が旧版と判定し、保存できない、または編集で離散値の選択規則が変わる問題を修正しました。
 - GPU の外観で `yaw-pitch-linear` の上下角が失われる問題を修正しました。単独の連続値では格子の段ごとの値を使い、実キー間の補間を Shader で計算します。
 - ビルドの前後でアバター内の参照を確認します。外部のルートや頭部はエラーとして報告し、その文書を処理しません。ビルド報告に表示する入力形式の上限を 0.5.0 に更新しました。
