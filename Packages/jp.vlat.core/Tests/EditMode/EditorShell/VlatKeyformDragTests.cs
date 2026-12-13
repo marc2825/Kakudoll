@@ -49,6 +49,56 @@ namespace VLat.Tests.Edit
             p.RenderIfNeeded();
         }
 
+        /// <summary>「動かす」の印は選択キーの投影に一致し、ドラッグ・取消・確定・視点変更に追従します。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MoveMarkers_FollowSelectedKeyAndDrag(bool ortho)
+        {
+            using var f = new VlatKeyformPreviewFixture();
+            var p = f.Preview;
+            var camera = p.GetCamera(VlatPreviewView.Main);
+            camera.orthographic = ortho;
+            camera.orthographicSize = 1.4f;
+            Prepare(f);
+            var selected = p.VertexSelection;
+            var vertex = 0;
+            while (vertex < selected.VertexCount && !selected.IsSelected(vertex)) vertex++;
+            Assert.That(vertex, Is.LessThan(selected.VertexCount));
+            var basePoint = (Vector2)selected.ScreenPositions[vertex];
+            var overlay = (Texture2D)p.GetVertexSelectionOverlay();
+            Assert.That(overlay, Is.Not.Null);
+            Vector2 CurrentPoint() => camera.WorldToScreenPoint(f.Renderer.localToWorldMatrix.MultiplyPoint3x4(f.Bake()[vertex]));
+            bool Marked(Vector2 point)
+            {
+                var x = Mathf.RoundToInt(point.x * overlay.width / camera.pixelWidth);
+                var y = Mathf.RoundToInt(point.y * overlay.height / camera.pixelHeight);
+                Assert.That(x, Is.InRange(0, overlay.width - 1));
+                Assert.That(y, Is.InRange(0, overlay.height - 1));
+                return overlay.GetPixels32()[y * overlay.width + x].a == 255;
+            }
+            var startPoint = CurrentPoint();
+            Assert.That(Vector2.Distance(basePoint, startPoint), Is.GreaterThan(3), "補正前の印と区別できる形");
+            Assert.That(Marked(startPoint), Is.True);
+            Assert.That(Marked(basePoint), Is.False);
+            var offset = new Vector2(-12, -7);
+            Assert.That(p.BeginKeyformDrag(Start), Is.True, p.DragStatus);
+            Assert.That(p.UpdateKeyformDrag(Start + offset), Is.True, p.DragStatus);
+            Assert.That(p.RenderIfNeeded(), Is.True, p.DragStatus);
+            Assert.That(p.GetVertexSelectionOverlay(), Is.SameAs(overlay));
+            Assert.That(Marked(startPoint + offset), Is.True);
+            Assert.That(Marked(startPoint), Is.False);
+            p.CancelKeyformDrag();
+            p.RenderIfNeeded();
+            Assert.That(Marked(startPoint), Is.True);
+            Drag(p, offset);
+            Assert.That(Marked(CurrentPoint()), Is.True);
+            p.SetAngles(VlatPreviewView.Main, 25, 10);
+            Assert.That(p.RenderIfNeeded(), Is.True, p.DiagnosticSummary);
+            Assert.That(Marked(CurrentPoint()), Is.True);
+            p.ClearVertexSelection();
+            Assert.That(p.GetVertexSelectionOverlay(), Is.Null);
+        }
+
         /// <summary>Perspective/Ortho、非一様Scaleと回転で固定深度・Soft weightの画面変位を独立に確認します。</summary>
         [TestCase(false, false, .0001f)]
         [TestCase(true, false, .0001f)]

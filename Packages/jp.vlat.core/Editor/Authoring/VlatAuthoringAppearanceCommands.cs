@@ -8,8 +8,8 @@ namespace VLat.Editor.Authoring
     // 外観トラックの編集command。どれも1回のUndoで戻る。トラックの削除はenabled=falseとは別の操作。
     internal static partial class VlatAuthoringCommands
     {
-        // 版は中身から決める（表せる最も古い版）: v0.4の機能あり→0.4.0、外観トラックあり→0.3.0、Keyformだけ→0.2.0、
-        // どちらもなし→v0.1（旧形式の版はそのまま）。
+        // 0.5 では版そのものが離散値の選び方を決める。最後のトラックを消して追加し直す間も版を保持する。
+        // それ以前の版では従来どおり中身を表せる最も古い版を選ぶ。
         internal static void NormalizeFormatVersion(VlatAuthoringDocument document) =>
             document.Metadata.Version = ContentVersion(document);
 
@@ -28,7 +28,8 @@ namespace VLat.Editor.Authoring
         {
             if (document.Layers.Count != 0 || document.Bands.Count != 0) return false;
             var metadata = document.Metadata;
-            if (metadata.HasViewFrame || !string.IsNullOrEmpty(metadata.ExtensionsJson) || metadata.ExtensionsRequired.Count != 0 ||
+            if (metadata.Version == VlatValidator.ExtensibleVersion || metadata.HasViewFrame ||
+                !string.IsNullOrEmpty(metadata.ExtensionsJson) || metadata.ExtensionsRequired.Count != 0 ||
                 string.IsNullOrEmpty(metadata.VrmVersion)) return true;
             foreach (var group in document.KeyformGroups) if (group != null && ViewInterpolations.IsLinear(group.Interpolation)) return true;
             foreach (var track in document.AppearanceTracks) if (track != null && ViewInterpolations.IsLinear(track.Interpolation)) return true;

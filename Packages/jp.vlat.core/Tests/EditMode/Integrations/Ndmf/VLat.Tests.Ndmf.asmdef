@@ -26,6 +26,11 @@
       "name": "nadena.dev.ndmf",
       "expression": "1.10.0",
       "define": "KAKUDOLL_NDMF"
+    },
+    {
+      "name": "com.vrchat.avatars",
+      "expression": "3.10.5",
+      "define": "KAKUDOLL_AVATARS_SDK"
     }
   ],
   "noEngineReferences": false,

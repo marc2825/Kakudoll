@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Animations;
 using VLat.Editor.Authoring;
@@ -11,6 +12,28 @@ using Object = UnityEngine.Object;
 
 namespace VLat.Tests.Edit
 {
+    // SDK と試験用の型は完全名が同じでも別の型。SDK があるプロジェクトでは実物の保存対象フィールドを検査する。
+    internal static class HeadChopAssertions
+    {
+        internal static Type ComponentType => Type.GetType(typeof(VRCHeadChop).FullName + ", VRCSDK3A") ?? typeof(VRCHeadChop);
+
+        internal static void Check(Transform root, Transform frame)
+        {
+            var chop = root.GetComponentsInChildren(ComponentType, true).Single();
+            Assert.That(chop.transform.parent, Is.SameAs(root));
+            Assert.That(chop.name, Is.EqualTo(KakudollStaticHeadFrame.HeadChopObjectName));
+            using var serialized = new SerializedObject(chop);
+            Assert.That(serialized.FindProperty("globalScaleFactor").floatValue, Is.EqualTo(1f));
+            var targets = serialized.FindProperty("targetBones");
+            Assert.That(targets.arraySize, Is.EqualTo(1));
+            var target = targets.GetArrayElementAtIndex(0);
+            Assert.That(target.FindPropertyRelative("transform").objectReferenceValue, Is.SameAs(frame));
+            Assert.That(target.FindPropertyRelative("scaleFactor").floatValue, Is.EqualTo(1f));
+            var condition = target.FindPropertyRelative("applyCondition");
+            Assert.That(condition.enumNames[condition.enumValueIndex], Is.EqualTo("AlwaysApply"));
+        }
+    }
+
     /// <summary>
     /// 静的経路（VRChat向け）のビルドの部品の試験（描画なし）: 頭部に対して動くBoneの判定（PhysBone・Constraint）と、rootBoneを頭部にしたときの
     /// bounds（関節の回転とアバターのスケールの変化で、体の頂点がはみ出さないこと）と、Head Chopで縮まないrootBone（Kakudoll Head Frame）。
@@ -125,14 +148,7 @@ namespace VLat.Tests.Edit
             Assert.That(headBone.ignoreTransforms, Is.EqualTo(new[] { frame }), "頭部のPhysBoneは除外する");
             Assert.That(hairBone.ignoreTransforms, Is.Empty, "髪の部分木の外");
             Assert.That(neckBone.ignoreTransforms, Is.EqualTo(new[] { head }), "頭部を除外済み");
-            var chop = root.GetComponentsInChildren<VRCHeadChop>(true).Single();
-            Assert.That(chop.transform.parent, Is.SameAs(root));
-            Assert.That(chop.name, Is.EqualTo(KakudollStaticHeadFrame.HeadChopObjectName));
-            Assert.That(chop.globalScaleFactor, Is.EqualTo(1f));
-            var target = chop.targetBones.Single();
-            Assert.That(target.transform, Is.SameAs(frame));
-            Assert.That(target.scaleFactor, Is.EqualTo(1f));
-            Assert.That(target.applyCondition, Is.EqualTo(VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply));
+            HeadChopAssertions.Check(root, frame);
             Assert.That(report.Single(), Does.Contain("Neck/Head/" + KakudollStaticHeadFrame.ObjectName).And.Contain("PhysBoneの除外に追加 1 件"));
         }
 
@@ -183,11 +199,12 @@ namespace VLat.Tests.Edit
         {
             var root = New("ChopLimitAvatar", null);
             var head = New("Head", root, new Vector3(0, 1.5f, 0));
-            for (var i = 0; i < VRCHeadChop.MaxComponentCount; i++) New("Chop" + i, root).gameObject.AddComponent<VRCHeadChop>();
+            var type = HeadChopAssertions.ComponentType;
+            for (var i = 0; i < VRCHeadChop.MaxComponentCount; i++) New("Chop" + i, root).gameObject.AddComponent(type);
             var report = new List<string>();
             var warnings = new List<string>();
             var frame = KakudollStaticHeadFrame.Create(root, head, report, warnings);
-            Assert.That(root.GetComponentsInChildren<VRCHeadChop>(true).Length, Is.EqualTo(VRCHeadChop.MaxComponentCount));
+            Assert.That(root.GetComponentsInChildren(type, true).Length, Is.EqualTo(VRCHeadChop.MaxComponentCount));
             Assert.That(warnings.Single(), Does.Contain("上限 16"));
             Assert.That(frame.parent, Is.SameAs(head));
             Assert.That(report.Single(), Does.Contain("VRCHeadChop なし"));

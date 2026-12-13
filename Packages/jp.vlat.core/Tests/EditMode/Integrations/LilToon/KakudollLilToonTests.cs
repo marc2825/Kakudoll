@@ -165,13 +165,13 @@ namespace VLat.Tests.LilToon
         /// <summary>NC6: 拡張版の形状のフックが描画に効いていることを、被覆（背景と違う画素）で検証します。
         /// GPU（拡張版）とCPU（元のlilToon + BlendShape）の被覆のXORが5画素以内で、形状のフックを止める（_KdGeometry = 0）と5画素を超えます。
         /// 平均・99パーセンタイルの画像の基準（L3〜L5）は輪郭の少数の画素の変化を通すため、形状だけを見る指標を別に置きます（事前登録の閾値 5 画素）。</summary>
-        [Test]
-        public void GeometryHook_CoverageMatchesCpuRuntime()
+        [TestCase(30, false, TestName = "GeometryHook_CoverageMatchesCpuRuntime")]
+        [TestCase(15, true, TestName = "LinearGeometryHook_CoverageMatchesCpuRuntime")]
+        public void GeometryHook_CoverageMatchesCpuRuntime(double yaw, bool linear)
         {
-            const double yaw = 30;
             const int threshold = 5;
             Color32[] cpu, plain, gpu, off;
-            using (var cpuRig = new LilRig("Hidden/lilToonOutline", tracks: false))
+            using (var cpuRig = new LilRig("Hidden/lilToonOutline", tracks: false, linear: linear))
             {
                 var cpuCamera = cpuRig.Camera(yaw);
                 plain = cpuRig.Render(cpuCamera);
@@ -183,9 +183,10 @@ namespace VLat.Tests.LilToon
                 cpu = cpuRig.Render(cpuCamera);
                 player.ApplicationEnabled = false;
             }
-            using var rig = new LilRig("Hidden/lilToonOutline", tracks: false);
+            using var rig = new LilRig("Hidden/lilToonOutline", tracks: false, linear: linear);
             var camera = rig.Camera(yaw);
             using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers);
+            Assert.That(build.Materials[rig.Face][0].GetFloat("_KdGeometryLinear"), Is.EqualTo(linear ? 1f : 0f));
             KakudollGpuCompiler.Apply(build, rig.Head);
             try
             {
@@ -200,7 +201,7 @@ namespace VLat.Tests.LilToon
             var effect = Xor(plain, cpu);
             var agree = Xor(cpu, gpu);
             var broken = Xor(cpu, off);
-            Record("liltoon-coverage.csv", "yaw,effect_px,cpu_gpu_px,hook_off_px\n" + yaw + "," + effect + "," + agree + "," + broken);
+            Record(linear ? "liltoon-coverage-linear.csv" : "liltoon-coverage.csv", "yaw,effect_px,cpu_gpu_px,hook_off_px\n" + yaw + "," + effect + "," + agree + "," + broken);
             Debug.Log($"[KakudollLilToon] coverage: effect {effect} px, cpu-gpu {agree} px, hook off {broken} px");
             Assert.That(effect, Is.GreaterThan(threshold * 4), "効果が被覆に出ている（試験体の前提）");
             Assert.That(agree, Is.LessThanOrEqualTo(threshold), "拡張版とCPUの被覆");
@@ -477,7 +478,7 @@ namespace VLat.Tests.LilToon
             private readonly List<Object> _owned = new List<Object>();
             private readonly GameObject _light;
 
-            internal LilRig(string shaderName, bool tracks)
+            internal LilRig(string shaderName, bool tracks, bool linear = false)
             {
                 Root = new GameObject("LilRig");
                 var hips = Bone("Hips", Root.transform, new Vector3(0, 1, 0));
@@ -552,8 +553,13 @@ namespace VLat.Tests.LilToon
                     list.Add(new AppearanceTrack("bangs", null, AppearanceTrackKinds.Visibility, true, new AppearanceTarget(0, 1), null, null,
                         ViewInterpolations.Yaw, -120, 0, new[] { new AppearanceKey(-60, new[] { 0d }) }));
                 }
-                Document = new VlatDocument(new VlatMetadata(tracks ? "0.4.0" : "0.2.0", "KakudollLilToonTests", d.Metadata.TargetAvatar),
-                    d.Buffers, d.BufferViews, d.Textures, d.AngleBands, d.Layers, d.KeyformGroups, list);
+                var group = d.KeyformGroups[0];
+                if (linear)
+                    group = new KeyformGroup(group.Id, group.MeshBinding, group.TopologyHash, group.CoordinateSpace,
+                        ViewInterpolations.YawLinear, group.SupportStart, group.SupportEnd, group.Keys);
+                var version = linear ? "0.5.0" : tracks ? "0.4.0" : "0.2.0";
+                Document = new VlatDocument(new VlatMetadata(version, "KakudollLilToonTests", d.Metadata.TargetAvatar),
+                    d.Buffers, d.BufferViews, d.Textures, d.AngleBands, d.Layers, new[] { group }, list);
                 Buffers = built.Buffers;
                 var errors = VLat.Core.Validation.VlatValidator.Validate(Document, Buffers).Where(x => x.Severity == VLat.Core.Validation.VlatDiagnosticSeverity.Error).ToArray();
                 Assert.That(errors, Is.Empty, string.Join("\n", errors.Select(x => x.Path + " " + x.Message)));

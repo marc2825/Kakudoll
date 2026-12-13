@@ -1524,7 +1524,11 @@ namespace VLat.Editor.Authoring
                     _preview.RenderIfNeeded();
                     // 固定gesture中はtextureの内容だけが変わる。対象/表情一覧と診断文字列を
                     // MouseMoveごとに再構築しない。開始/確定/中止境界では従来どおり全UIを更新する。
-                    if (_preview.IsDragging) image.MarkDirtyRepaint();
+                    if (_preview.IsDragging)
+                    {
+                        image.MarkDirtyRepaint();
+                        _vertexSelectionOverlay.MarkDirtyRepaint();
+                    }
                     else RefreshPreviewUi();
                 }
                 else if (state.Action == PreviewPointerAction.Orbit)
@@ -1682,7 +1686,7 @@ namespace VLat.Editor.Authoring
                 return;
             }
 
-            _vertexSelectionOverlay.image = _preview.KeyformDragEnabled ? null : _preview.GetVertexSelectionOverlay();
+            RefreshVertexSelectionOverlay();
             if (refreshTargets || _vertexTargetChoices.Count != _preview.VertexTargets.Count)
             {
                 _vertexTargetChoices.Clear();
@@ -1740,7 +1744,8 @@ namespace VLat.Editor.Authoring
         {
             if (_preview != null && _vertexSelectionOverlay != null)
             {
-                _vertexSelectionOverlay.image = _preview.KeyformDragEnabled ? null : _preview.GetVertexSelectionOverlay();
+                _vertexSelectionOverlay.image = _preview.GetVertexSelectionOverlay();
+                _vertexSelectionOverlay.MarkDirtyRepaint();
             }
         }
 

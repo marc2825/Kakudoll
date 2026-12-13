@@ -294,12 +294,6 @@ namespace VLat.Editor.Authoring
                 build.HeadSource = options.HeadSource;
                 build.Report.headSource = options.HeadSource == KakudollHeadSource.ObjectMatrix ? "object-matrix" : "component";
                 build.Report.warnings.AddRange(placement.Warnings);
-                // 形式 0.5: 外観の LUT は CPU の評価器から焼くので直線の補間と切り替えの規則はそのまま効く。形状の重みと視点の角度は Shader が計算するため、
-                // この版の GPU Runtime は視点の枠と、形状の直線の補間を使わない（CPU Runtime は対応）。
-                if (document.Metadata?.TargetAvatar?.ViewFrame != null)
-                    build.Report.unsupported.Add("視点の枠（viewFrame、形式 0.5）は GPU Runtime では使いません。頭部Boneの軸と原点で評価します（CPU Runtime は対応）。");
-                if (document.KeyformGroups.Count != 0 && document.KeyformGroups[0].UsesLinear)
-                    build.Report.unsupported.Add("形状の直線の補間（yaw-linear・yaw-pitch-linear、形式 0.5）は GPU Runtime では smoothstep で補間します（CPU Runtime は対応）。");
                 var targets = ResolveTargets(build, placement, options);
                 if (document.KeyformGroups.Count != 0) CompileGeometry(build, document, buffers, placement, head, options);
                 var rows = document.AppearanceTracks.Count != 0
@@ -1066,6 +1060,7 @@ namespace VLat.Editor.Authoring
             internal Action<double[], double[]> Resolve; // evaluator.Evaluate の後で呼ぶ。Affine: (係数M, 切片N)、それ以外: (値, 未使用)
             internal Action<double[]> Final;             // evaluator.Evaluate の後で呼ぶ。焼いた時点の元の値での最終値（色はLinearの色空間ならlinear）
             internal int Layout;                         // 0 Yawだけ、1 解析、2 密
+            internal bool LinearPitch;                   // 解析行の実キー間だけ直線
             internal double[] PitchKeys = Array.Empty<double>();
             internal double PitchStart, PitchEnd;
             internal int Start, BlockRows;
@@ -1298,7 +1293,7 @@ namespace VLat.Editor.Authoring
             for (var t = 0; t < document.AppearanceTracks.Count; t++)
             {
                 var track = document.AppearanceTracks[t];
-                if (track.Interpolation != ViewInterpolations.YawPitch) continue;
+                if (!track.Enabled || !track.UsesPitch) continue;
                 var channel = evaluator.GetTrackChannel(t);
                 if (channel < 0) continue;
                 if (!pitchTracks.TryGetValue(channel, out var list)) pitchTracks[channel] = list = new List<AppearanceTrack>();
@@ -1311,9 +1306,10 @@ namespace VLat.Editor.Authoring
                 else if (tracks.Count == 1 && row.Kind != LutRowKind.Nearest && !options.ForceDenseLut)
                 {
                     // 解析: Pitchを使うトラックが1本なら、最終値（アフィンの係数・切片、重み）はそのトラックのPitchの重みについて1次なので、
-                    // 段と両端の行だけを持ち、Shaderで区間とsmoothstepを計算すれば厳密（2本以上の積は1次でないので密にする）。
+                    // 段と両端の行だけを持ち、Shaderで同じ区間と重みを計算する（2本以上の積は1次でないので密にする）。
                     var track = tracks[0];
                     row.Layout = 1;
+                    row.LinearPitch = track.UsesLinear;
                     row.PitchKeys = track.Keys.Where(k => k.Pitch.HasValue).Select(k => k.Pitch.Value).Distinct().OrderBy(v => v).ToArray();
                     row.PitchStart = track.PitchSupportStart ?? -90;
                     row.PitchEnd = track.PitchSupportEnd ?? 90;
@@ -1359,6 +1355,8 @@ namespace VLat.Editor.Authoring
                 var keys = new double[4];
                 for (var j = 0; j < 4; j++) keys[j] = j < row.PitchKeys.Length ? row.PitchKeys[j] : 0;
                 var count = row.Layout == 1 ? row.PitchKeys.Length : row.Layout == 2 ? dense : 0;
+                // 解析行の段数の符号で補間を区別する。従来の正の段数は smoothstep のまま。
+                if (row.Layout == 1 && row.LinearPitch) count = -count;
                 double[][] header =
                 {
                     new double[] { row.Start / 256, row.Start % 256, row.Layout, count },
@@ -1525,6 +1523,19 @@ namespace VLat.Editor.Authoring
             var group = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0] : null;
             var grid = group != null ? ViewKeyGrids.For(group) : null;
             var objectMatrix = options.HeadSource == KakudollHeadSource.ObjectMatrix;
+            var viewRotation = Vector4.zero;
+            var viewOrigin = Vector4.zero;
+            var frame = document.Metadata.TargetAvatar.ViewFrame;
+            if (frame != null)
+            {
+                var q = frame.Rotation;
+                var o = frame.Origin;
+                viewRotation = new Vector4((float)q[0], (float)q[1], (float)q[2], (float)q[3]);
+                // 静的経路の Object 行列にはスケールがない。頭部局所の距離をそのままワールド距離として使わない。
+                if (!objectMatrix) viewOrigin = new Vector4((float)o[0], (float)o[1], (float)o[2], 0);
+                else if (o[0] != 0 || o[1] != 0 || o[2] != 0)
+                    build.Report.unsupported.Add("静的経路では頭部のスケールを取得できないため、viewFrame の回転だけを適用し、原点は頭部Boneの位置を使います。");
+            }
             if (objectMatrix)
                 renderers.RemoveAll(r =>
                 {
@@ -1576,6 +1587,11 @@ namespace VLat.Editor.Authoring
                         " → " + material.shader.name);
                     var geometry = renderer == build.GeometryRenderer && build.DeltaTexture != null;
                     material.SetFloat("_KdGeometry", geometry ? 1 : 0);
+                    if (material.HasProperty("_KdGeometryLinear"))
+                        material.SetFloat("_KdGeometryLinear", geometry && grid.Linear ? 1 : 0);
+                    else if (geometry && grid.Linear)
+                        build.Report.unsupported.Add(material.name + ": 形状の直線補間には新しい拡張Shaderが必要です。" +
+                            "Kakudoll > lilToon > 拡張Shaderを準備する を実行してから焼き直してください。");
                     // 頭部の行列の取り方。静的経路では実行時に _KdEnabled を書くC#がないので、1を焼く。
                     material.SetFloat("_KdHeadSource", objectMatrix ? 1 : 0);
                     material.SetFloat("_KdEnabled", 1);
@@ -1586,9 +1602,8 @@ namespace VLat.Editor.Authoring
                     if (!lil) material.EnableKeyword(indexKeyword);
                     // lilToonの拡張版はキーワードの代わりに番号の場所を数値で受け取る（0〜3: UV4〜UV7、4: 頂点ID）。
                     material.SetFloat("_KdIndexSource", indexKeyword == "KD_INDEX_VERTEXID" ? 4 : indexKeyword[indexKeyword.Length - 1] - '4');
-                    // 視点の枠（当面は頭部Boneの軸と原点。0は単位）。頭部の行列そのものは実行時にMaterialPropertyBlockで受ける。
-                    material.SetVector("_KdViewRotation", Vector4.zero);
-                    material.SetVector("_KdViewOrigin", Vector4.zero);
+                    material.SetVector("_KdViewRotation", viewRotation);
+                    material.SetVector("_KdViewOrigin", viewOrigin);
                     if (geometry)
                     {
                         var bind = build.HeadBindpose;

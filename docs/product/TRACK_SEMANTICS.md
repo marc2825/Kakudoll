@@ -1,10 +1,10 @@
-# トラックの意味（v0.3 外観トラック・v0.4 視点依存編集）
+# トラックの意味（v0.3〜v0.5）
 
-2026-11-26（v0.3）、2026-12-01（v0.4 を §8 に追加）。対象: `vlat.version = "0.3.0"`・`"0.4.0"` の `appearanceTracks` と、
-v0.4 の Keyform の拡張。形状（Keyform）の基本は [KEYFORM_V0_2.md](KEYFORM_V0_2.md)。
+§2〜7 は v0.3 の外観トラック、§8 は v0.4 の視点依存編集、§9 は v0.5 の拡張と切り替え規則を扱う。
+形状（Keyform）の基本は [KEYFORM_V0_2.md](KEYFORM_V0_2.md)。
 実装: `Runtime/Core/Model/AppearanceModels.cs`、`Evaluation/AppearanceEvaluator.cs`、`Evaluation/ViewKeyGrid.cs`、
 `Evaluation/YawKeyInterpolation.cs`、`Validation/VlatTrackValidation.cs`、
-Schema `schema/vlat.tracks-v0.3.schema.json`・`schema/vlat.tracks-v0.4.schema.json`。
+Schema [v0.3](../../schema/vlat.tracks-v0.3.schema.json)・[v0.4](../../schema/vlat.tracks-v0.4.schema.json)・[v0.5](../../schema/vlat.tracks-v0.5.schema.json)。
 
 ## 1. 版と形式
 
@@ -14,10 +14,10 @@ Schema `schema/vlat.tracks-v0.3.schema.json`・`schema/vlat.tracks-v0.4.schema.j
 | Keyform だけ | 0.2.0 | 変更なし。形状だけの利用者のファイルは今までと同じ |
 | 外観トラック（Keyform は 0 か 1 グループ） | 0.3.0 | v0.3 |
 | v0.4 の機能（Pitch の格子、texture・renderQueue トラック、semantic、Keyform の法線差分、textures） | 0.4.0 | §8 |
+| 拡張、視点の枠、直線補間、vrmVersion の省略、値ごとの切り替え規則 | 0.5.0 | §9 |
 
-- 版は中身から決まる（Editor の command が自動で合わせる）。表せる最も古い版にする: v0.4 の機能を使えば 0.4.0、外観トラックだけなら 0.3.0、
-  Keyform だけなら 0.2.0。機能を外すと古い版に戻る。既存ファイルを読んだだけでは版を変えない。
-- 0.3.0・0.4.0 の文書に Layer・AngleBand は入れられない（v0.1 と混ぜない）。textures は 0.4.0 だけ（texture トラックが参照する）。
+- 新規文書では内容を表せる最も古い版を選ぶ。0.5.0 の文書は切り替え規則を維持するため、編集後も 0.5.0 を保つ（§9）。
+- 0.3.0〜0.5.0 の文書に Layer・AngleBand は入れられない。外観トラック用の textures は 0.4.0 と 0.5.0 で使える。
 - 古い Kakudoll が 0.4.0 の文書を読むと、未知のフィールド（strict JSON）か版の規則で読み込みエラーになる。黙ってトラックを落とさない。
 - Recovery の manifest は v5（v0.4 の Pitch・semantic・textures を含む）。v1〜v4 は今までどおり読める。v5 を古い Kakudoll が読むと
   未知の版として隔離され、データが黙って消えることはない。
@@ -33,7 +33,8 @@ Schema `schema/vlat.tracks-v0.3.schema.json`・`schema/vlat.tracks-v0.4.schema.j
 | `vector` | 4 成分 | blend による | Vector プロパティ |
 
 `color`・`float`・`vector` は `property`（Shader のプロパティ名）と `blend` が必須。それ以外は持てない。
-色の値は Material の Inspector と同じ色空間（sRGB の数値）で書く。GPU の LUT はビルド時に Linear へ変換する（Material・MaterialPropertyBlock と同じ）。
+色の値は Material の Inspector と同じ色空間（sRGB の数値）で書く。現行の [GPU の LUT](../experiments/GPU_LUT.md) は実行中の元の値に作用する。
+Linear 環境では通常の色を sRGB に戻して計算し、結果を linear に変換する。HDR の色は変換しない。
 
 | blend | 中立値 | 1 本の値 | 意味 |
 |---|---|---|---|
@@ -92,7 +93,7 @@ override の 2 本目、同じ property の別種類、値の成分数違い、�
 
 ## 8. v0.4（2026-12-01）
 
-v0.3 の規則（§2〜§6）はそのまま。v0.4 で足したものは、`vlat.version = "0.4.0"` の文書でだけ使える（0.3.0 の文書では検証とstrict JSONの両方で拒否する）。
+v0.4 の追加は 0.4.0・0.5.0 の文書で使える。0.3.0 の文書では検証と strict JSON の両方で拒否する。
 
 ### 8.1 Pitch（`interpolation: "yaw-pitch-smoothstep"`）
 
@@ -180,7 +181,7 @@ v0.4 では、v0.3 で「表せない」だった項目の多くが表せる（�
 ## 9. 形式 0.5（2026-12-02、追記）
 
 0.5 の追加はすべて任意のフィールドで、0.4.0 までの文書の読み方は変えない（0.4.0 以下の文書にこれらのフィールドがあれば検証と strict JSON の両方で拒否する）。
-版は中身から決める（表せる最も古い版）: 0.5 の追加を使う文書だけが 0.5.0 で保存される。schema: [`schema/vlat.tracks-v0.5.schema.json`](../../schema/vlat.tracks-v0.5.schema.json)。
+同じ格子でも文書の版で切り替え結果が変わる。追加のフィールドがない場合や、トラックを削除した場合も、0.5.0 で開いた文書は 0.5.0 で保存する。[JSON Schema](../../schema/vlat.tracks-v0.5.schema.json)
 
 | 追加 | 場所 | 意味 |
 |---|---|---|
@@ -190,5 +191,6 @@ v0.4 では、v0.3 で「表せない」だった項目の多くが表せる（�
 | 切り替えの規則 | 離散の種類（texture の switch、renderQueue） | 0.5.0 の文書では、値ごとに重みを合計し（中立の値には残余と、同じ値のキーの重みを足す）、合計の最大の値を選ぶ。同じ合計なら中立、次に先に現れた値。0.4.0 までの文書は従来の規則（中立とキーのうち重みの最大、同じなら中立、次に先のキー）（所有者の決定、K-068） |
 | `vrmVersion` の省略 | `vlat.targetAvatar.vrmVersion` | 0.5.0 では省略できる（VRM 以外のアバター）。0.4.0 までは従来どおり必須 |
 
-対応の状態（2026-12-02）: Core（読み書き・検証・評価）、CPU Runtime（視点の枠・直線の補間・切り替えの規則）、Editor（読み込んだ値を保存で残す。編集の画面はない）。
-GPU Runtime は、外観の LUT が CPU の評価器から焼かれるので直線の補間と切り替えの規則は効くが、視点の枠と形状の直線の補間は使わない（ビルド報告に未対応として出す）。
+Core と CPU Runtime は上記の規則に対応。Editor は読み込み・プレビュー・保存に対応し、枠や直線補間を指定する専用 UI はない。
+一般 Unity の GPU は視点の枠と形状・外観の直線補間を使う。静的経路では頭部行列にスケールがないため、回転を使い、原点は頭部 Bone に固定する。移動量の指定はビルド報告に記録する。
+GPU の texture の switch は焼いた標本の最近傍を選ぶため、切り替え境界の位置は標本間隔に依存する。Render Queue は CPU 専用。[保存・GPU の試験](REVIEW_2026-12-13.md)

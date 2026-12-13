@@ -85,7 +85,7 @@ namespace VLat.Core.Evaluation
         }
 
         /// <summary>
-        /// 検証済みドキュメントの外観トラックから評価器を作ります。sumDiscreteByValueなら、切り替え（switch・visibility）は
+        /// 検証済みドキュメントの外観トラックから評価器を作ります。sumDiscreteByValueなら、切り替え（texture の switch・renderQueue）は
         /// 値ごとに重みを合計して最大の値を選びます（v0.5 の規則）。falseなら中立とキーのうち重みの最大（v0.4 までの規則）。
         /// </summary>
         /// <param name="tracks">外観トラック。</param>

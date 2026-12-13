@@ -45,6 +45,7 @@ namespace VLat.Editor.Authoring
         internal Renderer Renderer => _renderer;
         internal Mesh SourceMesh => _source;
         internal IReadOnlyList<Vector3> Deltas => _deltas;
+        internal Vector2 ScreenOffset { get; private set; }
 
         internal VlatKeyformDragGesture(VlatAuthoringDocument document, int groupIndex, int keyIndex,
             Transform root, Transform head, SkinnedMeshRenderer renderer, Mesh source, Camera camera,
@@ -196,6 +197,7 @@ namespace VLat.Editor.Authoring
         {
             RequireCurrent(); RequireFinite(pointer.x); RequireFinite(pointer.y);
             var delta = pointer - _pointerStart;
+            ScreenOffset = delta;
             var zero = delta.x == 0 && delta.y == 0;
             // inverseVP * (ndc + (dx, dy, 0, 0)) = inverseVP * ndc + dx * column0 + dy * column1。
             // 透視除算前の同次座標は線形なので、開始時の同次座標へ全頂点共通のoffsetを足す。

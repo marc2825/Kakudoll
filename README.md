@@ -10,7 +10,8 @@
 Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作るためのツールです。
 元の VRM やメッシュ、マテリアルは書き換えません。
 
-> 開発中（Pre-beta）です。一般の Unity（エディタとゲーム実行中）では動きますが、**VRChat ではまだ確かめていません**（VRChat の PC 向けのビルドに組み込む経路は実装しましたが、VRChat クライアントで確かめた機能はありません）。
+> 開発中（Pre-beta）です。一般の Unity で編集・再生できます。**製品の VRChat クライアントでの動作は未確認です。**
+> PC 向けの静的経路と Head Chop 対策は `52c6eeb` に含まれます。統合前の `main`（`994db6f`）では VRChat 向けの効果は入りません。[ブランチ別の状況と残作業](docs/product/ROADMAP.md)
 
 [English](#english)
 
@@ -19,20 +20,22 @@ Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作
 一般の Unity で使えます。機能ごと・環境ごとの対応状況は [Capability Matrix](docs/product/CAPABILITY_MATRIX.md) にまとめています。
 
 - 顔などのメッシュに、左右の向き（Yaw）ごと、上下の向き（Pitch）も含めた格子のキーを作る
-- 頂点を選んでドラッグし、その角度での形を作る（ソフト選択あり）。法線（陰影の向き）を形に合わせる・球状にする
+- 選択した頂点の印を見ながらドラッグし、その角度での形を作る（ソフト選択あり）。法線（陰影の向き）を形に合わせる・球状にする
 - 角度ごとに、見える・見えない、透明度、色、テクスチャの差し替え、輪郭線（表示・幅・色）、陰影（影色・境界・ぼかし・光の向き）、描画順（Render Queue・深度オフセット）を変える
 - 3 つのビューで、角度による変化を見る。既存の BlendShape をキーの形として取り込む
 - 元に戻す・やり直しと、Unity が落ちたときの復元
-- ゲーム実行中の再生（CPU の `View-Dependent Player`、または GPU。GPU は頭部だけに付く頂点が対象）
+- ゲーム実行中の再生（CPU の `View-Dependent Player`、または GPU）。GPU は頭部に固定された頂点に加え、首の境界や髪の一部にも近似で変形を適用します
+- 形式 v0.5 の文書に指定された視点の枠と、形状・外観の直線補間をプレビューし、一般 Unity の CPU・GPU で再生する
 - lilToon 2.x のアバター（lilToon 2.3.4 で確認）。GPU では lilToon の公式の拡張機構で作った Shader を使い、lilToon 本体は変えません
-- NDMF でのアバタービルド（元のアバターを変えずに、ビルド用の複製にだけ適用します）
+- NDMF でのアバタービルド（ビルド用の複製にだけ適用）。[PC 向けの静的経路](docs/product/NDMF_INTEGRATION.md)は、VRChat SDK 3.10.5 を入れた Unity Editor で合成アバターを使って確認しました
 
 ## まだできないこと
 
-- **VRChat での動作の確認**。PC 向けのビルドでは、実行時の C# を使わない方式（静的経路）で視点依存の効果を組み込みますが、VRChat クライアントでは確かめていません。Android・iOS 向けのビルドでは Kakudoll の部品を外し、元の見た目のままにします
-- GPU での、首の境界や揺れる髪（PhysBone）の頂点の変形、視点ごとの描画順（Render Queue）
+- **VRChat での製品の動作確認**。Desktop で撮影したのは診断用のアバターです。開発ブランチの PC 向けビルドは実行時の C# を使わずに効果を組み込みます。Android・iOS 向けでは Kakudoll の部品を外します
+- GPU での実際の PhysBone の揺れに対する精度の確認、視点ごとの描画順（Render Queue）。PC 向け静的経路の視点の枠は回転のみで、原点は頭部 Bone に固定されます
+- Editor で視点の枠や直線補間を新たに指定する専用 UI
 - lilToon の GPU での影・発光・法線マップのテクスチャの差し替え、lilToon 1.x・他の 2.x・URP/HDRP での動作（未確認）
-- MToon・Poiyomi などのプロファイルの確認、Modular Avatar・Avatar Optimizer との組み合わせ（未確認）
+- MToon の実動作確認、Poiyomi の専用プロファイル、Modular Avatar による衣装の統合。[Modular Avatar・Avatar Optimizer でのメッシュの結合・削除](docs/experiments/NDMF_OPTIMIZERS.md)は合成アバターで確認済みです
 - 複数メッシュの同時編集
 
 13 万頂点ほどの大きなメッシュでは、確定や元に戻すのに 0.2〜0.3 秒かかります。
@@ -84,7 +87,7 @@ clone したリポジトリを使う場合は、3 行目を `"jp.vlat.core": "fi
 
 - アバターに `Kakudoll > View-Dependent Player (CPU)` を付け、保存した `.vlat.json` を指定して Play します。
   まず試すなら **Kakudoll > Demo > 視点依存デモの場面を作る** で、第三者の素材を使わないデモの場面ができます。
-- lilToon のアバターを GPU で動かすときは、先に **Kakudoll > lilToon > 拡張Shaderを準備する** を実行します（`Assets/Kakudoll/lilToon/` に Shader ができます）。
+- lilToon のアバターを GPU で動かすときは、先に **Kakudoll > lilToon > 拡張Shaderを準備する** を実行します（`Assets/Kakudoll/lilToon/` に Shader ができます）。以前の拡張版から更新したときも、直線補間を使う前に再実行して焼き直してください。
 - NDMF を入れていれば、Player の「ビルドで使う Runtime」を GPU にすると、NDMF のビルドで複製に GPU の生成物が付きます（[NDMF 統合](docs/product/NDMF_INTEGRATION.md)）。
 
 ## ファイルの扱い
@@ -116,13 +119,13 @@ python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 
-2026-12-01 時点で、Unity のテスト（EditMode 506 件、lilToon 2.3.4・NDMF 1.15.1 を入れた環境では 520 件）は Windows 11 / Unity 2022.3.62f3 の手元環境で通っています。
-GitHub Actions では Unity のライセンスを設定していないため、まだ実行していません。
+2026-12-13 に手元の Windows / Unity 2022.3.62f3 / D3D11 で、標準構成の EditMode 613 件と PlayMode 5 件が合格しました。Core の行カバレッジは 91.65% です。
+[`main` の CI（`994db6f`）](https://github.com/marc2825/Kakudoll/actions/runs/47324183996) では Unity の両ジョブがスキップされています。
 テストの詳しい内容と結果は [docs/TESTING.md](docs/TESTING.md) にあります。
 
 設計の資料:
 
-- ファイル形式: [docs/spec/02_FORMAT_SPEC.md](docs/spec/02_FORMAT_SPEC.md)、[docs/product/KEYFORM_V0_2.md](docs/product/KEYFORM_V0_2.md)
+- ファイル形式: [v0.1](docs/spec/02_FORMAT_SPEC.md)、[Keyform v0.2](docs/product/KEYFORM_V0_2.md)、[外観トラックと v0.3〜v0.5 の拡張](docs/product/TRACK_SEMANTICS.md)
 - 全体の構成: [docs/spec/03_ARCHITECTURE.md](docs/spec/03_ARCHITECTURE.md)、[docs/product/DECISIONS.md](docs/product/DECISIONS.md)
 - VRChat に向けた実験: [docs/experiments/](docs/experiments/)
 
@@ -150,8 +153,8 @@ Kakudoll is a Unity editor extension that lets a VRM avatar change shape with th
 redraw bangs or a jawline between front and side views. It never modifies the original VRM, meshes or materials.
 
 It is in pre-beta. It works in regular Unity (the Editor and Play mode, with a CPU or GPU runtime, lilToon 2.x and NDMF builds),
-but **not verified in VRChat yet**: PC VRChat builds bake the effects with a static route that needs no C# at runtime, but nothing has been checked
-in the VRChat client; Android and iOS builds strip Kakudoll and keep the original look.
+but **the product has yet to be tested in the VRChat client**. The pre-merge `main` revision (`994db6f`) strips Kakudoll from VRChat builds.
+Revision `52c6eeb` includes a PC build path that bakes effects without runtime C# and strips Kakudoll on Android and iOS.
 Keys can use yaw and pitch, and can change shape, normals, visibility, opacity, colors, textures, outlines, shading and draw order.
 See the [capability matrix](docs/product/CAPABILITY_MATRIX.md) for what works where.
 

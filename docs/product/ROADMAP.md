@@ -1,10 +1,25 @@
 # ROADMAP
 
-2026-12-01 更新（v0.4: 編集機能の拡充・lilToon・NDMF）。対応状況の一覧は [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)。
-今は Pre-beta で、一般 Unity（Editor・CPU Runtime・GPU Runtime）で動きます。**VRChat クライアントで確かめた機能はまだありません。**
-VRChat で確かめるまでは「VRChat 対応」とは書きません。数値の基準は測る前に決め、結果を見てから変えません。
+2026-12-13 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
+**VRChat Desktop で確認したのは診断用 Shader です。製品ビルドの動作は未確認です。**
+[環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md)
 
-## 1. 完了した項目
+## 次に進める順序（提案）
+
+今回の修正前、`feature/vrchat-static-runtime`（`52c6eeb`）は `main`（`994db6f`）の 5 コミット先で、PC 向け静的経路と Head Chop 対策を含んでいました。
+ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。統合対象は `feature/vrchat-static-runtime` の 1 本です。
+[今回の修正](REVIEW_2026-12-13.md)は [Unity 5 構成の EditMode・PlayMode](../TESTING.md#最新の結果)で全件合格しました。製品の VRChat クライアントでの試験はこれからです。
+
+| 優先する場面 | 作業 | 完了の判断 |
+|---|---|---|
+| `main` への統合前 | [差分](https://github.com/marc2825/Kakudoll/compare/main...feature/vrchat-static-runtime)をレビューし、PR に試験結果と未実施項目を添える | v0.4 と v0.5 の保存互換性、GPU の補間、複製外の保護、Head Frame の変更を確認し、PR の CI 結果とスキップ項目を確認する |
+| 編集操作の確認 | 試験用 VRM で選択、移動、取消、Undo・Redo、保存、再読込を通す。以前の lilToon 拡張版を使う場合は[再生成する](LILTOON_INTEGRATION.md#2-導入) | 印が変形に追従し、再読込後の形状と外観が保存前と一致する。元の VRM に変更がない |
+| 製品の動作確認 | [Desktop の Build & Test](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) を行う | S-1〜S-7 を個別に記録する。特に S-5（一人称で体が消えない）と S-6（画面端での欠け）を確認する |
+| 診断の続き | [P4 の手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md) で撮影 4 を撮り直し、撮影 5a・5b を行う | [P5 の規則](../../experiments/VRCClientValidationP4/CRITERIA.md)を新しい写真に適用。VR は両眼間距離と鏡の描画位置を記録する |
+| 次の実装 | PC 向け静的経路での `viewFrame.origin` とスケールの扱いを検討する。衣装統合と PhysBone を含む実アバターでも試す | 原点と倍率を変えたときの角度を CPU と比較し、対応できる範囲を[機能表](CAPABILITY_MATRIX.md)に記載する |
+| 公開前に並行して進める | [#1 Unity CI](https://github.com/marc2825/Kakudoll/issues/1) と [#19 同梱ファイルのライセンス表記](https://github.com/marc2825/Kakudoll/issues/19) | [公開手順](RELEASING.md)に沿って対象コミットで READY を確認し、所有者の確認事項を完了する |
+
+## 1. 実装済みの項目と検証範囲
 
 | 項目 | 状態 | 記録 |
 |---|---|---|
@@ -18,49 +33,55 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 | **Render Queue**（CPU）と**深度オフセット**（GPU）（v0.4） | 完了 | 同上 |
 | **輪郭線・陰影の semantic と Shader プロファイル**（v0.4） | 完了（Kakudoll Toon・lilToon 2.x。MToon は Not Verified） | [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) |
 | **lilToon 統合**（一般 Unity、lilToon 2.3.4） | 完了 | [LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md) |
-| **NDMF 統合**（Generic platform。VRChat の PC は静的経路、Android・iOS では外す） | Generic は完了（NDMF 1.15.1）。VRChat の静的経路は実装（2026-12-04、関数の試験まで。VRChat SDK を入れた環境と VRChat クライアントでは未実施） | [NDMF_INTEGRATION.md](NDMF_INTEGRATION.md) |
-
-以前の「段階 6（その先）」にあった「Pitch での切り替え」「法線・接線の差分」は上の表へ移した（完了したため。消したのではない）。
+| 形式 v0.5 | 編集後も版と切り替え規則を維持。一般 Unity の GPU にも視点の枠と形状・外観の直線補間を実装 | [形式仕様 §9](TRACK_SEMANTICS.md) |
+| GPU の頂点変形と外観 | 一般 Unity では頭部行列が既定。非剛体の頂点は条件付きで局所枠（S2）を使用。色・数値・ベクトルは実行中の元の値に追従 | [非剛体](../experiments/GPU_NONRIGID.md)・[外観 LUT](../experiments/GPU_LUT.md) |
+| NDMF 統合 | Generic は NDMF 1.15.1、Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 の一部の組み合わせで確認。VRChat（PC）は SDK 3.10.5 の Editor で静的経路・VRCHeadChop と最適化後の変形を確認 | [ビルドの順序](NDMF_INTEGRATION.md)・[実測 §8・9](../experiments/GPU_ROBUSTNESS.md) |
 
 ## 2. 段階（VRChat に向けた順番）
 
-前の段階の条件を満たしてから次へ進む。うまくいかない条件に当たったら、その段階で止めて理由を残す。
+数値の基準は測る前に決める。診断の [P4 Desktop 記録](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md) を旧手順 V1〜V10 に対応付けると、5 件が INCONCLUSIVE、5 件が NOT RUN で、全体は NO-GO。
+静的経路にない Proxy などの条件は次の測定前に整理し、古い判定は残す。製品の S-1〜S-7 は別に記録する。
 
 | 段階 | 内容 | 状態 |
 |---|---|---|
 | 1 | Preview と参照計算を突き合わせる | 完了（2026-10） |
 | 2 | ゲーム実行中に GPU で変形する（一般 Unity） | 完了（0.0036 mm、Pitch の格子 0.004 mm） |
 | 3 | 複数の Camera と、同時に見ている複数の人 | 一般 Unity の複数 Camera は完了（GPU）。VRChat の複数観測者は未確認 |
-| 4 | VRChat の制約を調べる（全 pass、Head Chop、PhysBone、GPU skinning、lilToon・NDMF・Avatar Optimizer） | 一部（P2 の 1 枚目の撮影。lilToon・NDMF は一般 Unity まで）。2026-12-04 に P4 の診断（[手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)）で VRChat Desktop を撮影し、鏡と一人称（Head Chop 中）で P1・P2・H1・視点を確認（目視の項目は操作者の記憶による答え）。手持ち Camera は効果が止まらないことを事後に確認したが、判定には新しい写真が要る（P5）。Material Contacts は未確認。VR は後日（行 5） |
-| 5 | VRChat とヘッドセットで確かめる（[手順](../experiments/VRC_CLIENT_SESSION_GUIDE.md)） | 未実施。P4 の VR の撮影（[撮影 5a・5b](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)）は後日に行う |
+| 4 | VRChat の制約と製品ビルド | P4 の Desktop で鏡と一人称の視点、頭部の回転、行列と法線のスケールを確認。一部の目視項目は撮影後の記憶に基づく。手持ち Camera は新しい写真が必要。製品ビルドは未実施 |
+| 5 | VRChat とヘッドセット | 未実施。[P4 の撮影 5a・5b](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md) でステレオと鏡を診断する。製品で左右の形状が一致するかも別途確かめる |
 
 ## 3. 残っている項目
 
-各項目: 現状 / 優先度（高・中・低）/ 残作業 / 技術的な障壁 / 依存 / 完了条件 / 検証方法。
+### 形式 v0.5 の残作業
+
+| 項目 | 優先度 | 完了条件 |
+|---|---|---|
+| 静的経路の `viewFrame.origin` | 中 | 頭部のスケールを含まない行列でも、原点の移動量とアバターのスケールを変えたときに CPU と角度が一致する。現在は回転だけを使い、原点の制約を報告する |
+| Editor の設定 UI | 中 | 視点の枠と補間方法を指定し、プレビュー・Undo・保存・再読込で値が一致する |
 
 ### 3.1 VRChat Runtime
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| C# を使わない VRChat 向け GPU Runtime | 静的経路を実装（2026-12-04、K-070、[設計 §8](GPU_RUNTIME_DESIGN.md)）。一般 Unity の試験で検証（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §8）。製品のビルドは VRChat クライアントでは未実施 | 高 | VRChat Desktop の Build & Test で製品のビルドを確かめる（[手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md)、未実施）。手持ち Camera の写真（P5）。VR（段階 5） | 体の Mesh の bounds が大きくなる（パフォーマンスランク）。Animator が動かす Bone は頭部剛体と判定される | P4（Desktop で達成。§6 の条件は手持ち Camera を除き達成） | 合成アバターで、VRChat Desktop・Mirror・撮影 Camera の形状が CPU 参照と 0.1 mm 以内 | [手順書](../experiments/VRC_CLIENT_SESSION_GUIDE.md) の card と撮影 |
-| アバタースケール変更への正式対応 | P4（2026-12-04、スケール 1.2045）で H1（model 行列のスケール 1）と P2（‖normalOS‖ = world スケール、Renderer ×100 にも比例）を確認。静的経路は S1 でスケールを運ぶ（一般 Unity でスケール 0.5〜2 を試験）。2 つ目のスケールの撮影は任意で未実施 | 中 | 2 つ目のスケールの撮影（任意）、製品のビルドでのスケール変更の確認 | — | 撮影 | σ が両スケールで期待どおり | P2 card の読み取り（`decode_card_robust.py`） |
-| VRChat 固有の視点の選び方 | 決定（K-063）。Desktop の鏡・一人称は P4 で確認。手持ち Camera は事後の確認だけ（P5 の新しい写真が要る）。VR は未確認 | 高 | 手持ち Camera の写真（P5）、VR の鏡 | VRChat のスクリーンショットで鏡を撮ると mirror mode と camera mode が同時に立つ（status 2、2026-11-30） | 撮影 | 組み合わせごとの方針を決めて文書化 | 手順書 A1〜A6 |
-| 鏡と撮影 Camera の競合の扱い | 決定（K-063: 止めない。撮影の pass の投影中心を使う）。実機では未判定（P5） | 中 | P5 の写真で確かめる | 公式資料に mirror mode = 2 の記述がない | 上 | 決定を DECISIONS に記録 | 撮影 |
-| Stereo 描画 | Unity 内の模擬（中点）だけ | 中 | VR の左右の目で同じ形になるかの確認 | HMD での撮影 | 実機 | 左右の差が基準内 | 手順書 §6 |
-| Face Mirror・Head Chop | Desktop の一人称（Head Chop 中）で胸の card が効果を保つことを P4 で確認（診断の Shader）。製品の Shader では未確認 | 中 | 頭を縮める描画で頭部の基準が崩れないかの確認 | VRChat の内部の挙動 | 実機 | 破綻しない | 手順書 V7 |
+| C# を使わない VRChat 向け GPU Runtime | 作業ブランチで実装（[K-070・071](GPU_RUNTIME_DESIGN.md)）。[SDK と最適化ツールを含む Editor 試験](../experiments/NDMF_OPTIMIZERS.md)まで完了 | 高 | 製品の組み込みと描画を試す。定量比較の測定方法を決める | 体の bounds 拡大、Animator が動かす Bone の判定 | VRChat SDK・NDMF・Desktop | 合成アバターで Desktop・鏡・撮影 Camera の形状が CPU 参照と 0.1 mm 以内 | [S-1〜S-7](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) は目視。0.1 mm の判定には別途測定が必要 |
+| アバタースケール変更への正式対応 | P4 で 1.2045 倍、一般 Unity の静的経路で 0.5〜2 倍を試験 | 中 | 製品でのスケール変更、任意で別の倍率で P4 撮影 | 頭部の行列はスケールを含まない | Desktop | スケールに比例して変形する | S-3 と P4 の法線長の診断 |
+| VRChat 固有の視点の選び方 | K-063。Desktop の鏡・一人称は診断済み | 高 | 手持ち Camera で鏡を入れずにアバターを直接撮る | 最初の写真で P5 の規則を作ったため新しい写真が必要 | P4 の撮影 4 | 新規写真で `view_handheld_camera_p5` が PASS | [P5 の基準](../../experiments/VRCClientValidationP4/CRITERIA.md)。製品は別途 S-4 |
+| 鏡と撮影 Camera の競合の扱い | K-063 で投影中心を使用。鏡越しの写真は P5 の対象外 | 中 | 同時に両方の flag が立つときの製品の描画を確かめる | 直接撮影とは視点が異なる | Desktop | 鏡の pass で効果が止まらず鏡の投影中心に合う | P4 の photo1・2 を参考に手順を決めて撮影 |
+| Stereo 描画 | Unity 内で中点を模擬。両眼間距離がない場合の判定は修正済み | 中 | HMD で直接像と鏡を撮影 | 左右の目の記録 | HMD | 両眼間距離 45〜80 mm、鏡の距離がその半分 ±5 mm。製品の左右差は別途測定 | P4 撮影 5a・5b |
+| Face Mirror・Head Chop | K-071 の模型と実 SDK での設定を確認。製品の一人称・Face Mirror は未確認 | 高 | 顔と体が同じ Mesh のアバターで下を向く。Face Mirror は別に試す | Head Chop が無効な場合や設定上限の影響 | PC 静的経路 | 一人称で体が欠けず、画面端でも早く消えない | S-5・S-6。Face Mirror は旧 V6 の条件を確認 |
 | 複数観測者 | GPU 方式は Camera ごとに計算するので原理上は成り立つ | 中 | 他人から見た描画の確認 | 2 アカウント・2 台が必要 | 実機 | 各観測者の視点で正しい | 2 人での撮影 |
-| Desktop / HMD での実機検証 | Desktop: P3・P4 の診断（2026-12-04）。HMD は未実施 | 高 | 手順書の全項目 | 人の操作が必要 | — | 手順書の全項目の記録 | 手順書 |
-| VRChat 向け NDMF ビルドの最終検証 | 静的経路の pass を実装（PC: Resolving で永続 ID、Optimizing で焼いて rootBone を頭部に、Kakudoll の部品をすべて外す。Android・iOS は外す）。関数の試験だけ（試験環境に VRChat SDK がないため、NDMF の VRChat platform そのものは未実施） | 中 | VRChat SDK を入れた環境での NDMF の VRChat platform、アップロード前の検査 | VRChat SDK とアカウント | VRChat Runtime | 任意の C# が残らず、ビルドが通る | Build & Test（人が行う） |
+| Desktop / HMD での実機検証 | 旧 V1〜V10 は全体 NO-GO | 高 | 静的経路に合わせて Proxy・OFF などの検証条件を見直す | 診断用と製品の差 | 実機 | 変更理由と各項目の証拠を残す | [旧項目との対応](../../experiments/VRCClientValidationP4/results/2026-12-04-vrchat-desktop-trial-r2/README.md) |
+| VRChat 向け NDMF ビルドの最終検証 | PC は SDK 3.10.5 で合成アバターの NDMF 処理を確認。Android・iOS は部品除去の関数を試験 | 高 | PC 向け Build & Test で製品の表示を確認。モバイルは任意 | SDK の最終処理とクライアントでの表示が未確認 | SDK・NDMF | 対象に効果が入り、複製外が変わらず、Kakudoll の実行時コンポーネントが 0 | [Build & Test](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) とビルド報告 |
 
 ### 3.2 Geometry
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| PhysBone で揺れる部位の視点依存の変形 | 対象外（GPU は頭部剛体だけ、CPU は BlendShape で全頂点） | 中 | 揺れる Bone の空間での差分（S2 など）の製品化 | 2 Bone 以上の頂点では S2 に 2 次の誤差（K-042） | S2・S2-A の検証 | 揺れても誤差が基準内 | E0 の拡張と Unity の測定 |
-| S2 / S2-A / S3 の製品への組み込み | 研究候補（E0 の数理検証だけ） | 低 | Shader と Compiler への実装、基準の事前登録 | 表情との非可換、CPU skinning での接線の扱い（K-044） | 上 | 基準を満たす | E0・E1 と同じ方法 |
-| 複数 Bone の影響を受ける頂点 | 剛体マスク（対象外にして数を報告） | 中 | 境界の頂点を滑らかに扱う方法 | 同上 | 上 | 首の境界で段差が出ない | 画像比較 |
-| 非一様・負のスケール | 警告して検証対象外 | 低 | 可否の調査 | S1 の前提が崩れる（8〜20 mm の誤差） | — | 方針を決める | E0 |
-| 表情 BlendShape との共存 | 法線を変える表情の頂点は接線長で σ、両方変える頂点は対象外。法線差分と表情の同時は未検証 | 中 | 表情と法線差分を同時に効かせたときの検証 | 表情が法線を回す | — | 誤差が基準内 | 実在のアバター |
+| PhysBone で揺れる部位の視点依存の変形 | 合成の髪で S2 を確認。静的経路に PhysBone・Constraint の判定あり | 中 | 実際の髪・揺れ幅で適用率と誤差を測る | 表情の法線・接線、Animator は自動判定外 | SDK・動く髪 | 除外・近似の内訳が報告と一致し、揺れで裂けない | [非剛体の試験](../experiments/GPU_NONRIGID.md) と S-7 |
+| S2-A・S3・CTT | S2 は製品に実装。S2-A・S3 は不採用（K-065）、CTT は研究段階 | 低 | S2 の精度で不足が出たときに再検討 | 表情との非可換、接線の扱い | S2 の実測 | 事前に定めた精度を満たす | E0・E1 と同じ方法 |
+| 複数 Bone の影響を受ける頂点 | S2 は静止時に首の段差を解消。頭部 40° 回転で 0.82 mm の誤差 | 中 | 可動範囲で誤差を測り、近似と除外の境界を確認 | 回転差が大きい姿勢で誤差が増える | 実アバター | 首の境界で段差が出ない | [N-4](../experiments/GPU_NONRIGID.md) と画像比較 |
+| 非一様・負のスケール | 一般 Unity の行列方式では頭部の非一様スケールを試験済み。静的経路の S1 には制約 | 低 | 負のスケールと静的経路の対応範囲を明示 | S1 の前提が崩れる | — | 検証済み範囲と警告が一致 | [設計 §7・8](GPU_RUNTIME_DESIGN.md) |
+| 表情 BlendShape との共存 | 頭部剛体は一般 Unity の行列方式で対応。静的経路の S1 は法線が変わるとき接線長を使い、両方変わると対象外 | 中 | 表情と法線差分を同時に効かせたときの検証 | 表情が法線を回す | — | 誤差が基準内 | 実在のアバター |
 | 複数メッシュ・複数グループの同時編集 | 1 グループだけ | 中 | 形式と Editor の拡張 | 合成の順序 | — | 前髪と顔を同時に編集できる | Editor の試験 |
 | 大きなメッシュでの速さ | 13 万頂点で確定・元に戻すに 0.2〜0.3 秒 | 低 | 差分の保存形式の最適化 | — | — | 0.1 秒以下 | 既存の性能試験 |
 | 真上・真下での Yaw だけのトラック | 極で Yaw が定まらず切り替わることがある（格子のトラックは極で中立） | 低 | 極の近くで Yaw だけのトラックを弱める選択肢 | 既存データの見た目を変えない必要 | — | 極で連続 | 単体試験 |
@@ -83,8 +104,8 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| Avatar Optimizer との互換性 | 一般 Unity（NDMF の Generic platform）で検証（1.9.25。Merge Skinned Mesh・Remove Mesh In Box・Trace and Optimize。[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。VRChat platform は未実施 | 中 | 導入して、Mesh の結合・頂点削除と Kakudoll の GPU（UV の番号・`KakudollGpuRenderer`）の組み合わせを試す | 結合で Renderer が消える | — | 組み合わせの可否を記録 | NDMF の試験に追加 |
-| Modular Avatar との互換性 | 一般 Unity で検証（1.19.3。Mesh Cutter・Shape Changer の削除・Mesh Settings）。衣装の統合（Merge Armature）と VRChat platform は未実施 | 中 | 導入して、衣装の結合の後に Kakudoll が正しく動くか | — | — | 可否を記録 | 同上 |
+| Avatar Optimizer との互換性 | 1.9.25 の Merge Skinned Mesh・Remove Mesh In Box・Trace and Optimize を Generic と VRChat（PC）で検証 | 中 | 実アバターでマスクによる削除と複数の設定の併用を確認 | 結合で Renderer が消える | 静的経路 | 最終 Mesh の変形が参照と一致 | [NDMF の試験](../experiments/NDMF_OPTIMIZERS.md)を拡張 |
+| Modular Avatar との互換性 | 1.19.3 の Mesh Cutter・Shape Changer の削除・Mesh Settings を Generic と VRChat（PC）で検証 | 中 | 衣装の統合（Merge Armature）後の変形を確認 | — | — | 可否を記録 | 同上 |
 | Poiyomi など他の Shader | 未対応（プロファイルなし。CPU のプロパティ名の操作はできる） | 低 | プロファイルと GPU の拡張 | Shader ごとの拡張の仕組み・ライセンス | — | プロファイルの試験 | 画像比較 |
 | lilToon の他の版 | 2.3.4 だけ検証。2.3.2 は Shader の一覧が同じ | 中 | 2.3.2・最新の 2.x・1.x での試験、lilToon のシェーダー設定の最適化との組み合わせ | 書式の変更 | — | 版ごとの L0〜L5 | `KakudollLilToonTests` |
 | URP・HDRP | 未検証（Built-in だけ） | 低 | lilToon の URP の pass、SRP Batcher | uniform の置き場所 | — | 画像比較 | — |
@@ -94,10 +115,10 @@ VRChat で確かめるまでは「VRChat 対応」とは書きません。数値
 
 | 項目 | 現状 | 優先度 | 残作業 | 障壁 | 依存 | 完了条件 | 検証方法 |
 |---|---|---|---|---|---|---|---|
-| パフォーマンス | GPU のフックの追加は 7 万頂点で +4〜5 µs/描画（E1）。Pitch の LUT は行あたり約 180 KiB | 中 | lilToon の拡張版の GPU 時間、Pitch の標本数の調整 | 測り方の分解能 | — | 記録 | GPU タイムスタンプ |
+| パフォーマンス | GPU フックの追加は 7 万頂点で +4〜5 µs/描画（E1）。Pitch の LUT は配置によって異なる | 中 | lilToon の拡張版の GPU 時間、Pitch の標本数の調整 | 測り方の分解能 | — | 記録 | GPU タイムスタンプ |
 | 大規模アバターでの検証 | 商用 2 体（顔の頭部剛体 4〜6 千頂点）で確認 | 中 | 衣装・小物の多いアバター、全身の Keyform | — | — | 記録 | 実在のアバター |
-| メモリ消費の削減 | LUT は RGBAHalf、Pitch を使うと 91 倍 | 低 | Pitch の範囲だけを標本にする、行ごとの標本数 | — | — | 半分以下 | 測定 |
-| ユーザビリティ評価 | 未実施 | 中 | 利用者による試用 | — | — | 指摘を Issue に | — |
+| メモリ消費の削減 | [単一の Pitch トラックを含む試験](../experiments/GPU_LUT.md) で旧配置の 0.077 倍。密な配置では 1.34 倍 | 低 | 複数トラックの密な行を削減する | 乗算の精度 | — | 対象の行で半分以下 | 同じ入力で誤差とバイト数を比較 |
+| ユーザビリティ評価 | [#11](https://github.com/marc2825/Kakudoll/issues/11) の移動中の選択表示を修正 | 中 | 文言、操作範囲、両テーマでの試用 | 実際の VRM での操作感は未確認 | Unity | 選択から変形・保存まで操作できる | 実操作と画像比較 |
 | ドキュメント・チュートリアル | 文書は機能ごと。チュートリアルなし | 中 | 画像つきの手順 | — | — | — | — |
 | パッケージ配布・リリース準備 | Git URL で導入。VPM・タグ・リリースなし | 中 | VPM リポジトリ、ライセンスの見直し | ライセンス方針 | — | タグとリリース | [RELEASING.md](RELEASING.md) |
-| CI の Unity 試験 | ライセンス未設定のため NOT RUN | 中 | Unity のライセンスを CI に設定 | ライセンス | — | CI で EditMode が PASS | GitHub Actions |
+| CI の Unity 試験 | 通常の CI で skipped、公開判定の集計は実装済み | 高 | ライセンス設定、公開候補での再実行 | 所有者の設定 | [#1](https://github.com/marc2825/Kakudoll/issues/1) | EditMode・カバレッジ・PlayMode・性能が PASS | GitHub Actions の `release_check` |

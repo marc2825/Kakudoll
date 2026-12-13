@@ -41,6 +41,11 @@
       "name": "com.anatawa12.avatar-optimizer",
       "expression": "1.9.0",
       "define": "KAKUDOLL_AAO"
+    },
+    {
+      "name": "com.vrchat.avatars",
+      "expression": "3.10.5",
+      "define": "KAKUDOLL_AVATARS_SDK"
     }
   ],
   "noEngineReferences": false,

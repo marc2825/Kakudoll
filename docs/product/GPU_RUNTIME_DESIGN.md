@@ -71,7 +71,7 @@ Yaw の計算は影響頂点の判定より後に置かれている（今の実�
 | 項目 | 方針 | 未確認のこと |
 |---|---|---|
 | lilToon | 公式のカスタムシェーダー機構（頂点フック `LIL_CUSTOM_VERTEX_OS`）に S1 を載せる。fork しない。**一般 Unity で実装済み**（2026-12-01、[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)。フックは全 pass に入ることを lilToon 2.3.4 のソースで確認） | VRChat クライアントで、lilToon が normalOS を正規化せずに使う箇所（輪郭線の幅など）が ×100 のリグでどうなっているか |
-| NDMF | 非破壊の Compiler として置く。**一般 Unity（Generic platform）で実装済み**（NDMF 1.15.1、Transforming の Modular Avatar の後、[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)） | 最適化ツールとの順序（Avatar Optimizer は未導入・未検証）、VRChat platform 用の C# なしの生成物 |
+| NDMF | 非破壊の Compiler として置く。NDMF 1.15.1 の Resolving と Optimizing で処理。Generic と VRChat（PC、SDK 3.10.5）で合成アバターの最適化後の変形を確認（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)） | 衣装を含む実アバターへの適用、クライアントでの表示 |
 | Avatar Optimizer | 頂点の並べ替え・結合の後で焼く。元の頂点との対応は永続 ID（S7）で取る。頂点 ID を使う Shader であることを登録する | UV チャンネルの空き、ID の保持率 |
 | 旧 Layer / Modifier（v0.1） | 削除しない。GPU 経路では、競合解決をビルド時に角度で標本化した LUT にする（S10）。ヒステリシスは再現できない | LUT の解像度 |
 | マルチトラック編集 | 角度レールを共有し、Shape（頂点差分）・Scalar（不透明度・レイヤー強度）・Switch（可視性）をトラックにする | UI の設計は別 Issue |
@@ -110,7 +110,8 @@ P2 が不成立（法線が正規化されている）なら、σ を別の経�
 |---|---|
 | 頭部の行列 | `float4x4 _VRChatContact_Transforms_KdHead[9]` の 9 番目（頭部の world 行列）。一般 Unity は `KakudollGpuRenderer`（`[DefaultExecutionOrder(32000)]` の LateUpdate）が MaterialPropertyBlock で書く。VRChat では Head の子の Contact Receiver の Material Contacts（Write to Shaders、SDK 3.10.6 以上）が同じ名前の配列を書く想定。未設定（0）なら効果なし |
 | 頭部の bindpose | Compiler が Material に焼く（`_KdHeadBind0〜2`、Mesh の `bindposes[頭部]` の線形部の行） |
-| 視点の枠 | `_KdViewRotation`（四元数、0 は単位）と `_KdViewOrigin`（頭部局所）。当面は頭部 Bone の軸と原点（形式 0.5 で文書から渡す予定） |
+| 視点の枠 | 形式 0.5 の `viewFrame` を `_KdViewRotation`（四元数、0 は単位）と `_KdViewOrigin`（頭部局所）に焼く。指定がなければ頭部 Bone の軸と原点。静的経路では回転のみを使い、原点に移動量があれば報告する |
+| 補間 | 形状の `_KdGeometryLinear` が 1 なら Yaw・Pitch の実キー間は直線。外観 LUT の解析行はヘッダーの段数の絶対値が段数、負なら段間は直線。両端の中立への遷移は常に smoothstep。従来の正の段数と形状の既定値 0 は全区間 smoothstep |
 | 視点の角度 | 頭部局所の視点 `L⁻¹(c − o)` の向きを余因子（列の外積）で求める。割り算がなく、CPU の `InverseTransformPoint` と同じ向き（非一様スケールでも一致） |
 | 視点の選び方 | 描いている画像の投影中心、ステレオなら左右の中点。VR の鏡（mirror 1・camera 0）だけ `_VRChatMirrorCameraPos`（K-063） |
 | 差分の運び方（delta texture の A） | 0 = 行列 `G = M⁻¹·H·B`（既定。M は Unity が渡す `unity_WorldToObject`）、1 = S1・法線長、2 = S1・接線長（頭部の行列がスケールを持たない環境のため。`KakudollGpuCompileOptions.GeometryMethod`）、3 = 局所枠（S2、頭部剛体でない頂点。K-065、[検証](../experiments/GPU_NONRIGID.md)） |
@@ -127,7 +128,7 @@ Shader と生成物は §7 と同じで、頭部の行列の取り方と差分�
 | 項目 | 内容 |
 |---|---|
 | 頭部の行列 | `_KdHeadSource = 1` のとき `unity_ObjectToWorld`。ビルドで対象の SkinnedMeshRenderer の rootBone を頭部にするので、TRS(頭部の位置, 頭部の回転, 1) になる（Editor 280/280、VRChat Desktop P4 の H1） |
-| rootBone（K-071） | 頭部そのものではなく、頭部の子の `Kakudoll Head Frame`（局所の位置 0、回転なし、スケール 1）。`VRCHeadChop`（`scaleFactor` 1、`AlwaysApply`）で一人称の Head Chop から外し、この Transform を揺らす PhysBone の ignoreTransforms に加える。頭部を rootBone にすると、一人称で頭部が縮むと bounds も縮み、描画されないおそれがあるため（Modular Avatar の `FixupHeadChopRootBone` と同じ対策）。Object 行列は頭部と同じ。一般 Unity の模型で確認（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §9）、VRChat では未実施 |
+| rootBone（K-071） | 頭部そのものではなく、頭部の子の `Kakudoll Head Frame`（局所の位置 0、回転なし、スケール 1）。`VRCHeadChop`（`scaleFactor` 1、`AlwaysApply`）で一人称の Head Chop から外し、この Transform を揺らす PhysBone の ignoreTransforms に加える。頭部を rootBone にすると、一人称で頭部が縮むと bounds も縮み、描画されないおそれがあるため（Modular Avatar の `FixupHeadChopRootBone` と同じ対策）。Object 行列は頭部と同じ。一般 Unity の模型で確認（[GPU_ROBUSTNESS.md](../experiments/GPU_ROBUSTNESS.md) §9）。[SDK での設定も確認](NDMF_INTEGRATION.md)。VRChat クライアントでは未実施 |
 | 差分の運び方 | 頭部剛体は常に S1（法線長、表情が法線を変える頂点は接線長）。`G = B`（Shader は bindpose をそのまま返す）。スケールは skinning 後の法線の長さ（σ）が運ぶ。頭部剛体でない頂点は局所枠（S2） |
 | 実行時の C# | なし。`_KdEnabled = 1` を Material に焼く。Kakudoll の実行時コンポーネントはビルドで外す |
 | 対象の Renderer | Bone を持つ SkinnedMeshRenderer だけ。MeshRenderer・Bone のない SkinnedMeshRenderer は対象外（外観は元のまま、報告） |

@@ -113,6 +113,10 @@ lilToon がない環境では `.lilcontainer` は未知の拡張子として扱�
 | NC6 | **PASS** | 効果 50 画素、拡張版と CPU 0 画素、フックを止めると 50 画素 |
 | L0〜L5 | **PASS** | 修正の前後で同じ判定。L1（効果なしで元の lilToon と画素が完全に一致）も保たれた |
 
+2026-12-13、同じバージョンの Unity と lilToon で v0.5 の形状の直線補間を追加検証した。
+Yaw 15° で CPU と GPU の被覆の差は 0 画素、形状のフックを止めると 45 画素。判定基準は 5 画素。
+以前の版で作った拡張 Shader は §2 の手順 2 を再実行してから焼き直す。古い Shader に `_KdGeometryLinear` がなければビルド報告にも表示される。
+
 ## 6. 実在のアバター
 
 商用アバター 2 体（lilToon の Material）で確かめた（[集計](../experiments/REAL_AVATAR_V04.md)）。全 Material に拡張版があり、GPU と CPU の差は平均 0.06/255。

@@ -45,6 +45,53 @@ namespace VLat.Tests.Edit
         internal const int CoverageThresholdPixels = 5;          // 製品のpassの被覆（XOR）
         internal const int PropertySeeds = 200;
 
+        /// <summary>v0.5 の実キー間の直線補間、両端の中立への遷移、視点の枠を D3D11 の読み戻しで検証します。</summary>
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void LinearKeyformsAndViewFrame_MatchReference(bool pitchGrid, bool staticHead)
+        {
+            var spec = RigSpec.Fixed();
+            if (!pitchGrid) spec.Pitches = null;
+            spec.Linear = true;
+            spec.RootScale = 1.2f;
+            var angle = Math.PI / 12;
+            spec.Frame = new ViewFrame(new[] { 0, Math.Sin(angle), 0, Math.Cos(angle) },
+                staticHead ? new double[3] : new[] { 0.03, 0.08, -0.04 });
+            using var rig = new Rig(spec);
+            var options = new KakudollGpuCompileOptions { HeadSource = staticHead ? KakudollHeadSource.ObjectMatrix : KakudollHeadSource.Component };
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers, options);
+            Assert.That(build.Report.unsupported.Any(s => s.Contains("viewFrame") || s.Contains("直線")), Is.False);
+            Assert.That(build.Materials[rig.Face][0].GetFloat("_KdGeometryLinear"), Is.EqualTo(1f));
+            if (staticHead) KakudollGpuCompiler.ApplyStatic(build, rig.Head);
+            using var probe = new IndexProbe(rig, build);
+            if (staticHead) probe.RemoveDriver();
+            var eligible = Eligible(build, rig.Mesh.vertexCount);
+            Assert.That(eligible.Any(e => e), Is.True);
+            var result = new Check();
+            foreach (var yaw in new[] { -135d, -75, -45, 15, 45, 75 })
+                foreach (var pitch in new[] { -50d, -20, -7.5, 17.5, 30, 60 })
+                    result.Add(Measure(rig, probe, eligible, rig.CameraAtHeadLocal(yaw, pitch, 0.8)));
+            Debug.Log($"[KakudollGpu] linear pitch={pitchGrid} static={staticHead} max {result.MaxError * 1000:F5} mm");
+            Assert.That(result.NaN, Is.Zero);
+            Assert.That(result.MaxRatio, Is.LessThanOrEqualTo(1), $"max {result.MaxError * 1000:F5} mm");
+        }
+
+        /// <summary>静的経路の行列に頭部スケールがない場合も枠の回転を使い、原点の制約を報告します。</summary>
+        [Test]
+        public void StaticViewFrame_ReportsUnsupportedOriginOnly()
+        {
+            var spec = RigSpec.Fixed();
+            spec.Frame = new ViewFrame(new[] { 0d, 1, 0, 0 }, new[] { 0, 0.08, 0.02 });
+            using var rig = new Rig(spec);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, rig.Document, rig.Buffers,
+                new KakudollGpuCompileOptions { HeadSource = KakudollHeadSource.ObjectMatrix });
+            Assert.That(build.Report.unsupported.Count(s => s.Contains("viewFrame") && s.Contains("原点")), Is.EqualTo(1));
+            var material = build.Materials[rig.Face][0];
+            Assert.That(material.GetVector("_KdViewRotation"), Is.EqualTo(new Vector4(0, 1, 0, 0)));
+            Assert.That(material.GetVector("_KdViewOrigin"), Is.EqualTo(Vector4.zero));
+        }
+
         // ---------------------------------------------------------------------------------------------------------
         // 性質試験
 
@@ -679,7 +726,7 @@ namespace VLat.Tests.Edit
             var gpu = probe.Read(camera, 0);
             var local = rig.Head.InverseTransformPoint(viewpoint ?? camera.transform.position);
             double yaw = 0, pitch = 0;
-            var valid = AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), out var angles) &&
+            var valid = AngleEvaluator.TryCalculateAngles(new Float3(local.x, local.y, local.z), rig.Document.Metadata.TargetAvatar.ViewFrame, out var angles) &&
                         !float.IsNaN(local.x) && !float.IsInfinity(local.x);
             if (valid) { yaw = angles.Yaw; pitch = angles.Pitch; }
             else Assert.That(allowInvalidView, Is.True, "視点が頭部の原点にある");
@@ -882,6 +929,8 @@ namespace VLat.Tests.Edit
             internal int Segments = 24;
             internal double[] Yaws = { -60, 0, 60 };
             internal double[] Pitches;                    // nullならYawだけ
+            internal bool Linear;
+            internal ViewFrame Frame;
             internal double SupportStart = -120, SupportEnd = 120;
             internal double PitchStart = -60, PitchEnd = 70;
             internal bool AllHead;                        // 首とのblendの頂点を作らない
@@ -1133,7 +1182,6 @@ namespace VLat.Tests.Edit
                 var built = KeyformDocumentBuilder.CreateView(binding, VlatBlendShapeKeyformImporter.CalculateTopologyHash(Mesh), keyYaws, keyPitches, deltas, null,
                     supportStart, supportEnd, levels > 0 ? spec.PitchStart : (double?)null, levels > 0 ? spec.PitchEnd : (double?)null);
                 Assert.That(built.Success, Is.True, spec + "\n" + string.Join("\n", built.Diagnostics.Select(x => x.Path + " " + x.Message)));
-                _evaluator = new KeyformReferenceEvaluator(built.Document, built.Buffers);
                 var doc = built.Document;
                 var tracks = new List<AppearanceTrack>();
                 if (spec.Tracks)
@@ -1147,11 +1195,20 @@ namespace VLat.Tests.Edit
                     tracks.Add(new AppearanceTrack("outline", null, AppearanceTrackKinds.Float, true, new AppearanceTarget(0, 0), "_OutlineWidth", AppearanceBlendModes.Multiply,
                         ViewInterpolations.Yaw, -10, 175, new[] { new AppearanceKey(80, new[] { 2.5 }) }));
                 }
-                Document = new VlatDocument(new VlatMetadata(levels > 0 || tracks.Count > 0 ? "0.4.0" : "0.2.0", "KakudollGpuRobustness", doc.Metadata.TargetAvatar),
-                    doc.Buffers, doc.BufferViews, doc.Textures, doc.AngleBands, doc.Layers, doc.KeyformGroups, tracks);
+                var group = doc.KeyformGroups[0];
+                if (spec.Linear)
+                    group = new KeyformGroup(group.Id, group.MeshBinding, group.TopologyHash, group.CoordinateSpace,
+                        levels > 0 ? ViewInterpolations.YawPitchLinear : ViewInterpolations.YawLinear,
+                        group.SupportStart, group.SupportEnd, group.Keys, group.PitchSupportStart, group.PitchSupportEnd);
+                var avatar = doc.Metadata.TargetAvatar;
+                if (spec.Frame != null) avatar = new TargetAvatar(avatar.Name, avatar.VrmVersion, avatar.MeshBindings, spec.Frame);
+                var version = spec.Linear || spec.Frame != null ? "0.5.0" : levels > 0 || tracks.Count > 0 ? "0.4.0" : "0.2.0";
+                Document = new VlatDocument(new VlatMetadata(version, "KakudollGpuRobustness", avatar),
+                    doc.Buffers, doc.BufferViews, doc.Textures, doc.AngleBands, doc.Layers, new[] { group }, tracks);
                 Buffers = built.Buffers;
                 var errors = VlatValidator.Validate(Document, Buffers).Where(x => x.Severity == VlatDiagnosticSeverity.Error).ToArray();
                 Assert.That(errors, Is.Empty, string.Join("\n", errors.Select(x => x.Path + " " + x.Message)));
+                _evaluator = new KeyformReferenceEvaluator(Document, Buffers);
                 Face.enabled = true;
             }
 

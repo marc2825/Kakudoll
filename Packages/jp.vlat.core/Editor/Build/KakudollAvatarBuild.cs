@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using VLat.Core.Serialization;
+using VLat.Core.Validation;
 using VLat.Runtime;
 using Object = UnityEngine.Object;
 
@@ -17,7 +18,7 @@ namespace VLat.Editor.Authoring
         public string avatar = string.Empty;
         public string platform = string.Empty;
         public string startedUtc = string.Empty;
-        public string formatSupported = "0.1.0〜0.4.0";
+        public string formatSupported = VlatValidator.SupportedVersion + "〜" + VlatValidator.ExtensibleVersion;
         // 焼いた時点: "single"（1回で、元のMeshに焼く）か "resolving-optimizing"（NDMF: 最初に永続IDを書き、最適化の後の最終のMeshに焼く）。
         public string buildOrder = "single";
         // 経路: "generic"（一般Unity）、"vrchat-static"（VRChat向けの静的経路。rootBone = 頭部、実行時のC#なし）、"vrchat-strip"（効果を含めない）。
@@ -155,21 +156,17 @@ namespace VLat.Editor.Authoring
                     var animator = avatarRoot.GetComponentInChildren<Animator>();
                     if (animator != null && animator.isHuman) head = animator.GetBoneTransform(HumanBodyBones.Head);
                 }
-                if (head == null)
+                var plan = new KakudollGenericBuildState.Plan
                 {
-                    report.errors.Add(entry.path + ": 頭部が見つかりません（PlayerのHeadを指定するか、Humanoidのアバターにしてください）。");
-                    entry.runtime = "none";
-                    continue;
-                }
+                    Index = index++, Player = player, Entry = entry, Load = load, Root = root, Head = head,
+                    Gpu = vrchat || player.BuildRuntime != KakudollBuildRuntime.Cpu,
+                };
+                if (!ValidateTargets(avatarRoot.transform, plan, report)) continue;
                 var problems = new List<string>();
                 var textures = player.Textures != null && player.Textures.Length == load.Document.Textures.Count
                     ? player.Textures : VlatAuthoringTextures.Resolve(load.Document, load.Buffers, fullPath, problems);
                 entry.diagnostics.AddRange(problems);
-                var plan = new KakudollGenericBuildState.Plan
-                {
-                    Index = index++, Player = player, Entry = entry, Load = load, Root = root, Head = head, Textures = textures,
-                    Gpu = vrchat || player.BuildRuntime != KakudollBuildRuntime.Cpu,
-                };
+                plan.Textures = textures;
                 state.Plans.Add(plan);
                 if (vrchat && player.BuildRuntime == KakudollBuildRuntime.Cpu)
                     entry.diagnostics.Add("VRChatでは実行時のC#（CPU Runtime）を使えないため、GPU Runtimeの静的経路で焼きます。");
@@ -185,6 +182,31 @@ namespace VLat.Editor.Authoring
             return state;
         }
 
+        // 永続 ID の書き込み前と、他のプラグインが階層を組み替えた後の両方で確認する。
+        // Player の Start は VRM の指定も使うため、失敗時は複製内に残った Player の自動実行も止める。
+        private static bool ValidateTargets(Transform avatar, KakudollGenericBuildState.Plan plan, KakudollAvatarBuildReport report)
+        {
+            var player = plan.Player;
+            var inside = player != null && player.transform.IsChildOf(avatar);
+            string error;
+            if (player != null && !inside) error = "Player がビルド対象のアバターの外に移動しました。";
+            else if (plan.Root == null || !plan.Root.IsChildOf(avatar) ||
+                     (inside && player.AvatarRootOverride != null && !player.AvatarRootOverride.IsChildOf(avatar)))
+                error = "アバターのルートが消えたか、ビルド対象の外にあります。";
+            else if (plan.Head == null) error = "頭部が見つかりません（PlayerのHeadを指定するか、Humanoidのアバターにしてください）。";
+            else if (!plan.Head.IsChildOf(avatar) ||
+                     (inside && player.HeadOverride != null && !player.HeadOverride.IsChildOf(avatar)))
+                error = "頭部がビルド対象のアバターの外にあります。";
+            else if (inside && player.VrmInstance != null && !player.VrmInstance.transform.IsChildOf(avatar))
+                error = "VRM がビルド対象のアバターの外にあります。";
+            else return true;
+
+            report.errors.Add(plan.Entry.path + ": " + error);
+            plan.Entry.runtime = "none";
+            if (inside) player.enabled = false;
+            return false;
+        }
+
         /// <summary>
         /// 一般Unity向けのビルドの最後の段階。GPU Runtimeにする文書を焼き、Rendererに割り当て、Playerを外します。
         /// 永続IDを書いたビルドでは、最終のMeshのIDから対応を作って焼き、残ったIDを消します。
@@ -198,12 +220,17 @@ namespace VLat.Editor.Authoring
             var frames = new Dictionary<Transform, Transform>();
             foreach (var plan in state.Plans)
             {
+                if (!ValidateTargets(avatarRoot.transform, plan, report)) continue;
                 if (!plan.Gpu)
                 {
                     if (state.PersistentIds) CheckCpuBindings(plan, report);
                     continue;
                 }
-                if (!state.PersistentIds) continue;
+                if (!state.PersistentIds)
+                {
+                    placements[plan] = null;
+                    continue;
+                }
                 var document = plan.Load.Document;
                 var geometry = document.KeyformGroups.Count != 0 ? document.KeyformGroups[0].MeshBinding : -1;
                 var placement = KakudollPersistentIds.Place(avatarRoot, plan.Bindings, plan.Index, geometry);
@@ -212,15 +239,8 @@ namespace VLat.Editor.Authoring
             }
             foreach (var plan in state.Plans)
             {
-                if (!plan.Gpu) continue;
+                if (!placements.TryGetValue(plan, out var placement)) continue;
                 var entry = plan.Entry;
-                if (plan.Head == null || plan.Root == null)
-                {
-                    report.errors.Add(entry.path + ": 頭部かアバターのルートが、ビルドの途中で消えました（他のツールが統合・削除した可能性）。");
-                    entry.runtime = "none";
-                    continue;
-                }
-                placements.TryGetValue(plan, out var placement);
                 KakudollGpuBuild build;
                 try
                 {

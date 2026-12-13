@@ -157,34 +157,48 @@ namespace VLat.Tests.Edit
             Assert.That(grid.Linear, Is.True);
         }
 
-        /// <summary>
-        /// 切り替えの規則（所有者の決定）: 0.5.0 は値ごとに重みを合計して最大の値、0.4.0 は従来（中立とキーのうち重みの最大、同じなら先のキー）。
-        /// 対象は離散の種類（texture の switch と renderQueue）。格子の中央で 4 つのキーが 0.25 ずつのとき、値 0（中立と同じ値）の合計 0.5 と
-        /// 値 10 の合計 0.5 が同じで、0.5.0 は中立（値 0）、0.4.0 は最初のキー（値 10）。
-        /// </summary>
-        [Test]
-        public void SwitchRule_DependsOnTheVersion()
+        // 中央で 4 キーの重みは各 0.25。中立値の合計と先頭キーの値の合計が 0.5 ずつになる。
+        internal static VlatDocument SwitchGrid(string version, bool texture, TargetAvatar avatar = null)
         {
+            var first = texture ? 0d : 10d;
+            var neutral = texture ? -1d : 0d;
             var keys = new[]
             {
-                new AppearanceKey(-30, new[] { 10.0 }, -20), new AppearanceKey(30, new[] { 0.0 }, -20),
-                new AppearanceKey(-30, new[] { 0.0 }, 20), new AppearanceKey(30, new[] { 10.0 }, 20),
+                new AppearanceKey(-30, new[] { first }, -20), new AppearanceKey(30, new[] { neutral }, -20),
+                new AppearanceKey(-30, new[] { neutral }, 20), new AppearanceKey(30, new[] { first }, 20),
             };
-            var track = new AppearanceTrack("q", null, AppearanceTrackKinds.RenderQueue, true, new AppearanceTarget(0, 0), null, null,
+            var track = new AppearanceTrack("q", null, texture ? AppearanceTrackKinds.Texture : AppearanceTrackKinds.RenderQueue,
+                true, new AppearanceTarget(0, 0), texture ? "_MainTex" : null, texture ? AppearanceBlendModes.Switch : null,
                 ViewInterpolations.YawPitch, -90, 90, keys, null, -60, 60);
-            double Pick(string version)
-            {
-                var evaluator = AppearanceEvaluator.For(Document(version, new[] { track }));
-                evaluator.Evaluate(0, 0);
-                var value = new double[1];
-                evaluator.Resolve(0, null, value);
-                return value[0];
-            }
-            Assert.That(Errors(VlatValidator.Validate(Document(VlatValidator.ExtensibleVersion, new[] { track }))), Is.Empty,
-                Describe(VlatValidator.Validate(Document(VlatValidator.ExtensibleVersion, new[] { track }))));
-            Assert.That(Pick("0.4.0"), Is.EqualTo(10), "0.4.0: 従来の規則（同じ重みなら先のキー）");
-            Assert.That(Pick(VlatValidator.ExtensibleVersion), Is.EqualTo(0), "0.5.0: 値ごとの合計（同じ合計なら中立の値）");
-            Assert.That(VlatValidator.SumsDiscreteByValue("0.4.0"), Is.False);
+            return new VlatDocument(new VlatMetadata(version, "Test", avatar ?? new TargetAvatar("Avatar", "1.0", new[] { Binding() })),
+                null, null, texture ? new[] { new VlatTexture("Side", "side.png", null, null) } : null,
+                Array.Empty<AngleBand>(), Array.Empty<VlatLayer>(), null, new[] { track });
+        }
+
+        internal static double PickCentre(VlatDocument document)
+        {
+            var evaluator = AppearanceEvaluator.For(document);
+            evaluator.Evaluate(0, 0);
+            var value = new double[1];
+            evaluator.Resolve(0, null, value);
+            return value[0];
+        }
+
+        /// <summary>拡張や直線補間を含まなくても、切り替えの同点時の規則は 0.4 では先頭キー、0.5 では中立値です。</summary>
+        [TestCase("0.4.0", false, 10)]
+        [TestCase("0.5.0", false, 0)]
+        [TestCase("0.4.0", true, 0)]
+        [TestCase("0.5.0", true, -1)]
+        public void SwitchRule_DependsOnTheVersion(string version, bool texture, double expected)
+        {
+            var input = SwitchGrid(version, texture);
+            Assert.That(Errors(VlatValidator.Validate(input)), Is.Empty, Describe(VlatValidator.Validate(input)));
+            Assert.That(VlatValidator.UsesFormat05Features(input), Is.EqualTo(version == "0.5.0"));
+            Assert.That(VlatValidator.SumsDiscreteByValue(version), Is.EqualTo(version == "0.5.0"));
+            Assert.That(PickCentre(input), Is.EqualTo(expected));
+            var loaded = VlatSerializer.Deserialize(VlatSerializer.Serialize(input));
+            Assert.That(loaded.Success, Is.True, Describe(loaded.Diagnostics));
+            Assert.That(PickCentre(loaded.Document), Is.EqualTo(expected));
         }
     }
 }

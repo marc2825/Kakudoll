@@ -69,12 +69,17 @@ namespace VLat.Tests.Edit
         {
             yield return Open();
             var s = _window.DocumentController; var p = _window.PreviewController;
+            var overlay = _window.rootVisualElement.Q<Image>("selection-overlay");
+            Assert.That(overlay.image, Is.Not.Null, "動かすモードで選択の印が消えない");
+            Assert.That(overlay.image, Is.SameAs(p.GetVertexSelectionOverlay()));
             var before = s.ContentFingerprint; var revision = s.Document.Revision;
             Undo.ClearAll();
             SendPointer(_window, EventType.MouseDown, VlatKeyformDragTests.Start);
             Assert.That(p.IsDragging, Is.True, p.DragStatus);
             SendPointer(_window, EventType.MouseDrag, VlatKeyformDragTests.Start + new Vector2(8,0));
             SendPointer(_window, EventType.MouseDrag, VlatKeyformDragTests.Start + new Vector2(16,5));
+            Assert.That(overlay.image, Is.SameAs(p.GetVertexSelectionOverlay()));
+            Assert.That(overlay.image, Is.Not.Null);
             Assert.That(s.Document.Revision, Is.EqualTo(revision));
             SendPointer(_window, EventType.MouseUp, VlatKeyformDragTests.Start, 2);
             Assert.That(p.IsDragging, Is.True, "別buttonのMouseUpではcommitしない");

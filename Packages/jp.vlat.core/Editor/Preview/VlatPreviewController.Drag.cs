@@ -143,6 +143,7 @@ namespace VLat.Editor.Authoring
                 RequireDragSelection();
                 using var lighting = new VlatPreviewLightingScope(_previewScene);
                 _drag.Render(_cameras[0]);
+                _vertexSelection.DrawMoveOverlay(_drag.ScreenOffset);
                 _renderDirty = false;
                 return true;
             }

@@ -9,7 +9,7 @@
 // 法線差分（v0.4）: 位置と同じ方式で n に足し、接線は新しい法線に直交させる（wは保つ）。
 // 外観: Appearance LUT（論理行=適用先、列=Yaw 0〜360°の標本）。色・数値・ベクトルは元の値へのアフィン作用（M·b + N）で、実行中の元の値に追従する。
 // Pitchは論理行ごとに持ち方を選ぶ（Yawだけ・解析・密）。header行に論理行ごとの位置と持ち方を置く。
-// Yaw・Pitchの区間・smoothstepはVLat.Core ViewKeyGridと同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
+// Yaw・Pitch の区間と補間は VLat.Core ViewKeyGrid と同じ規則。視点は描いている画像の投影中心（ステレオなら左右の中点）。
 #ifndef KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 #define KAKUDOLL_VIEW_DEPENDENT_INCLUDED
 
@@ -32,6 +32,7 @@ float4 _KdPitch;                    // x Pitch支持開始, y Pitch支持終了,
 float4 _KdPitchKeys;                // Pitchの段（最大4）
 float4 _KdLayout;                   // x タイル幅, y 段あたりの行（列数+2）
 float _KdGeometry;                  // 1: このMaterialで形状を適用する
+float _KdGeometryLinear;            // 1: 形状の実キー同士の間だけ直線で補間する
 float4 _KdLutSize;                  // x Yaw標本数, y 高さ（texelの行）, z headerの行数, w 論理行の数
 float4 _KdRowsA;                    // x 可視性, y 不透明度, z 主色, w 影色（-1: なし）
 float4 _KdRowsB;                    // x 発光色, y 輪郭線幅, z 輪郭線色, w 輪郭線の表示
@@ -65,7 +66,7 @@ float3 KdViewCenterWS()
 #endif
 }
 
-// 静的経路ではスケールを持たない行列なので、_KdViewOrigin（頭部局所）はスケールを掛けずに読まれる（Compilerは今は0だけを書く）。
+// 静的経路は行列にスケールがないため、Compiler が _KdViewOrigin を 0 にする。
 float4x4 KdHeadMatrix() { return _KdHeadSource > 0.5 ? unity_ObjectToWorld : _VRChatContact_Transforms_KdHead[8]; }
 
 // 視点の枠の回転（四元数）。全成分0なら単位として扱う（値のないMaterialでも頭部Boneの軸のまま）。
@@ -128,6 +129,12 @@ float KdPitchKey(int j)
     return j == 0 ? _KdPitchKeys.x : (j == 1 ? _KdPitchKeys.y : (j == 2 ? _KdPitchKeys.z : _KdPitchKeys.w));
 }
 
+// 区間 0 と keyCount は両端の中立への遷移。直線補間を指定した場合もここは smoothstep。
+float KdIntervalWeight(float t, int interval, int keyCount, bool linearBetweenKeys)
+{
+    return linearBetweenKeys && interval > 0 && interval < keyCount ? t : t * t * (3 - 2 * t);
+}
+
 // Yawの区間kは段の中の行kとk+1（行0と行 列数+1 は中立）。
 bool KdInterval(float yaw, out int k, out float s)
 {
@@ -148,7 +155,7 @@ bool KdInterval(float yaw, out int k, out float s)
     }
     if (k == keys) { lo = KdKey(keys - 1); hi = end; }
     float t = (a - lo) / (hi - lo);
-    s = t * t * (3 - 2 * t);
+    s = KdIntervalWeight(t, k, keys, _KdGeometryLinear > 0.5);
     return true;
 }
 
@@ -170,7 +177,7 @@ bool KdPitchInterval(float pitch, out int ja, out int jb, out float s)
         lo = key;
     }
     float t = (pitch - lo) / (hi - lo);
-    s = t * t * (3 - 2 * t);
+    s = KdIntervalWeight(t, jb, levels, _KdGeometryLinear > 0.5);
     return true;
 }
 
@@ -284,7 +291,7 @@ float3 KdDeform(float3 positionOS, float3 normalOS, float4 tangentOS, float4 ind
 // ---- Appearance LUT ----
 // 先頭の header 行に、論理行ごとに 4 texel: t0 (先頭の行 = x·256 + y, 持ち方, 段の数か標本数), t1 (Pitchの支持区間の開始・終了, アフィン, sRGBで作用),
 // t2 (Pitchの段 4 つ), t3 (焼いた時点の元の値。試験・診断用)。
-// 持ち方: 0 = Yawだけ（1行）、1 = 解析（両端の中立 + 段 = 段の数 + 2 行。Pitchの区間とsmoothstepをここで計算する）、2 = 密（Pitchの標本の行、bilinear）。
+// 持ち方: 0 = Yawだけ（1行）、1 = 解析（両端の中立 + 段。段数の符号が負なら段の間は直線）、2 = 密（Pitchの標本の行、bilinear）。
 // アフィンの行（色・数値・ベクトル）は係数 M のブロックと切片 N のブロックを続けて持ち、最終値 = M·元の値 + N（元の値は実行中のMaterialの値）。
 // sRGBで作用させる行（Linearの色空間の色）は、元の値を sRGB に直して作用させ、linear に戻す（キーの値は sRGB の数値で定義されている）。
 // アフィンでない行（不透明度の係数・crossfadeの重み）は値そのもの。最近傍の行（可視性・switch）は KdLutNearestView4。
@@ -294,6 +301,7 @@ struct KdLutRowInfo
     float start;        // 最初のブロックの先頭のtexel行
     float kind;         // 0 Yawだけ、1 解析、2 密
     float count;        // 解析: 段の数、密: Pitchの標本数
+    bool linearPitch;
     float pitchStart, pitchEnd;
     float affine;       // 1: M と N のブロック
     float convert;      // 1: sRGBで作用させる
@@ -314,7 +322,8 @@ KdLutRowInfo KdLutRow(float row)
     KdLutRowInfo r;
     r.start = t0.x * 256 + t0.y;
     r.kind = t0.z;
-    r.count = t0.w;
+    r.count = abs(t0.w);
+    r.linearPitch = t0.w < 0;
     r.pitchStart = t1.x; r.pitchEnd = t1.y;
     r.affine = t1.z; r.convert = t1.w;
     r.pitchKeys = KdLutHeader(row, 2);
@@ -339,7 +348,7 @@ float4 KdLutBlock(KdLutRowInfo r, float block, KdViewAngles v)
     if (r.kind < 0.5) return KdLutAt(base, u);
     if (r.kind < 1.5)
     {
-        // 解析: 行0 = 支持区間の開始（中立）、行 j+1 = 段 j、行 L+1 = 支持区間の終了（中立）。KdPitchInterval・ViewKeyGridと同じ区間とsmoothstep。
+        // 解析: 行0 = 支持区間の開始（中立）、行 j+1 = 段 j、行 L+1 = 支持区間の終了（中立）。
         int levels = (int)(r.count + 0.5);
         if (v.pitch <= r.pitchStart) return KdLutAt(base, u);
         if (v.pitch >= r.pitchEnd) return KdLutAt(base + levels + 1, u);
@@ -353,7 +362,7 @@ float4 KdLutBlock(KdLutRowInfo r, float block, KdViewAngles v)
             previous = key;
         }
         float t = (v.pitch - lo) / (hi - lo);
-        float s = t * t * (3 - 2 * t);
+        float s = KdIntervalWeight(t, ia, levels, r.linearPitch);
         return lerp(KdLutAt(base + ia, u), KdLutAt(base + ia + 1, u), s);
     }
     // 密: Pitchの標本（−90〜90°、両端を含む等間隔）を縦の bilinear で。

@@ -177,7 +177,8 @@ namespace VLat.Editor.Authoring
             foreach (var state in bindings.Values)
             {
                 if (state.Channel >= 0) continue;
-                if (state.Renderer != null && MeshOf(state.Renderer) == state.Mesh && state.Mesh != null)
+                if (state.Renderer != null && state.Renderer.transform.IsChildOf(avatarRoot.transform) &&
+                    state.Mesh != null && MeshOf(state.Renderer) == state.Mesh)
                 {
                     for (var s = 0; s < state.SlotCount; s++) placement.Slots[(state.Index, s)] = new List<(Renderer, int)> { (state.Renderer, s) };
                     found.Add(state.Index);

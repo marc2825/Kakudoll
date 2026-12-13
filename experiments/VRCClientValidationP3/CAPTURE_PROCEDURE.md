@@ -1,5 +1,8 @@
 # P3 実機診断の手順（撮影 3 回・4 枚、約 1 時間）
 
+> **このページは P3 の記録用です。** 次の診断には [P4 の撮影手順](../VRCClientValidationP4/CAPTURE_PROCEDURE.md)を使います。手持ち Camera は撮影 4 の新しい写真を [P5 の規則](../VRCClientValidationP4/CRITERIA.md)で判定します。復号器は引き続き P3 のものを使います。
+> 製品ビルドの確認には [PC 向け静的経路の手順 S-1〜S-7](../../docs/experiments/VRCHAT_STATIC_ROUTE_CHECK.md)を使います。
+
 この手順は人が行う（VRChat へのログイン、Build & Test、撮影）。アップロードはしない（Build & Test だけ）。
 判定の基準は撮影の前に凍結してある（[CRITERIA.md](CRITERIA.md)）。先に [attestation-template.json](attestation-template.json) を写して、
 名前・日付・クライアントの版を書いておく。

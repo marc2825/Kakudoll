@@ -1,5 +1,8 @@
 # P4 実機診断の手順（撮影 5 回・6 枚、約 1 時間）
 
+> **2026-12-13 時点の続き**　[Desktop の撮影 1〜3 の記録](results/2026-12-04-vrchat-desktop-trial-r2/README.md)があります。手持ち Camera は下の撮影 4 で新しい写真を撮り、[P5 の規則](CRITERIA.md)で判定します。P5 はこの項目だけに適用します。
+> VR の撮影 5a・5b は未実施です。鏡の距離の判定には、直接写った card の両眼間距離が必要です。距離がないときは UNASSESSED になります。[判定処理の検証](../../docs/product/REVIEW_2026-12-13.md)
+
 この手順は人が行う（VRChat へのログイン、Build & Test、撮影）。アップロードはしない（Build & Test だけ）。
 判定の基準は撮影の前に凍結してある（[CRITERIA.md](CRITERIA.md)）。操作者の証明（attestation）のうち、日時・画像の SHA-256・クライアントの版・
 Desktop か VR か・Build & Test のアバターは、撮影の後に [fill_attestation_p4.py](fill_attestation_p4.py) がファイル名と VRChat のログから埋める（下の 4）。
@@ -88,6 +91,18 @@ Desktop の撮影（1・2・3）は、`Win + Shift + S`（Snipping Tool）で**�
    頭の card も写真には写る（一人称と違い、写真の Camera では頭が縮まない）。
 3. 写真を撮る（PNG で保存される設定にする）。
 
+撮影 4 だけを追加する場合は、リポジトリ外の新しい作業フォルダに写真を `capture4.png` としてコピーする。
+`D` にそのフォルダの絶対パスを設定し、リポジトリのルートから次を実行する。
+
+```bash
+python3 experiments/VRCClientValidationP3/decode_card_p3.py "$D/capture4.png" --out "$D/capture4.decoded.json"
+python3 experiments/VRCClientValidationP4/judge_captures_p4.py --capture4 "$D/capture4.decoded.json" --out "$D/verdicts.json"
+```
+
+撮影日・クライアントの版・撮影方法と、復号結果の `sha256` を新しい[証明](attestation-template.json)に記録する。
+読む項目は `view_handheld_camera_p5`。他の撮影が必要な項目は UNASSESSED になる。
+2026-12-04 の photo3 は規則を決める前の写真なので、P5 の合否には使わない。製品の [S-4](../../docs/experiments/VRCHAT_STATIC_ROUTE_CHECK.md) は別途確認する。
+
 ### 撮影 5a・5b（VR、SteamVR の両眼ミラー表示）
 
 1. VR で同じ world に入り、鏡の前に立つ。SteamVR の「ミラー表示」（両眼）を開く。
@@ -119,7 +134,9 @@ python3 experiments/VRCClientValidationP4/fill_attestation_p4.py \
   --log-dir /mnt/c/Users/<あなた>/AppData/LocalLow/VRChat/VRChat --scale 1.2 --operator <識別子> --out "$D/attestation.json"
 ```
 
-`$D/attestation.json` を開き、目で見たこと（`capture2.head_tilt_visible_in_mirror`、`visual` の各項目）を `true` / `false` / 色の名前で書く。
+`$D/attestation.json` を開き、目で見たこと（`capture2.head_tilt_visible_in_mirror`、`visual` の各項目）を書く。
+タイルの色は `"cyan"` または `"magenta"`、ほかは `true` または `false`。確認できなかった項目は `null` のままにする。
+負対照がシアンの場合、その撮影の長い腕・照準の輪・proof の模様は UNASSESSED になる。
 空（null）のままの項目は UNASSESSED になる。それから判定する。
 
 ```bash

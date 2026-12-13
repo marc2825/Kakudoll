@@ -22,7 +22,7 @@ namespace VLat.Core.Validation
         /// <summary>v0.4 の機能（Pitch、texture・renderQueue トラックなど）を使える版か（0.4.0・0.5.0）。</summary>
         public static bool IsViewEditingCapableVersion(string version) => version == ViewEditingVersion || version == ExtensibleVersion;
 
-        /// <summary>切り替え（switch・visibility）を値ごとの重みの合計で選ぶ版か（0.5.0。所有者の決定。0.4.0 までは従来の規則）。</summary>
+        /// <summary>切り替え（texture の switch・renderQueue）を値ごとの重みの合計で選ぶ版か（0.5.0。0.4.0 までは従来の規則）。</summary>
         public static bool SumsDiscreteByValue(string version) => version == ExtensibleVersion;
 
         /// <summary>文書が形式 0.5 の追加を使っているか（版を決めるのに使います）。</summary>
@@ -33,7 +33,9 @@ namespace VLat.Core.Validation
             var avatar = document.Metadata?.TargetAvatar;
             if (avatar != null && (avatar.ViewFrame != null || avatar.VrmVersion == null)) return true;
             foreach (var group in document.KeyformGroups) if (group != null && group.UsesLinear) return true;
-            foreach (var track in document.AppearanceTracks) if (track != null && track.UsesLinear) return true;
+            var sumsByValue = SumsDiscreteByValue(document.Metadata?.Version);
+            foreach (var track in document.AppearanceTracks)
+                if (track != null && (track.UsesLinear || (sumsByValue && AppearanceTrackKinds.IsDiscrete(track.Kind)))) return true;
             return false;
         }
 

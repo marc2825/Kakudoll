@@ -79,6 +79,72 @@ namespace VLat.Tests.Ndmf
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
 
+#if KAKUDOLL_AVATARS_SDK
+        /// <summary>実 SDK の PC 向け NDMF ビルドで、複製に静的経路と VRCHeadChop が残ることを確認します。クライアントは起動しません。</summary>
+        [Test]
+        public void VRChatPlatform_BakesStaticWithSdkHeadChop()
+        {
+            if (KakudollAvatarBuild.BuildsForMobile()) Assert.Ignore("PC 向けのビルドで確認します。");
+            Object.DestroyImmediate(_avatar.GetComponent<NDMFAvatarRoot>());
+            var descriptor = _avatar.AddComponent(Type.GetType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor, VRCSDK3A", true));
+            var platform = PlatformRegistry.GetPrimaryPlatformForAvatar(_avatar);
+            Assert.That(platform?.QualifiedName, Is.EqualTo(WellKnownPlatforms.VRChatAvatar30));
+            var processed = AvatarProcessor.ManualProcessAvatar(_avatar, platform);
+            try
+            {
+                Assert.That(processed, Is.Not.Null);
+                var renderer = processed.GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.That(renderer.sharedMaterial, Is.Not.SameAs(_material));
+                Assert.That(renderer.sharedMaterial.GetFloat("_KdHeadSource"), Is.EqualTo(1f));
+                Assert.That(renderer.sharedMaterial.GetFloat("_KdGeometry"), Is.EqualTo(1f));
+                Assert.That(renderer.sharedMaterial.GetTexture("_KdDelta"), Is.Not.Null);
+                Assert.That(renderer.rootBone.parent, Is.SameAs(processed.transform.Find("Head")));
+                Assert.That(renderer.rootBone.name, Is.EqualTo(KakudollStaticHeadFrame.ObjectName));
+                var type = descriptor.GetType().Assembly.GetType(KakudollStaticHeadFrame.HeadChopTypeName, true);
+                var chop = processed.GetComponentsInChildren(type, true).Single();
+                var bones = (Array)type.GetField("targetBones").GetValue(chop);
+                Assert.That(bones.Length, Is.EqualTo(1));
+                var bone = bones.GetValue(0);
+                Assert.That(bone.GetType().GetField("transform").GetValue(bone), Is.SameAs(renderer.rootBone));
+                Assert.That(bone.GetType().GetField("scaleFactor").GetValue(bone), Is.EqualTo(1f));
+                Assert.That(bone.GetType().GetField("applyCondition").GetValue(bone).ToString(), Is.EqualTo("AlwaysApply"));
+                Assert.That(processed.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c != null &&
+                    c.GetType().Assembly == typeof(KakudollViewDependentPlayer).Assembly), Is.Empty);
+                Assert.That(_avatar.GetComponentsInChildren(type, true), Is.Empty);
+                Assert.That(_avatar.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh, Is.SameAs(_mesh));
+            }
+            finally { Object.DestroyImmediate(processed); }
+        }
+#endif
+
+        /// <summary>v0.5 の視点の枠と形状の直線補間が、NDMF の保存する Material に残ることを確認します。</summary>
+        [Test]
+        public void GenericPlatform_PreservesViewFrameAndLinearMode()
+        {
+            var path = _avatar.GetComponent<KakudollViewDependentPlayer>().DocumentPath;
+            var loaded = VlatSerializer.Load(path);
+            Assert.That(loaded.Success, Is.True);
+            var d = loaded.Document;
+            var avatar = d.Metadata.TargetAvatar;
+            var frame = new ViewFrame(new[] { 0d, 1, 0, 0 }, new[] { 0, 0.08, 0.02 });
+            var metadata = new VlatMetadata("0.5.0", "NDMF", new TargetAvatar(avatar.Name, avatar.VrmVersion, avatar.MeshBindings, frame));
+            var group = d.KeyformGroups[0];
+            var linear = new KeyformGroup(group.Id, group.MeshBinding, group.TopologyHash, group.CoordinateSpace,
+                ViewInterpolations.YawLinear, group.SupportStart, group.SupportEnd, group.Keys);
+            var document = new VlatDocument(metadata, d.Buffers, d.BufferViews, d.Textures, d.AngleBands, d.Layers, new[] { linear }, d.AppearanceTracks);
+            Assert.That(VlatSerializer.Save(path, document, loaded.Buffers).Success, Is.True);
+            var processed = AvatarProcessor.ManualProcessAvatar(_avatar, GenericPlatform.Instance);
+            try
+            {
+                var material = processed.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+                Assert.That(AssetDatabase.Contains(material), Is.True);
+                Assert.That(material.GetFloat("_KdGeometryLinear"), Is.EqualTo(1f));
+                Assert.That(material.GetVector("_KdViewRotation"), Is.EqualTo(new Vector4(0, 1, 0, 0)));
+                Assert.That(material.GetVector("_KdViewOrigin"), Is.EqualTo(new Vector4(0, 0.08f, 0.02f, 0)));
+            }
+            finally { Object.DestroyImmediate(processed); }
+        }
+
         /// <summary>Generic platformの手動の焼き込みで、複製だけがGPU Runtimeになり、元は変わらず、報告が書かれることを検証します。</summary>
         [Test]
         public void GenericPlatform_BakesGpuRuntimeIntoCloneOnly()

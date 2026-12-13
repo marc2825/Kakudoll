@@ -1,7 +1,7 @@
 # Capability Matrix（機能 × 環境）
 
-2026-12-01、ブランチ `feature/v0.4-editing-and-integrations`。README とほかの文書はこの表に合わせる。
-2026-12-04: VRChat の列を、静的経路（K-070）の実装に合わせて Unsupported から Not Verified に変えた（VRChat クライアントでは未確認）。
+2026-12-13、`feature/vrchat-static-runtime`（`52c6eeb` に今回の修正を加えた状態）。VRChat の列はこのブランチの PC 向け静的経路（K-070・071）を示す。
+`main`（`994db6f`）では VRChat 向けに Kakudoll を外すため、同列の効果は含まれない。[差分と要確認箇所](REVIEW_2026-12-13.md)
 
 状態の意味（「実装した」と「確かめた」を分ける）:
 
@@ -20,13 +20,15 @@
 - **GPU Runtime**: 一般 Unity の Compiler の生成物と参照 Shader（`Kakudoll/View-Dependent Toon`）・`KakudollGpuRenderer`（C# が毎フレーム頭部の行列を渡す）。
 - **lilToon**: lilToon の Material のアバター（CPU は元の lilToon のまま、GPU は lilToon の拡張版 `Kakudoll/lilToon`）。lilToon 2.3.4。
 - **VRChat**: VRChat の PC のアバター（実行時の C# なし、静的経路。K-070、2026-12-04）。**VRChat クライアントでの製品の確認は一つもない**（P4 は診断用の Shader）。
-- **NDMF**: NDMF 1.15.1 の Generic platform でのビルド（VRChat platform の PC は静的経路、Android・iOS では外す。VRChat platform は試験していない）。
+- **NDMF**: NDMF 1.15.1 の Generic platform でのビルド。VRChat platform の PC 向け静的経路の試験範囲は下の補足を参照。
 
 | 機能 | Editor | CPU Runtime | GPU Runtime | lilToon | VRChat | NDMF |
 |---|---|---|---|---|---|---|
-| 形状（Yaw の Keyform） | Supported | Supported | Partial（頭部剛体の頂点だけ。他は報告） | Supported（GPU は頭部剛体だけ） | Not Verified（静的経路で実装） | Supported（GPU・CPU） |
-| 形状（Pitch の格子） | Supported | Supported | Partial（頭部剛体だけ） | Supported（GPU は頭部剛体だけ） | Not Verified（静的経路で実装） | Supported |
-| 法線差分（Keyform） | Supported（形に合わせる・球状・消去・表示） | Supported（接線を直交化） | Partial（頭部剛体だけ） | Supported | Not Verified（静的経路で実装） | Supported |
+| 形状（Yaw の Keyform） | Supported | Supported | Partial（非剛体は近似・一部除外） | Partial（GPU は同じ制限） | Not Verified（静的経路で実装） | Supported（GPU・CPU） |
+| 形状（Pitch の格子） | Supported | Supported | Partial（非剛体は近似・一部除外） | Partial（GPU は同じ制限） | Not Verified（静的経路で実装） | Supported |
+| 法線差分（Keyform） | Supported（形に合わせる・球状・消去・表示） | Supported（接線を直交化） | Partial（形状と同じ頂点の分類） | Partial（GPU は同じ制限） | Not Verified（静的経路で実装） | Supported |
+| v0.5 の視点の枠と形状の直線補間 | Partial（読込・プレビュー、専用 UI なし） | Supported | Supported（形状の制限は上記と同じ） | Partial（GPU は Yaw の直線補間を確認） | Not Verified（枠は回転のみ） | Supported（保存値を確認） |
+| v0.5 の外観の直線補間 | Partial（専用 UI なし） | Supported | Supported（LUT の標本間は近似） | Partial（GPU は未検証） | Not Verified | Not Verified（GPU の専用試験なし） |
 | 可視性（Renderer・slot） | Supported | Supported | Supported | Supported | Not Verified（静的経路で実装） | Supported |
 | 透明度 | Supported | Partial（半透明で効く。Cutout は近似、不透明は変わらない） | Partial（半透明で効く。不透明はディザ） | Partial（半透明の lilToon だけ） | Not Verified（静的経路で実装） | Supported |
 | 色・数値・ベクトル（プロパティ名） | Supported | Supported | Partial（決まったプロパティだけ） | Partial（CPU は全部、GPU は主色・影色・発光色・陰影・輪郭線） | Not Verified（静的経路で実装） | Supported |
@@ -42,15 +44,18 @@
 
 ## 補足
 
-- 「VRChat」の列の Not Verified: VRChat（PC）向けの静的経路（rootBone を頭部にし、実行時の C# を使わない。[設計 §8](GPU_RUNTIME_DESIGN.md)）で、
+- 「VRChat」の列の Not Verified: VRChat（PC）向けの静的経路（rootBone を頭部の子の `Kakudoll Head Frame` にし、実行時の C# を使わない。[設計 §8](GPU_RUNTIME_DESIGN.md)）で、
   GPU Runtime と同じ Shader・生成物を焼く。一般 Unity の試験で確かめたが、製品のビルドを VRChat クライアントで確かめていない（[確認の手順](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md)、未実施）。
   対象は Bone を持つ SkinnedMeshRenderer だけ（MeshRenderer は外観を変えず報告）。効き方の制限は GPU Runtime の列と同じ。Android・iOS 向けのビルドでは Kakudoll を外す（元の見た目）。
   VRChat での動作は [ROADMAP](ROADMAP.md) の「VRChat Runtime」。
-- GPU Runtime の「頭部剛体」: 頭部の Bone（と頭部に静的な子）だけに weight を持つ頂点。首の境界・揺れる髪は対象外（K-042）。CPU Runtime は全頂点。
+- GPU の頭部剛体は頭部と静的な子だけに重みを持つ頂点。一般 Unity は頭部行列、静的経路は法線長または接線長（S1）で差分を運ぶ。
+  非剛体は法線・接線の局所枠（S2）、頭部の枠による近似、除外の順で判定する（K-065）。[合成の髪・首の試験](../experiments/GPU_NONRIGID.md)を参照。
+  PhysBone・Constraint の自動判定は静的経路だけ。Animator で動く Bone は自動判定できない。実際の PhysBone での精度は未確認。
+- v0.5 の [仕様と制限](TRACK_SEMANTICS.md) は §9。[レビュー §1・2](REVIEW_2026-12-13.md)に、保存前後の版、GPU の `yaw-pitch-linear` の角度別の誤差、視点の枠の試験を記載。静的経路では原点を頭部に固定し、移動量があればビルド報告に記載する。
 - lilToon の「Supported」は lilToon 2.3.4・Built-in RP・Unity 2022.3.62f3 で確かめた範囲（[LILTOON_INTEGRATION.md](LILTOON_INTEGRATION.md)）。
   合成の試験体では効果なしの描画が元の lilToon と完全一致。商用アバター 2 体では、重なった層（髪と顔など）の境で点状の差が残る（平均 0.06/255、最大 39/255。
   [REAL_AVATAR_V04.md](../experiments/REAL_AVATAR_V04.md)）。lilToon 1.x・他の 2.x・URP/HDRP・lilToon のシェーダー設定の最適化は Not Verified。
 - 輪郭線・陰影の semantic は Shader プロファイル（Kakudoll Toon・lilToon 2.x・MToon 1.0・MToon 0.x・Standard）で解決する。プロパティ名に Outline を含むだけの Shader は
   対象にしない（プロファイルのない Shader は「未対応」と報告）。MToon は公開仕様のプロパティ名で実装したが試験していない（Not Verified）。
-- NDMF の「Supported」は NDMF 1.15.1 の Generic platform（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 との組み合わせは Generic platform で検証（[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。VRChat platform では Not Verified。
+- NDMF の「Supported」は NDMF 1.15.1 の Generic platform（[NDMF_INTEGRATION.md](NDMF_INTEGRATION.md)）。Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 との組み合わせは Generic と PC 向けの VRChat platform で合成メッシュの結合・削除後の位置を検証（[NDMF_OPTIMIZERS.md](../experiments/NDMF_OPTIMIZERS.md)）。PC 向けの VRChat platform は SDK 3.10.5 と合成アバターで静的経路と VRCHeadChop を確認。衣装の統合、モバイル向けの実ビルド、クライアントでの表示は未確認。
 - 測定値: [VIEW_EDITING_V04_VALIDATION.md](../experiments/VIEW_EDITING_V04_VALIDATION.md)、[APPEARANCE_GPU_VALIDATION.md](../experiments/APPEARANCE_GPU_VALIDATION.md)。

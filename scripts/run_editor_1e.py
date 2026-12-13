@@ -28,6 +28,8 @@ def main():
     parser.add_argument('--mode', choices=['EditMode', 'PlayMode', 'benchmark', 'avatar-seed', 'avatar-restore', 'ui-snapshot'], required=True)
     parser.add_argument('--avatar', type=Path)
     parser.add_argument('--filter')
+    parser.add_argument('--coverage', action='store_true',
+                        help='EditMode only: save VLat.Core coverage under results/<label>-coverage')
     parser.add_argument('--profile', choices=['all','small','medium','large','custom'], default='all')
     parser.add_argument('--trials', type=int, default=8)
     parser.add_argument('--cycles', type=int, default=60)
@@ -42,19 +44,25 @@ def main():
     parser.add_argument('--breakdown', action='store_true',
                         help='diagnostic only: record per-phase VLat Editor timings; do not use as final timing run')
     args = parser.parse_args()
+    if args.coverage and args.mode != 'EditMode':
+        parser.error('--coverage requires --mode EditMode')
     source = (args.source or Path(__file__).resolve().parents[1]).resolve()
     if not (source/'Packages/jp.vlat.core/package.json').is_file():
         parser.error('--source must be a VLat repository root.')
     stage = args.stage.resolve()
     if stage == source or source in stage.parents or not (stage/'VLatProject/ProjectSettings/ProjectVersion.txt').exists():
         parser.error('Use an existing isolated Windows staging copy outside the repository.')
-    if any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in args.label+args.state_name):
+    if not args.label or not args.state_name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in args.label+args.state_name):
         parser.error('label/state-name must be plain filename stems')
     if args.trials < 2 or args.cycles < 1 or min(args.width,args.height)<3 or args.width*args.height>200000 or not 1<=args.renderers<=16 or not 2<=args.keys<=16 or not 1<=args.selection_pixels<=256:
         parser.error('Invalid benchmark dimensions/counts (max 200000 vertices, 16 renderers/keys).')
     result = stage/'results'/args.label
+    result.parent.mkdir(exist_ok=True)
     if result.with_suffix('.log').exists():
         parser.error('Result label already exists; choose a new label to retain prior evidence.')
+    coverage = result.parent / (args.label + '-coverage')
+    if args.coverage and coverage.exists():
+        parser.error('Coverage directory already exists; choose a new label to retain prior evidence.')
     # stageのPackages/schemaをsourceと完全一致させる。過去runの別branch専用fileが残ると、
     # 別sourceとの混在でcompileできない・測定対象が変わるため（2026-11-20に発生）。
     removed = []
@@ -80,6 +88,10 @@ def main():
         cmd += ['-runTests', '-testPlatform', args.mode, '-testResults', win(result.with_suffix('.xml'))]
         if args.filter:
             cmd += ['-testFilter', args.filter]
+        if args.coverage:
+            coverage.mkdir()
+            cmd += ['-enableCodeCoverage', '-debugCodeOptimization', '-coverageResultsPath', win(coverage),
+                    '-coverageOptions', 'generateAdditionalReports;generateAdditionalMetrics;assemblyFilters:+VLat.Core']
     else:
         method = {'benchmark': 'Benchmark', 'avatar-seed': 'AvatarSeed', 'avatar-restore': 'AvatarRestore', 'ui-snapshot': 'UiSnapshot'}[args.mode]
         cmd += ['-executeMethod', 'VLat.Tests.Edit.VlatEditor1EProbe.'+method,

@@ -15,7 +15,7 @@
 - Kakudoll Editor のモジュール（テクスチャ・描画順・陰影・輪郭線・法線）と Pitch の段の操作。Recovery manifest v5（v1〜v4 も読めます）。
 - 一般 Unity の Runtime: CPU の `KakudollViewDependentPlayer`、GPU の Compiler（`KakudollGpuCompiler`）と `KakudollGpuRenderer`。
 - lilToon 2.x の拡張 Shader（lilToon 公式のカスタム Shader 機構。`Kakudoll > lilToon > 拡張Shaderを準備する`）。lilToon 2.3.4 で確認。
-- NDMF の plugin（NDMF があるときだけコンパイル）。Generic platform では複製に適用します。VRChat platform では PC 向けは静的経路で焼き、Android・iOS 向けは Kakudoll の部品を外します。Generic platform を NDMF 1.15.1 で確認（VRChat platform は未確認）。
+- NDMF の plugin（NDMF があるときだけコンパイル）。Generic platform では複製に適用します。VRChat platform では PC 向けは静的経路で焼き、Android・iOS 向けは Kakudoll の部品を外します。NDMF 1.15.1 で Generic と VRChat（PC）の処理を試験しました。
 - VRChat クライアントでの動作は確認していません（[Capability Matrix](../../docs/product/CAPABILITY_MATRIX.md)）。
 - VRChat（PC）向けの静的経路（[DECISIONS.md](../../docs/product/DECISIONS.md) K-070、[設計 §8](../../docs/product/GPU_RUNTIME_DESIGN.md)）。実行時の C# を使わずに GPU Runtime を動かします。
   ビルドで、Kakudoll が Material を替える SkinnedMeshRenderer の rootBone を頭部にし、描画の Object 行列を頭部の枠として使います（Shader の `_KdHeadSource`）。
@@ -35,18 +35,22 @@
   座標変換の前後で結果が保たれることの確認（metamorphic）、製品の参照 Shader と lilToon の拡張版の pass を通る被覆の比較。
   v0.3 の GPU 検証の判定に NaN の拒否を足しました。
 
-- 形式 v0.5.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §9）。すべて任意のフィールドで、v0.5 の追加を使う文書だけが 0.5.0 で保存されます。
+- 形式 v0.5.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §9）。追加のフィールドはすべて任意です。
   - 拡張の入れ物（`extensions`・`extensionsRequired`）。知らない拡張は中身を変えずに残し、知らない必須の拡張がある文書は読み込みません。
-  - 視点の枠（`targetAvatar.viewFrame`）。Yaw・Pitch を頭部Bone ではなく指定した枠で測ります（CPU Runtime・Editor のプレビュー）。
+  - 視点の枠（`targetAvatar.viewFrame`）。指定した原点と回転で Yaw・Pitch を測ります（CPU・一般 Unity の GPU・Editor のプレビュー）。
   - 直線の補間（`yaw-linear`・`yaw-pitch-linear`）。キーとキーの間は直線、支持区間の両端は smoothstep。
   - 切り替え（texture の switch、renderQueue）は、値ごとに重みを合計して最大の値を選びます（0.4.0 までの文書は従来の規則）。
   - `vrmVersion` を省略できます。
-  - GPU Runtime は視点の枠と形状の直線の補間を使わず、ビルド報告に未対応として出します（外観の直線の補間と切り替えの規則は効きます）。
+  - GPU でも形状と外観に直線補間を使えます。静的経路ではスケールを取得できないため、枠の回転だけを使います。原点に移動量がある場合はビルド報告に記録します。
 - `VlatDocument.WithExtensions`、`AppearanceEvaluator.For(VlatDocument)`、`AngleEvaluator.TryCalculateAngles(Float3, ViewFrame, out ViewAngles)`・`ToViewFrame`、
   `YawKeyInterpolation`・`PitchKeyInterpolation`・`ViewKeyGrid` の直線の補間の引数、`VlatAppearanceBinder.Initialize` の省略可能な引数 `sumDiscreteByValue`。
 
+- VRChat SDK があるときは、合成アバターで NDMF の PC 向けビルドを実行し、実際の `VRCHeadChop` の設定と、複製に Kakudoll の実行時コンポーネントが残らないことを検査します（[結果](../../docs/product/NDMF_INTEGRATION.md)）。Modular Avatar と Avatar Optimizer がある場合は、結合・削除後の頂点の位置も CPU と比較します。
+- Windows 版 Unity のテスト用スクリプトに、EditMode で Core の行カバレッジを取得する `--coverage` を追加しました。
+
 ### 変更
 
+- [ロードマップ](../../docs/product/ROADMAP.md)と[対応表](../../docs/product/CAPABILITY_MATRIX.md)に、ブランチごとの実装・検証範囲と残作業を整理しました。診断用の撮影と製品の確認手順を分けて案内しています。
 - VRChat（PC）向けの静的経路の rootBone を、頭部の子に作る `Kakudoll Head Frame`（頭部と同じ位置・回転、スケール 1）にしました（[DECISIONS.md](../../docs/product/DECISIONS.md) K-071）。
   VRChat SDK の `VRCHeadChop` で一人称の Head Chop から外し、頭部に付いた PhysBone の除外の一覧にも加えます（`KakudollStaticHeadFrame`、VRChat SDK に依存しない）。
   rootBone を頭部そのものにすると、一人称で頭部が縮むと bounds も縮み、体が描画されないおそれがありました。ビルド報告に `headFrames` を足しました。
@@ -91,7 +95,7 @@
   最後（Optimizing、Modular Avatar と Avatar Optimizer の後）に最終の Mesh から ID を読み、結合・削除・並べ替えの後の頂点と slot に焼きます。
   Modular Avatar の Mesh Cutter・Shape Changer の削除で顔の Mesh が変わっても焼けます（以前は文書と照合できませんでした）。
   ビルド報告に、焼いた先（`placement`）、ID の解決数、消えた・複製された頂点の数、結合された他の Mesh の頂点の数を出します。
-  Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 で確認（[NDMF_OPTIMIZERS.md](../../docs/experiments/NDMF_OPTIMIZERS.md)。VRChat platform では今までどおり Kakudoll を外します）。
+  Modular Avatar 1.19.3・Avatar Optimizer 1.9.25 で確認（[NDMF_OPTIMIZERS.md](../../docs/experiments/NDMF_OPTIMIZERS.md)。Generic platform での試験です）。
 - Avatar Optimizer があるときだけコンパイルされる部品（`VLat.Editor.AvatarOptimizer`）で、Kakudoll の部品が使う Transform・Renderer と、
   参照 Shader の頂点 ID の使用を Avatar Optimizer に知らせます。
 - `KakudollGpuCompiler.Compile` に、最終の Renderer と頂点の対応（`KakudollGpuPlacement`）を渡せる省略可能な引数を足しました。
@@ -100,6 +104,7 @@
 
 ### 互換性
 
+- 以前の lilToon 拡張 Shader を導入済みの場合、形状の直線補間を使う前に「Kakudoll > lilToon > 拡張Shaderを準備する」を再実行し、焼き直してください。
 - `TargetAvatar.VrmVersion` は JSON で必須の指定（`Required.Always`）をやめ、版ごとの検証で確かめます（0.4.0 までは今までどおり必須）。
 - 既定では、`.vlat.json` と同じフォルダの外にある buffer や画像を読まなくなりました。`../` で外を指すファイルは読み込みエラーになります。
   信頼できるファイルは、`new VlatFileAccessPolicy(共通の親フォルダ)` か `VlatFileAccessPolicy.TrustedLegacy` を渡せば読めます。
@@ -115,6 +120,10 @@
 
 ### 修正
 
+- 追加フィールドのない v0.5 文書を Editor が旧版と判定し、保存できない、または編集で離散値の選択規則が変わる問題を修正しました。
+- GPU の外観で `yaw-pitch-linear` の上下角が失われる問題を修正しました。単独の連続値では格子の段ごとの値を使い、実キー間の補間を Shader で計算します。
+- ビルドの前後でアバター内の参照を確認します。外部のルートや頭部はエラーとして報告し、その文書を処理しません。ビルド報告に表示する入力形式の上限を 0.5.0 に更新しました。
+- 「動かす」で選択した頂点の印が消える問題を修正しました。印は編集中のキーの形とドラッグに追従します。
 - 保存の途中で `File.Replace` が失敗したときに、元のファイルが失われることがあった問題。
 - 形状を上下（Pitch）でも変えるグループがあると、Recovery が復元を拒否し、未保存の編集が隔離フォルダへ移っていた問題。
   Recovery は Keyform の形式を Core の検証で確かめるようにしました。

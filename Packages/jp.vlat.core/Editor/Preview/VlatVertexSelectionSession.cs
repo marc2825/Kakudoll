@@ -95,6 +95,10 @@ namespace VLat.Editor.Authoring
         private float[] _depthBuffer = Array.Empty<float>();
         private bool[] _visible = Array.Empty<bool>();
         private Vector3[] _screenPositions = Array.Empty<Vector3>();
+        // 「選ぶ」の投影と隣接関係は基準形状のまま残し、「動かす」の印だけを選択キーから投影する。
+        private readonly List<Vector3> _moveVertices = new List<Vector3>();
+        private readonly List<Vector2> _moveMarkers = new List<Vector2>();
+        private Vector2 _moveScale;
         private Color32[] _overlayPixels = Array.Empty<Color32>();
         private Texture2D _overlay;
         private int _depthWidth;
@@ -142,6 +146,7 @@ namespace VLat.Editor.Authoring
         internal IReadOnlyList<Vector3> ScreenPositions => _screenPositions;
 
         internal Texture Overlay => _enabled ? _overlay : null;
+        internal bool HasMoveMarkers => _moveMarkers.Count != 0;
 
         internal bool Enabled => _enabled;
 
@@ -375,6 +380,7 @@ namespace VLat.Editor.Authoring
         internal void Refresh(Camera camera, int viewportWidth, int viewportHeight)
         {
             RequireNotDisposed();
+            _moveMarkers.Clear();
             if (!_enabled || camera == null || _targetIndex < 0 ||
                 _targetIndex >= _targets.Count || viewportWidth <= 0 || viewportHeight <= 0)
             {
@@ -394,6 +400,45 @@ namespace VLat.Editor.Authoring
             }
 
             UpdateOverlay();
+        }
+
+        // Main が選択キーを適用したときだけ焼く。比較ビューやドラッグ中は焼き直さない。
+        internal void PrepareMoveOverlay(Camera camera)
+        {
+            _moveMarkers.Clear();
+            if (!_enabled || _selectedCount == 0 || _overlay == null || _targetGeometry == null ||
+                !(_targetGeometry.Renderer is SkinnedMeshRenderer renderer) || renderer == null ||
+                renderer.sharedMesh == null || renderer.sharedMesh.vertexCount != _selected.Length ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0) return;
+
+            renderer.BakeMesh(_targetGeometry.OwnedBakedMesh, false);
+            _targetGeometry.OwnedBakedMesh.GetVertices(_moveVertices);
+            if (_moveVertices.Count != _selected.Length) return;
+            var toWorld = renderer.localToWorldMatrix;
+            var near = camera.nearClipPlane;
+            var far = camera.farClipPlane;
+            _moveScale = new Vector2(_depthWidth / (float)camera.pixelWidth, _depthHeight / (float)camera.pixelHeight);
+            for (var i = 0; i < _selected.Length; i++)
+            {
+                if (!_selected[i]) continue;
+                var point = camera.WorldToScreenPoint(toWorld.MultiplyPoint3x4(_moveVertices[i]));
+                if (point.z >= near && point.z <= far) _moveMarkers.Add(point);
+            }
+            DrawMoveOverlay(Vector2.zero);
+        }
+
+        // 選択頂点の重みは 1。固定深度の画面ドラッグなので投影後の移動量はポインタの差に一致する。
+        internal void DrawMoveOverlay(Vector2 offset)
+        {
+            if (!HasMoveMarkers || _overlay == null) return;
+            ClearOverlayPixels();
+            foreach (var marker in _moveMarkers)
+            {
+                var point = Vector2.Scale(marker + offset, _moveScale);
+                DrawPoint(Mathf.RoundToInt(point.x), Mathf.RoundToInt(point.y), 2, SelectedColor);
+            }
+            UploadOverlay();
+            _overlayDirty = true; // 「選ぶ」に戻るときに基準形状の印を描き直す。
         }
 
         internal void BeginGesture(
@@ -1242,7 +1287,7 @@ namespace VLat.Editor.Authoring
 
         private void UpdateOverlay()
         {
-            if (!_enabled || !_overlayDirty || _depthWidth <= 0 || _depthHeight <= 0)
+            if (!_enabled || HasMoveMarkers || !_overlayDirty || _depthWidth <= 0 || _depthHeight <= 0)
             {
                 return;
             }
@@ -1377,10 +1422,7 @@ namespace VLat.Editor.Authoring
 
         private void ClearOverlayPixels()
         {
-            for (var index = 0; index < _overlayPixels.Length; index++)
-            {
-                _overlayPixels[index] = default;
-            }
+            Array.Clear(_overlayPixels, 0, _overlayPixels.Length);
         }
 
         private void UploadOverlay()
@@ -1396,6 +1438,7 @@ namespace VLat.Editor.Authoring
 
         private void ClearSelectionInternal()
         {
+            _moveMarkers.Clear();
             for (var index = 0; index < _selected.Length; index++)
             {
                 _selected[index] = false;
@@ -1414,6 +1457,8 @@ namespace VLat.Editor.Authoring
 
         private void ReleaseGeometry()
         {
+            _moveMarkers.Clear();
+            _moveVertices.Clear();
             ReleaseGeometryCaches();
             _selected = Array.Empty<bool>();
             _weights = Array.Empty<float>();
@@ -1548,7 +1593,7 @@ namespace VLat.Editor.Authoring
 
             internal int[] Triangles { get; }
 
-            private Mesh OwnedBakedMesh { get; }
+            internal Mesh OwnedBakedMesh { get; }
 
             internal static GeometryCache Create(Renderer renderer, Mesh sourceMesh)
             {

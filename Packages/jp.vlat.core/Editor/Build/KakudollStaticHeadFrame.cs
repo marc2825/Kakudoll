@@ -61,7 +61,8 @@ namespace VLat.Editor.Authoring
                 warnings.Add("VRChat SDKのVRCHeadChopが見つかりません。rootBoneを頭部の下にしたRendererは、一人称で体が描画されないことがあります。");
                 return false;
             }
-            var max = type.GetField("MaxComponentCount", BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() is int value
+            var limit = type.GetField("MaxComponentCount", BindingFlags.Public | BindingFlags.Static);
+            var max = limit != null && limit.IsLiteral && limit.GetRawConstantValue() is int value
                 ? value : DefaultMaxComponentCount;
             var existing = avatarRoot.GetComponentsInChildren(type, true).Length;
             if (existing >= max)

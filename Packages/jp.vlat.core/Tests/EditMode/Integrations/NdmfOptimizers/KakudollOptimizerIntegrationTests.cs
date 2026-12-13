@@ -21,7 +21,7 @@ using static VLat.Tests.Edit.KakudollGpuRobustnessTests;
 namespace VLat.Tests.NdmfOptimizers
 {
     /// <summary>
-    /// Modular Avatar（1.19系）・Avatar Optimizer（1.9系）と組み合わせたNDMFのビルド（Generic platform）の統合試験（W10）。
+    /// Modular Avatar（1.19系）・Avatar Optimizer（1.9系）と組み合わせたNDMFのビルド（Generic と SDK 導入時の VRChat PC）の統合試験。
     /// それらがあるプロジェクトだけでコンパイルされます。ビルドの結果をGPUで読み戻し、最終のMeshの頂点を元の頂点に位置で対応づけ
     /// （製品の永続IDに頼らない独立の対応）、CPU 参照と比べます。
     /// </summary>
@@ -33,6 +33,14 @@ namespace VLat.Tests.NdmfOptimizers
         private const double ForeignThreshold = KakudollPersistentIdTests.ForeignThreshold;        // 他のMeshの頂点は動かない
         private const double NegativeControlMinimum = KakudollPersistentIdTests.NegativeControlMinimum;  // 負対照は 1 mm 以上ずれる
         private const double PositionMatch = 1e-5;   // 静止位置の対応（float の丸めの数十倍、球の隣の頂点の間隔の100分の1以下）
+        private static IEnumerable<TestCaseData> Platforms()
+        {
+            yield return new TestCaseData(false).SetName("{m}(Generic)");
+#if KAKUDOLL_AVATARS_SDK
+            yield return new TestCaseData(true).SetName("{m}(VRChatPC)");
+#endif
+        }
+
         private const string Generated = "Assets/ZZZ_GeneratedAssets";
 
         private readonly List<Object> _owned = new List<Object>();
@@ -65,8 +73,8 @@ namespace VLat.Tests.NdmfOptimizers
         /// （頂点番号のUVは頂点と一緒に運ばれ、法線は新しいbindposeと整合し、AAOがKakudollGpuRendererの参照を結合後のRendererへ写す）。
         /// 以前の順が失敗する負対照は、MAが顔を切った後に焼く試験と、Meshの空間のスケールで法線を単位長に直す模擬（KakudollPersistentIdTests）にある。
         /// </summary>
-        [Test]
-        public void AaoMergeSkinnedMesh_MatchesCpuReference()
+        [TestCaseSource(nameof(Platforms))]
+        public void AaoMergeSkinnedMesh_MatchesCpuReference(bool vrchat)
         {
             var rig = NewRig(out var body, allHead: false);
             var merged = new GameObject("Merged") { layer = rig.Face.gameObject.layer };
@@ -80,29 +88,33 @@ namespace VLat.Tests.NdmfOptimizers
             merge.SourceSkinnedMeshRenderers.Add(rig.Face);
             merge.SourceSkinnedMeshRenderers.Add(body);
 
-            var result = Process(rig.Root);
-            var check = Verify(rig, result.Avatar, "merge");
+            var result = Process(rig.Root, vrchat);
+            var check = Verify(rig, result, "merge");
             Assert.That(check.FinalRenderer.name, Is.EqualTo("Merged"), "結合したRendererに焼く");
             Assert.That(check.Foreign, Is.GreaterThan(0), "体の頂点が同じRendererにある");
+            Assert.That(check.FinalRenderer.sharedMaterials.Any(m => m != null && m.shader == body.sharedMaterial.shader),
+                Is.True, "結合した体の slot に元の Shader が残る");
             var gpu = result.Report.players.Single().gpu;
             Assert.That(gpu.placement, Is.EqualTo("persistent-id"));
             Assert.That(gpu.idResolvedVertices, Is.EqualTo(gpu.idTaggedVertices).And.GreaterThan(0), "IDの解決率 100%");
             Assert.That(gpu.removedKeyformVertices, Is.Zero, "結合では頂点は消えない");
             Assert.That(gpu.placementResidual, Is.LessThanOrEqualTo(KakudollPersistentIdTests.ResidualThreshold));
 
+            if (vrchat) return; // 以下は Generic の旧順序の記録。
+
             // 以前の順（結合の前に焼く）の記録。焼いたアバターをそのまま同じ設定でビルドする（Kakudollの部品はもう外れている）。合否には使わない。
             var early = Own(Object.Instantiate(rig.Root));
             var earlyReport = KakudollAvatarBuild.BuildGeneric(early, _ => { });
             Assert.That(earlyReport.errors, Is.Empty, string.Join("\n", earlyReport.errors));
             var earlyResult = Process(early);
-            var before = Verify(rig, earlyResult.Avatar, "merge bake-before-merge (observation)", expectMatch: false);
+            var before = Verify(rig, earlyResult, "merge bake-before-merge (observation)", expectMatch: false);
             Debug.Log($"[KakudollOptimizer] bake-before-merge observation: worst {before.Worst * 1000:F5} mm (head-rigid {before.WorstRigid * 1000:F5}, " +
                       $"local-frame {before.WorstFrame * 1000:F5}), NaN {before.NaN}; negative-control threshold {NegativeControlMinimum * 1000:F1} mm");
         }
 
         /// <summary>AAO Remove Mesh In Box（差分のある頂点の一部を消す）の後に焼き、残った頂点が一致し、消えた頂点の数が報告される。</summary>
-        [Test]
-        public void AaoRemoveMeshInBox_RemainingVerticesMatch_RemovedAreReported()
+        [TestCaseSource(nameof(Platforms))]
+        public void AaoRemoveMeshInBox_RemainingVerticesMatch_RemovedAreReported(bool vrchat)
         {
             var rig = NewRig(out _);
             var bounds = rig.Mesh.bounds;
@@ -111,8 +123,8 @@ namespace VLat.Tests.NdmfOptimizers
             var center = bounds.center + Vector3.Scale(bounds.extents, new Vector3(0.6f, 0.4f, 0.6f));
             var box = new RemoveMeshInBox.BoundingBox { Center = center, Size = bounds.extents, Rotation = Quaternion.identity };
             remove.Boxes = new[] { box };
-            var result = Process(rig.Root);
-            var check = Verify(rig, result.Avatar, "remove-in-box");
+            var result = Process(rig.Root, vrchat);
+            var check = Verify(rig, result, "remove-in-box");
             var gpu = result.Report.players.Single().gpu;
             Assert.That(gpu.idResolvedVertices, Is.EqualTo(gpu.idTaggedVertices), "IDの解決率 100%");
             Assert.That(gpu.removedKeyformVertices, Is.GreaterThan(0), "箱の中の差分のある頂点が消える");
@@ -120,21 +132,21 @@ namespace VLat.Tests.NdmfOptimizers
         }
 
         /// <summary>AAO Trace and Optimize（既定の設定）の後に焼き、一致する。</summary>
-        [Test]
-        public void AaoTraceAndOptimize_MatchesCpuReference()
+        [TestCaseSource(nameof(Platforms))]
+        public void AaoTraceAndOptimize_MatchesCpuReference(bool vrchat)
         {
             var rig = NewRig(out _);
             rig.Root.AddComponent<TraceAndOptimize>();
-            var result = Process(rig.Root);
-            var check = Verify(rig, result.Avatar, "trace-and-optimize");
+            var result = Process(rig.Root, vrchat);
+            var check = Verify(rig, result, "trace-and-optimize");
             var gpu = result.Report.players.Single().gpu;
             Assert.That(gpu.idResolvedVertices, Is.EqualTo(gpu.idTaggedVertices), "IDの解決率 100%");
             Debug.Log($"[KakudollOptimizer] trace-and-optimize: final renderer {check.FinalRenderer.name}, foreign {check.Foreign}, removed {gpu.removedKeyformVertices}");
         }
 
         /// <summary>MA Mesh Cutter（軸で切る）・Shape Changer の削除・Mesh Settings の後に焼き、残った頂点が一致する。</summary>
-        [Test]
-        public void MaMeshCutterShapeChangerAndMeshSettings_RemainingVerticesMatch()
+        [TestCaseSource(nameof(Platforms))]
+        public void MaMeshCutterShapeChangerAndMeshSettings_RemainingVerticesMatch(bool vrchat)
         {
             var rig = NewRig(out var body);
             // Shape Changer の削除: 体のMeshにBlendShapeを足し、それが動かす頂点を消す（体はKakudollの対象外のMesh）。
@@ -160,14 +172,16 @@ namespace VLat.Tests.NdmfOptimizers
             settings.InheritBounds = ModularAvatarMeshSettings.InheritMode.Set;
             settings.RootBone = new AvatarObjectReference(rig.Hips.gameObject);
             settings.Bounds = new Bounds(Vector3.zero, Vector3.one * 3);
-            var result = Process(rig.Root);
-            var check = Verify(rig, result.Avatar, "ma-cutter-shape-settings");
+            var result = Process(rig.Root, vrchat);
+            var check = Verify(rig, result, "ma-cutter-shape-settings");
             var gpu = result.Report.players.Single().gpu;
             Assert.That(gpu.idResolvedVertices, Is.EqualTo(gpu.idTaggedVertices), "IDの解決率 100%");
             Assert.That(gpu.removedKeyformVertices, Is.GreaterThan(0), "Mesh Cutterで差分のある頂点が消える");
             Assert.That(check.Matched, Is.EqualTo(gpu.idTaggedVertices));
             var finalBody = result.Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(r => r.name == "Body");
             Assert.That(finalBody.sharedMesh.vertexCount, Is.LessThan(bodyMesh.vertexCount), "Shape Changer の削除が体の頂点を消した（試験体が削除を含む）");
+
+            if (vrchat) return; // 以下は CPU Player を残せる Generic だけで行う。
 
             // 負対照: 以前の順（Transforming で Modular Avatar の後に焼く）。KakudollをCPUのままにしてMAだけを処理し、その結果を1回で焼く。
             // MAが顔のMeshを切った後なので、文書のMesh（頂点数・位置のハッシュ）と照合できず、形状が焼けない。
@@ -235,12 +249,21 @@ namespace VLat.Tests.NdmfOptimizers
             internal KakudollAvatarBuildReport Report;
         }
 
-        // NDMFのGeneric platformで処理する。NDMFは複製を前へ2 m動かすので、元の位置へ戻す（CPU 参照と同じworldにする）。
-        private Processed Process(GameObject avatar)
+        // NDMFは複製を前へ2 m動かすので、元の位置へ戻す（CPU 参照と同じworldにする）。
+        private Processed Process(GameObject avatar, bool vrchat = false)
         {
+            if (vrchat)
+            {
+                if (KakudollAvatarBuild.BuildsForMobile()) Assert.Ignore("PC 向けのビルドで確認します。");
+                Object.DestroyImmediate(avatar.GetComponent<NDMFAvatarRoot>());
+                avatar.AddComponent<Animator>();
+                avatar.AddComponent(Type.GetType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor, VRCSDK3A", true));
+            }
+            var platform = vrchat ? PlatformRegistry.GetPrimaryPlatformForAvatar(avatar) : GenericPlatform.Instance;
+            if (vrchat) Assert.That(platform?.QualifiedName, Is.EqualTo(WellKnownPlatforms.VRChatAvatar30));
             var before = Directory.Exists(KakudollAvatarBuild.ReportFolder) ? new HashSet<string>(Directory.GetFiles(KakudollAvatarBuild.ReportFolder)) : new HashSet<string>();
             GameObject processed = null;
-            var errors = ErrorReport.CaptureErrors(() => processed = AvatarProcessor.ManualProcessAvatar(avatar, GenericPlatform.Instance));
+            var errors = ErrorReport.CaptureErrors(() => processed = AvatarProcessor.ManualProcessAvatar(avatar, platform));
             if (processed != null) Own(processed);
             var fatal = errors.Where(e => e.TheError.Severity >= ErrorSeverity.Error).Select(e => e.Plugin?.DisplayName + ": " + e.TheError.ToMessage()).ToArray();
             Assert.That(fatal, Is.Empty, "NDMFのエラー:\n" + string.Join("\n", fatal));
@@ -251,6 +274,15 @@ namespace VLat.Tests.NdmfOptimizers
             var created = Directory.Exists(KakudollAvatarBuild.ReportFolder)
                 ? Directory.GetFiles(KakudollAvatarBuild.ReportFolder).Where(f => !before.Contains(f)).OrderBy(File.GetLastWriteTimeUtc).LastOrDefault() : null;
             var report = created != null ? JsonUtility.FromJson<KakudollAvatarBuildReport>(File.ReadAllText(created)) : null;
+            if (vrchat)
+            {
+                Assert.That(report, Is.Not.Null);
+                Assert.That(report.errors, Is.Empty, string.Join("\n", report.errors));
+                Assert.That(report.route, Is.EqualTo("vrchat-static"));
+                Assert.That(report.players.Single().runtime, Is.EqualTo("gpu-static"));
+                Assert.That(processed.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c != null &&
+                    c.GetType().Assembly == typeof(KakudollViewDependentPlayer).Assembly), Is.Empty);
+            }
             if (report != null)
                 foreach (var w in report.warnings) Debug.Log("[KakudollOptimizer] Kakudoll warning: " + w);
             return new Processed { Avatar = processed, Report = report ?? new KakudollAvatarBuildReport() };
@@ -268,8 +300,11 @@ namespace VLat.Tests.NdmfOptimizers
         }
 
         // 最終のアバターの形状のRendererを読み戻し、静止位置で元の頂点に対応づけて CPU 参照と比べる。
-        private CheckResult Verify(Rig rig, GameObject avatar, string label, bool expectMatch = true)
+        private CheckResult Verify(Rig rig, Processed processed, string label, bool expectMatch = true)
         {
+            var avatar = processed.Avatar;
+            var vrchat = processed.Report.route == "vrchat-static";
+            if (vrchat) label += " VRChat PC";
             var renderer = avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true)
                 .FirstOrDefault(r => r.sharedMaterials.Any(m => m != null && m.HasProperty("_KdGeometry") && m.GetFloat("_KdGeometry") > 0.5f));
             Assert.That(renderer, Is.Not.Null, label + ": 形状を焼いたRendererがありません");
@@ -279,9 +314,19 @@ namespace VLat.Tests.NdmfOptimizers
             var drivers = avatar.GetComponentsInChildren<KakudollGpuRenderer>(true);
             var driver = drivers.FirstOrDefault(d => d.TargetRenderer == renderer);
             var anyHead = (driver != null ? driver : drivers.FirstOrDefault(d => d.Head != null))?.Head;
-            var head = anyHead != null ? anyHead : avatar.GetComponentsInChildren<Transform>(true).First(t => t.name == "Head");
+            // Trace and Optimize で Bone 名が変わるので、静的経路では Head Frame の親の姿勢を元と比較する。
+            var head = vrchat ? renderer.rootBone.parent :
+                anyHead != null ? anyHead : avatar.GetComponentsInChildren<Transform>(true).First(t => t.name == "Head");
             Debug.Log($"[KakudollOptimizer] {label}: driver on final renderer {driver != null}, head {head.name} under {(head.parent != null ? head.parent.name : "-")}");
-            if (expectMatch) Assert.That(driver, Is.Not.Null, label + ": 形状のRendererに頭部の行列を渡す部品がない");
+            if (vrchat)
+            {
+                Assert.That(material.GetFloat("_KdHeadSource"), Is.EqualTo(1f));
+                Assert.That(renderer.rootBone.name, Is.EqualTo(KakudollStaticHeadFrame.ObjectName));
+                HeadChopAssertions.Check(avatar.transform, renderer.rootBone);
+                Assert.That(Vector3.Distance(head.position, rig.Head.position), Is.LessThan(PositionMatch));
+                Assert.That(Quaternion.Angle(head.rotation, rig.Head.rotation), Is.LessThan(0.1f));
+            }
+            else if (expectMatch) Assert.That(driver, Is.Not.Null, label + ": 形状のRendererに頭部の行列を渡す部品がない");
             using var probe = new IndexProbe(renderer, head, renderer.sharedMesh, material);
             if (driver == null) probe.RemoveDriver();
             probe.Geometry = false;
@@ -292,6 +337,12 @@ namespace VLat.Tests.NdmfOptimizers
             var eligible = Enumerable.Range(0, rig.Mesh.vertexCount).Select(o => rig.HasDelta[o] && (rig.HeadRigid[o] || rig.FrameUsable[o])).ToArray();
             var map = MatchByPosition(rest, original, eligible, rig.HeadRigid);
             var result = new CheckResult { FinalRenderer = renderer, Matched = map.Count(o => o >= 0), Foreign = map.Count(o => o == -1), Ambiguous = map.Count(o => o == -2) };
+            // S1 は長さ 0 の法線でスケールを復元できない。最終の Mesh の法線から独立に判定し、該当する頂点の静止も検査する。
+            var normals = renderer.sharedMesh.normals;
+            if (vrchat) Assert.That(normals.Length, Is.EqualTo(map.Length));
+            var stationary = map.Select((o, f) => vrchat && o >= 0 && rig.HeadRigid[o] && rig.HasDelta[o] &&
+                normals[f].magnitude <= 1e-6f).ToArray();
+            double stationaryWorst = 0;
             double foreignWorst = 0;
             var nan = 0;
             foreach (var (yaw0, pitch0) in new[] { (35.0, 10.0), (-70.0, -15.0), (150.0, 30.0) })
@@ -303,9 +354,10 @@ namespace VLat.Tests.NdmfOptimizers
                 for (var f = 0; f < gpu.Length; f++)
                 {
                     if (map[f] == -2) continue;   // 同じ位置に、効き方の違う元の頂点がある（球の極など）。数だけ記録する
-                    var e = map[f] >= 0 ? (gpu[f] - reference[map[f]]).Magnitude : (gpu[f] - rest[f]).Magnitude;
+                    var e = map[f] >= 0 && !stationary[f] ? (gpu[f] - reference[map[f]]).Magnitude : (gpu[f] - rest[f]).Magnitude;
                     if (double.IsNaN(e)) { nan++; if (map[f] >= 0) result.NaN++; continue; }
                     if (map[f] < 0) { foreignWorst = Math.Max(foreignWorst, e); continue; }
+                    if (stationary[f]) { stationaryWorst = Math.Max(stationaryWorst, e); continue; }
                     result.Worst = Math.Max(result.Worst, e);
                     if (rig.HeadRigid[map[f]]) result.WorstRigid = Math.Max(result.WorstRigid, e);
                     else result.WorstFrame = Math.Max(result.WorstFrame, e);
@@ -314,6 +366,14 @@ namespace VLat.Tests.NdmfOptimizers
             Debug.Log($"[KakudollOptimizer] {label}: renderer {renderer.name}, matched {result.Matched}, foreign {result.Foreign}, ambiguous {result.Ambiguous}, " +
                       $"worst {result.Worst * 1000:F5} mm (head-rigid {result.WorstRigid * 1000:F5}, local-frame {result.WorstFrame * 1000:F5}), foreign {foreignWorst:E3} m, NaN {nan}");
             if (!expectMatch) return result;
+            if (vrchat)
+            {
+                var count = stationary.Count(v => v);
+                Debug.Log($"[KakudollOptimizer] {label}: zero normal {count}, worst movement {stationaryWorst:E3} m");
+                Assert.That(count, Is.EqualTo(processed.Report.players.Single().gpu.excludedDegenerateVertices).And.GreaterThan(0));
+                Assert.That(stationaryWorst, Is.LessThanOrEqualTo(ForeignThreshold), label + ": S1 の対象外の頂点は動かない");
+                Assert.That(map.Count(o => o >= 0 && eligible[o]), Is.GreaterThan(count));
+            }
             Assert.That(nan, Is.Zero, label + ": NaN");
             Assert.That(result.Matched, Is.GreaterThan(0), label + ": 元の頂点に対応づけられない");
             // 位置で決まらない頂点は、元のMeshで同じ位置に効き方の違う頂点を持つ頂点（球の極の輪）だけのはず（比較が空にならないことの確認）。

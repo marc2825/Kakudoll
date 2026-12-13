@@ -36,10 +36,14 @@ python3 scripts/check_coverage.py artifacts/coverage --assembly VLat.Core --mini
 PlayMode は `-testPlatform PlayMode` にします。
 
 WSL から Windows の Unity を使う場合は、リポジトリとは別の場所にプロジェクトを複製して実行するスクリプトがあります。
-複製先には、あらかじめ `VLatProject/` を置いておきます。
+`STAGE` は Windows 側の専用の複製先を指す WSL のパスです。あらかじめ `VLatProject/` を置きます。
+実行ごとに複製先直下の `Packages/` と `schema/` はソースと同期され、余分なファイルは削除されます。作業中のプロジェクトを指定しないでください。
+`--coverage` は EditMode 専用です。再実行するときは別の `--label` を使います。
 
 ```bash
-python3 scripts/run_editor_1e.py --stage <複製先> --label <結果の名前> --mode EditMode
+python3 scripts/run_editor_1e.py --stage "$STAGE" --label edit --mode EditMode --coverage
+python3 scripts/check_coverage.py "$STAGE/results/edit-coverage" --assembly VLat.Core --minimum 0.80
+python3 scripts/run_editor_1e.py --stage "$STAGE" --label play --mode PlayMode
 ```
 
 外観・形状の GPU 検証とデモ（`[Category("Experiment")]`、EditMode に含まれる）は、環境変数 `KAKUDOLL_EXPERIMENT_OUT` を
@@ -52,6 +56,40 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 ```
 
 ## 最新の結果
+
+2026-12-13、`feature/vrchat-static-runtime` の `52c6eeb` に[今回の修正](product/REVIEW_2026-12-13.md)を加えた状態で実行。
+Windows 11、D3D11、RTX 3060 Ti、Built-in RP、UniVRM v0.128.3。各行は別の一時プロジェクトで、重複する試験がある。
+NDMF は 1.15.1、lilToon は 2.3.4、MA は Modular Avatar 1.19.3、AAO は Avatar Optimizer 1.9.25、SDK は VRChat SDK 3.10.5。
+MA 入りの検証環境では[保存済みの空の scene を開く](experiments/NDMF_OPTIMIZERS.md)初期化処理を使用した。
+
+| Unity | 追加パッケージ | EditMode 合格 | PlayMode 合格 | VLat.Core 行カバレッジ |
+|---|---|---:|---:|---:|
+| 2022.3.62f3 | 追加なし（リポジトリの標準構成） | 613/613 | 5/5 | 91.65% |
+| 2022.3.62f3 | NDMF、lilToon | 639/639 | 5/5 | 91.65% |
+| 2022.3.62f3 | NDMF、lilToon、MA、AAO | 643/643 | 5/5 | 未計測 |
+| 2022.3.22f1 | NDMF、SDK | 624/624 | 5/5 | 未計測 |
+| 2022.3.22f1 | NDMF、SDK、MA、AAO | 632/632 | 5/5 | 未計測 |
+
+全構成とも失敗・スキップ・判定不能は 0 件。実行時のソースの SHA-256 を照合し、製品のコードが同じであることを確認した。
+最適化ツール専用の EditMode 試験と変更履歴は検証の途中で更新し、MA・AAO 入りの両構成で更新後の EditMode 全件を再実行した。
+SDK の試験は合成アバターを使った [Editor 内での NDMF の処理](product/NDMF_INTEGRATION.md)。[最適化後の形状の試験](experiments/NDMF_OPTIMIZERS.md)では PC 向けの変形の最大誤差は 0.00373 mm。SDK の Build & Test と製品のクライアントでの動作は未実施。
+[Unity 不要の検査と修正前の結果](product/REVIEW_2026-12-13.md#検証の範囲)も参照。
+
+### 「動かす」の性能
+
+NDMF・lilToon を入れた 2022.3.62f3 で合成メッシュを使用した。Renderer は 6 個、各 131,072 頂点、キー 9 個、選択 72,736 頂点、重み付き 84,213 頂点、描画は 256×256。
+変形計算と Mesh 更新 64 回で同じ Mesh を再利用した。計測値は CPU 側の経過時間。描画には Camera.Render の呼び出しと待ち時間を含む。GPU 単体の実行時間は未計測。
+
+| 区間 | 回数 | 中央値 | 95 パーセンタイル | メインスレッドの GC.Alloc 回数（中央値） |
+|---|---:|---:|---:|---:|
+| 変形計算と Mesh 更新 | 64 | 17.95 ms | 19.53 ms | 0（最大も 0） |
+| UI のポインタ移動から描画まで | 8 | 25.32 ms | 28.48 ms | 27 |
+
+```bash
+python3 scripts/run_editor_1e.py --stage "$STAGE" --label move-large --mode benchmark --profile large --trials 8 --cycles 10
+```
+
+## 過去の実行記録
 
 表のコミットはブランチ上の SHA。2026-12-01 の統合（PR #17、rebase merge）で main では別の SHA になった。対応は [COMMIT_MAP.md](experiments/COMMIT_MAP.md)。
 

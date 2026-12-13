@@ -1,7 +1,7 @@
 # NDMF のビルドの順序と永続 ID（Modular Avatar・Avatar Optimizer との組み合わせ）
 
 2026-12-02。Unity 2022.3.62f3、NDMF 1.15.1、Modular Avatar 1.19.3、Avatar Optimizer 1.9.25、lilToon 2.3.4、Generic platform。
-決定: K-067。**VRChat platform・VRChat クライアントでは未実施**（VRChat platform では今までどおり Kakudoll を外す）。
+この日の検証は K-067 の Generic platform が対象。**2026-12-13 に VRChat platform（PC）の静的経路も Unity Editor で追加検証**した（§4）。VRChat クライアントは未実施。
 
 ## 1. 何を確かめたか
 
@@ -88,9 +88,28 @@ CPU 参照（`Σ w (B P)(p + D)`、double）と比べる。読み戻しには、
   試験用プロジェクトだけに、batch mode の起動時に保存済みの空の scene を開く Editor script を置いた（Kakudoll には含めない）。
 - MA・AAO のない試験用プロジェクト（lilToon 2.3.4・NDMF 1.15.1）でも全試験を実行し、既存の B1〜B4・N1 と N-2 を確かめた。
 
-## 4. 未実施
+## 4. VRChat platform（PC）の追加検証
 
-- VRChat platform（VRChat SDK を入れた NDMF のビルド、Build & Test）。VRChat では Kakudoll を外す（K-060）ので、この順序の変更は効かない。
+2026-12-13、Windows 11、D3D11、Unity 2022.3.22f1、VRChat SDK 3.10.5、NDMF 1.15.1、MA 1.19.3、AAO 1.9.25。参照 Shader を使用。
+[統合試験](../../Packages/jp.vlat.core/Tests/EditMode/Integrations/NdmfOptimizers/KakudollOptimizerIntegrationTests.cs)で合成アバターに Animator と VRCAvatarDescriptor を付け、NDMF が選んだ VRChat platform で処理した。
+Generic の O-1〜O-4 と同じ 3 視点で、最終 Mesh の頂点を静止位置で対応付けて CPU と比較した。変形の許容誤差は 0.1 mm、静止する頂点は 0.001 mm。
+Kakudoll の実行時コンポーネントは 0 件。Head Frame を rootBone にした最終 Renderer の描画を GPU から読み戻した。
+
+| 処理 | 解決した頂点 ID | 削除された差分付き頂点 | 変形の最大誤差 | 法線長 0 で静止した頂点 |
+|---|---:|---:|---:|---:|
+| AAO Merge Skinned Mesh | 475/475 | 0 | 0.00368 mm | 1 |
+| AAO Remove Mesh In Box | 462/462 | 13 | 0.00368 mm | 2 |
+| AAO Trace and Optimize | 475/475 | 0 | 0.00373 mm | 2 |
+| MA Mesh Cutter・Shape Changer・Mesh Settings | 391/391 | 47 | 0.00368 mm | 2 |
+
+初回は AAO がルートの Animator の不足を報告したため試験体に追加した。MA では静的経路で動かない法線長 0 の頂点に対しても CPU が変形を予測し、最大 5.95142 mm の差が出た。
+静的経路の S1 は法線長からスケールを復元する。最終 Mesh の法線長を調べ、0 の頂点は静止位置と比較した。移動量は 0 で、該当数はビルド報告の `excludedDegenerateVertices` と一致した。
+結合では体の 8 頂点も移動量 0。顔のうち、同じ位置に動き方の異なる頂点が重なる 25 頂点は従来と同じく位置だけで識別できず、変形の比較は 450 頂点で行った。
+Trace and Optimize で頭部の名前が変わる場合は、Head Frame の親の位置と回転を元の頭部と照合した。
+
+## 5. 未実施
+
+- SDK の Build & Test と製品の VRChat クライアントでの確認（[手順](VRCHAT_STATIC_ROUTE_CHECK.md)）。
 - lilToon のビルド時最適化と組み合わせた NDMF の VRChat platform のビルド（段階 3）。
 - 実際のアバター（MA の衣装の統合・AAO の Trace and Optimize の多くの設定）での確認。試験体は球の顔・箱の体の合成アバター。
 - AAO の Remove Mesh By Mask・By BlendShape・By UV Tile、MA の Mesh Cutter の他の filter（Mask・Shape・Bone・UV Tile）。

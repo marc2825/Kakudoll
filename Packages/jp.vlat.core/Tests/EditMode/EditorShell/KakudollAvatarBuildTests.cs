@@ -9,7 +9,6 @@ using VLat.Core.Model;
 using VLat.Core.Serialization;
 using VLat.Editor.Authoring;
 using VLat.Runtime;
-using VRC.SDK3.Avatars.Components;
 using Object = UnityEngine.Object;
 
 namespace VLat.Tests.Edit
@@ -76,6 +75,7 @@ namespace VLat.Tests.Edit
                 Assert.That(report.errors, Is.Empty, string.Join("\n", report.errors));
                 Assert.That(report.players.Single().runtime, Is.EqualTo("gpu"));
                 Assert.That(report.players.Single().formatVersion, Is.EqualTo("0.4.0"));
+                Assert.That(report.formatSupported, Is.EqualTo("0.1.0〜0.5.0"));
                 var renderer = clone.GetComponentInChildren<SkinnedMeshRenderer>();
                 Assert.That(renderer.sharedMaterial.shader.name, Is.EqualTo("Kakudoll/View-Dependent Toon"));
                 Assert.That(renderer.sharedMaterial, Is.Not.SameAs(_material));
@@ -108,6 +108,110 @@ namespace VLat.Tests.Edit
                 Assert.That(report.players.Single().runtime, Is.EqualTo("cpu"));
                 Assert.That(clone.GetComponent<KakudollViewDependentPlayer>(), Is.Not.Null);
                 Assert.That(clone.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial, Is.SameAs(_material));
+            }
+            finally { Object.DestroyImmediate(clone); }
+        }
+
+        /// <summary>外部のルートや頭部は、永続 ID の書き込みや Head Frame の生成より前に拒否します。</summary>
+        [TestCase(false, false, KakudollBuildRuntime.Gpu)]
+        [TestCase(false, true, KakudollBuildRuntime.Gpu)]
+        [TestCase(false, false, KakudollBuildRuntime.Cpu)]
+        [TestCase(false, true, KakudollBuildRuntime.Cpu)]
+        [TestCase(true, false, KakudollBuildRuntime.Gpu)]
+        [TestCase(true, true, KakudollBuildRuntime.Gpu)]
+        public void ExternalTarget_IsRejectedBeforeWrites(bool vrchat, bool externalHead, KakudollBuildRuntime runtime)
+        {
+            var clone = Object.Instantiate(_source);
+            try
+            {
+                var player = clone.AddComponent<KakudollViewDependentPlayer>();
+                player.ConfigureLoadOnStart(externalHead ? clone.transform : _source.transform,
+                    externalHead ? _head : clone.transform.Find("Head"), null, SaveDocument());
+                player.BuildRuntime = runtime;
+                var writes = 0;
+                var state = vrchat ? KakudollAvatarBuild.PrepareVRChat(clone, "vrchat", (a, b) => writes++)
+                    : KakudollAvatarBuild.PrepareGeneric(clone, "generic", true, (a, b) => writes++);
+                Assert.That(state.Plans, Is.Empty);
+                Assert.That(player.enabled, Is.False);
+                var report = vrchat ? KakudollAvatarBuild.FinishVRChat(state, clone, _ => writes++)
+                    : KakudollAvatarBuild.FinishGeneric(state, clone, _ => writes++);
+                StringAssert.Contains(externalHead ? "頭部" : "ルート", report.errors.Single());
+                Assert.That(report.players.Single().runtime, Is.EqualTo("none"));
+                Assert.That(writes, Is.Zero);
+                Assert.That(report.headFrames, Is.Empty);
+                Assert.That(_head.childCount, Is.EqualTo(1));
+                Assert.That(_renderer.sharedMesh, Is.SameAs(_mesh));
+                Assert.That(_renderer.sharedMaterial, Is.SameAs(_material));
+                Assert.That(clone.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh, Is.SameAs(_mesh));
+            }
+            finally { Object.DestroyImmediate(clone); }
+        }
+
+        /// <summary>階層を動かさずに CPU Player の参照だけが外部に差し替わった場合も自動実行を止めます。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CpuBuild_RechecksPlayerOverridesAfterOptimization(bool externalHead)
+        {
+            var clone = Object.Instantiate(_source);
+            try
+            {
+                var path = SaveDocument();
+                AddPlayer(clone, path, KakudollBuildRuntime.Cpu);
+                var state = KakudollAvatarBuild.PrepareGeneric(clone, "generic", true);
+                var player = clone.GetComponent<KakudollViewDependentPlayer>();
+                player.ConfigureLoadOnStart(externalHead ? clone.transform : _source.transform,
+                    externalHead ? _head : clone.transform.Find("Head"), null, path);
+                var report = KakudollAvatarBuild.FinishGeneric(state, clone, _ => Assert.Fail("生成物は不要"));
+                StringAssert.Contains(externalHead ? "頭部" : "ルート", report.errors.Single());
+                Assert.That(report.players.Single().runtime, Is.EqualTo("none"));
+                Assert.That(player.enabled, Is.False);
+            }
+            finally { Object.DestroyImmediate(clone); }
+        }
+
+        /// <summary>最適化の途中で頭部が複製の外へ移動したときも、頭部やその下に変更を加えません。</summary>
+        [Test]
+        public void StaticBuild_RechecksHeadAfterOptimization()
+        {
+            var clone = Object.Instantiate(_source);
+            Mesh copy = null;
+            try
+            {
+                AddPlayer(clone, SaveDocument(), KakudollBuildRuntime.Gpu);
+                var state = KakudollAvatarBuild.PrepareVRChat(clone, "vrchat", (a, b) => copy = (Mesh)b);
+                Assert.That(copy, Is.Not.Null);
+                var head = clone.transform.Find("Head");
+                head.SetParent(_source.transform, false);
+                var report = KakudollAvatarBuild.FinishVRChat(state, clone, _ => Assert.Fail("生成物を外部に作らない"));
+                StringAssert.Contains("頭部", report.errors.Single());
+                Assert.That(report.players.Single().runtime, Is.EqualTo("none"));
+                Assert.That(head.childCount, Is.EqualTo(1));
+                var face = head.GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.That(face.sharedMesh, Is.SameAs(copy));
+                Assert.That(face.sharedMaterial, Is.SameAs(_material));
+                Assert.That(face.rootBone, Is.SameAs(head));
+            }
+            finally { Object.DestroyImmediate(clone); Object.DestroyImmediate(copy); }
+        }
+
+        /// <summary>UV に空きがない場合の対応付けでも、外に移動した Renderer は利用しません。</summary>
+        [Test]
+        public void NoIdFallback_RejectsDetachedRenderer()
+        {
+            var clone = Object.Instantiate(_source);
+            try
+            {
+                for (var c = 4; c <= 7; c++) _mesh.SetUVs(c, new Vector4[_mesh.vertexCount]);
+                AddPlayer(clone, SaveDocument(), KakudollBuildRuntime.Gpu);
+                var plan = KakudollAvatarBuild.PrepareGeneric(clone, "generic", true).Plans.Single();
+                Assert.That(plan.Bindings[0].Channel, Is.EqualTo(-1));
+                var renderer = clone.GetComponentInChildren<SkinnedMeshRenderer>();
+                var before = KakudollPersistentIds.Place(clone, plan.Bindings, plan.Index, 0);
+                Assert.That(before.Slots, Is.Not.Empty);
+                renderer.transform.SetParent(_source.transform, false);
+                var after = KakudollPersistentIds.Place(clone, plan.Bindings, plan.Index, 0);
+                Assert.That(after.Slots, Is.Empty);
+                Assert.That(after.Failures.ContainsKey(0), Is.True);
             }
             finally { Object.DestroyImmediate(clone); }
         }
@@ -174,7 +278,7 @@ namespace VLat.Tests.Edit
                 Assert.That(frame, Is.Not.Null);
                 Assert.That(renderer.rootBone, Is.SameAs(frame));
                 Assert.That(report.headFrames.Single(), Does.Contain("Head/" + KakudollStaticHeadFrame.ObjectName));
-                Assert.That(clone.GetComponentsInChildren<VRCHeadChop>(true).Single().targetBones.Single().transform, Is.SameAs(frame));
+                HeadChopAssertions.Check(clone.transform, frame);
                 Assert.That(entry.gpu.staticRenderers.Single(), Does.Contain("Head/" + KakudollStaticHeadFrame.ObjectName));
                 Assert.That(renderer.sharedMesh, Is.Not.SameAs(_mesh));
                 var material = renderer.sharedMaterial;
@@ -187,7 +291,7 @@ namespace VLat.Tests.Edit
                 Assert.That(saved, Is.GreaterThanOrEqualTo(3), "Texture・Mesh・Materialを保存する");
                 Assert.That(_renderer.rootBone, Is.SameAs(_head), "元のアバターは変えない");
                 Assert.That(_head.Find(KakudollStaticHeadFrame.ObjectName), Is.Null);
-                Assert.That(_source.GetComponentsInChildren<VRCHeadChop>(true), Is.Empty);
+                Assert.That(_source.GetComponentsInChildren(HeadChopAssertions.ComponentType, true), Is.Empty);
                 Assert.That(_renderer.sharedMaterial, Is.SameAs(_material));
                 Assert.That(_renderer.sharedMesh, Is.SameAs(_mesh));
                 Assert.That(_source.GetComponent<KakudollViewDependentPlayer>(), Is.Not.Null);

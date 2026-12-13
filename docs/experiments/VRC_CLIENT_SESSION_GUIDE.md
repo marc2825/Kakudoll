@@ -1,5 +1,7 @@
 # VRChat 実機検証の手順書（開発者本人が行う作業）
 
+> 以下は P2 と初代の診断手順です。新しい診断は [P4 の撮影手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md)、製品の確認は [静的経路の Build & Test](VRCHAT_STATIC_ROUTE_CHECK.md) を参照してください。
+
 この手順は、VRChat クライアントで診断用アバターを表示し、画面を撮って数値を記録するためのものです。
 技術的な背景を読まなくても、上から順に進めれば記録が取れるように書いています。
 **ログイン、Build & Test、Upload、HMD の装着は人が行います。** 自動化はしていません。

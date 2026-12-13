@@ -17,6 +17,41 @@ namespace VLat.Tests.Edit
     /// </summary>
     public sealed class VlatViewEditingEditorTests
     {
+        /// <summary>無編集の保存、別トラックの追加・削除と Undo を通して、版と離散値の選択を保ちます。</summary>
+        [TestCase("0.4.0", false, 10)]
+        [TestCase("0.5.0", false, 0)]
+        [TestCase("0.4.0", true, 0)]
+        [TestCase("0.5.0", true, -1)]
+        public void SwitchGrid_KeepsVersionThroughSaveEditAndUndo(string version, bool texture, double expected)
+        {
+            using var f = new VlatKeyformPreviewFixture(neutral: true);
+            var session = f.Session;
+            var path = Path.Combine(f.DirectoryPath, "switch.vlat.json");
+            var avatar = VlatAuthoringPersistence.Pack(session.Document).Document.Metadata.TargetAvatar;
+            File.WriteAllText(path, VlatSerializer.Serialize(VlatV05Tests.SwitchGrid(version, texture, avatar)));
+            Assert.That(session.Open(path, VlatCloseDecision.Discard), Is.True, session.LastMessage);
+            void CheckSaved()
+            {
+                Assert.That(session.Document.Metadata.Version, Is.EqualTo(version));
+                Assert.That(session.Save(), Is.True, session.LastMessage);
+                var loaded = VlatSerializer.Load(path);
+                Assert.That(loaded.Success, Is.True, string.Join("\n", loaded.Diagnostics.Select(d => d.Message)));
+                Assert.That(loaded.Document.Metadata.Version, Is.EqualTo(version));
+                Assert.That(VlatV05Tests.PickCentre(loaded.Document), Is.EqualTo(expected));
+            }
+            CheckSaved();
+            Assert.That(session.AddAppearanceTrack(AppearanceTrackKinds.Color, f.Source.gameObject, f.SourceRenderer, 0,
+                "_Color", AppearanceBlendModes.Multiply, 90), Is.EqualTo(1), session.LastMessage);
+            CheckSaved();
+            Undo.IncrementCurrentGroup();
+            Assert.That(session.RemoveAppearanceTrack(1), Is.True, session.LastMessage);
+            CheckSaved();
+            Undo.PerformUndo();
+            session.RefreshAfterUndoRedo();
+            Assert.That(session.Document.AppearanceTracks.Count, Is.EqualTo(2));
+            CheckSaved();
+        }
+
         /// <summary>形状を上下でも変えると0.4.0の格子になり、段の間の形は変わらず、元に戻すで0.2.0に戻ることを検証します。</summary>
         [Test]
         public void KeyformPitch_DuplicatesKeysAndUndoRestores()

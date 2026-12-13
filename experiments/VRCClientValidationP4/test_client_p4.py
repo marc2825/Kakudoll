@@ -130,6 +130,51 @@ class JudgeTests(unittest.TestCase):
         self.assertTrue(all(v["verdict"] == "UNASSESSED" for v in out.values() if isinstance(v, dict)))
         self.assertFalse(out["attestation_complete"])
 
+    def test_vr_mirror_needs_ipd_and_checks_half_ipd_with_tolerance(self):
+        def mirror(distance, ipd=None, mode=1):
+            cards = [entry(20, True, mirror_mode=mode, d_mirror=distance)]
+            if ipd is not None:
+                cards.append(entry(26, False, stereo=1, ipd=ipd))
+            return judge.judge(None, None, None, None, {"cards": cards}, None)["view_VR_mirror"]["verdict"]
+        self.assertEqual(mirror(1.2), "UNASSESSED")
+        self.assertEqual(mirror(None, 0.064), "UNASSESSED")
+        self.assertEqual(mirror(0.032, mode=2), "FAIL")
+        for distance in (0.027, 0.032, 0.037):
+            self.assertEqual(mirror(distance, 0.064), "PASS")
+        for distance in (0.0269, 0.0371):
+            self.assertEqual(mirror(distance, 0.064), "FAIL")
+
+    def test_mc2_requires_delivery_and_measured_nonunit_scale(self):
+        def measured(scale, length, status=66):
+            capture = mirror_capture(0, 0, scale=scale) if scale else {"cards": []}
+            capture["cards"].append(entry(24, True, status=status, col_x=length, col_y=length, col_z=length))
+            return judge.judge(capture, None, None, None, None, {"capture1": {"material_contacts_receiver": True}})
+        for scale in (None, 1.0, 1.01):
+            out = measured(scale, 1.0)
+            self.assertEqual((out["MC-1"]["verdict"], out["MC-2"]["verdict"]), ("PASS", "UNASSESSED"))
+        out = measured(1.2, 1.2, status=64)
+        self.assertEqual((out["MC-1"]["verdict"], out["MC-2"]["verdict"]), ("FAIL", "UNASSESSED"))
+        for length in (None, 1.15):
+            self.assertEqual(measured(1.2, length)["MC-2"]["verdict"], "UNASSESSED")
+        for length, answer in ((1.0, "unscaled"), (1.2, "scaled")):
+            result = measured(1.2, length)["MC-2"]
+            self.assertEqual((result["verdict"], result["answer"]), ("PASS", answer))
+
+    def test_failed_negative_control_invalidates_visual_observations(self):
+        visual = dict(negative_tile_colour="Cyan", long_arm_centred=True, aiming_rings_concentric=True, proof_texture_seen=True)
+        attested = dict(visual=visual, operator="tester", date="2026-12-13", client_build="test")
+        out = judge.judge(None, None, None, None, None, attested)
+        self.assertEqual(out["negative_tile"]["verdict"], "FAIL")
+        for item in ("S1_long_arm", "aiming_rings", "proof_texture"):
+            self.assertEqual(out[item]["verdict"], "UNASSESSED")
+        self.assertFalse(out["attestation_complete"])
+
+    def test_recorded_desktop_verdicts_are_unchanged(self):
+        folder = HERE / "results" / "2026-12-04-vrchat-desktop-trial-r2"
+        captures = [judge.load(folder / (name + ".decoded.json")) for name in ("trial1", "trial2", "trial4", "photo3")]
+        actual = judge.judge(*captures, None, judge.load(folder / "attestation.json"))
+        self.assertEqual(json.loads(json.dumps(actual)), judge.load(folder / "verdicts-p4.json"))
+
     def test_p1_uses_the_change_between_captures(self):
         # Untilted geometry: the chest frame sees the mirror camera about 9 deg higher than the head frame in BOTH captures.
         level = mirror_capture(2.0, 11.2)
@@ -269,8 +314,15 @@ class FillAttestationTests(unittest.TestCase):
             self.assertIsNone(human)
         # metadata fills the header, not the visual items, so the attestation is not complete
         self.assertFalse(judge.judge(None, None, None, None, None, out)["attestation_complete"])
-        out["visual"] = {k: True for k in out["visual"]}
+        out["visual"].update(long_arm_centred=True, aiming_rings_concentric=True, proof_texture_seen=True,
+                             negative_tile_colour="magenta", s1_tile_colour="cyan")
+        out["capture2"]["head_tilt_visible_in_mirror"] = False
+        del out["visual"]["blink_seen"]
+        self.assertFalse(judge.judge(None, None, None, None, None, out)["attestation_complete"])
+        out["visual"]["blink_seen"] = False
         self.assertTrue(judge.judge(None, None, None, None, None, out)["attestation_complete"])
+        out["capture2"]["head_tilt_visible_in_mirror"] = None
+        self.assertFalse(judge.judge(None, None, None, None, None, out)["attestation_complete"])
 
     def test_capture_time_from_vrchat_photo_names(self):
         for name in ("VRChat_2026-12-04_18-40-12.345_1920x1080.png", "VRChat_1920x1080_2026-12-04_18-40-12.345.png"):

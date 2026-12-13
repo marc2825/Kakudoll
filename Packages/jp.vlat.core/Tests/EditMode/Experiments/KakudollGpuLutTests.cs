@@ -30,6 +30,56 @@ namespace VLat.Tests.Edit
         internal const double LiveBaseThreshold = 2e-3;     // A1 と同じ（色は sRGB → linear の丸めを含む）
         internal const double SizeRatioMaximum = 0.1;       // v0.4 の配置（論理行 × Pitch 91 標本 × Yaw 256 × 8 byte）に対する大きさの比
 
+        /// <summary>v0.5 の上下の直線補間と中立への遷移を解析行で、別の格子との合成を密な行で確認します。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LinearPitch_UsesBothLevelsAndSmoothEdges(bool mixed)
+        {
+            using var rig = new Rig(RigSpec.Fixed());
+            var tracks = new List<AppearanceTrack>
+            {
+                Grid("linear", AppearanceTrackKinds.Float, "_ShadeShift", AppearanceBlendModes.Add,
+                    new[] { 0d }, new[] { -20d, 20 }, -60, 60, (i, j) => new[] { j == 0 ? -0.4 : 0.4 }, ViewInterpolations.YawPitchLinear),
+            };
+            if (mixed)
+                tracks.Add(Grid("smooth", AppearanceTrackKinds.Float, "_ShadeShift", AppearanceBlendModes.Add,
+                    new[] { 0d }, new[] { -30d, 30 }, -70, 70, (i, j) => new[] { 0.1 * j }));
+            var document = WithTracks(rig, tracks);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, document, rig.Buffers);
+            Assert.That(build.RowLayouts.Single(), Is.EqualTo(mixed ? 2 : 1));
+            using var probe = new LutProbe(rig, build);
+            var expected = new double[4];
+            double worst = 0;
+            foreach (var pitch in new[] { -60, -50, -30, -20, -10, 0, 10, 20, 30, 50, 60 })
+            {
+                var camera = rig.CameraAtHeadLocal(0, pitch, 0.8);
+                build.RowReferences2D[0](0, pitch, expected);
+                var actual = probe.Read(camera, 1)[0].x;
+                worst = Math.Max(worst, Math.Abs(expected[0] - actual));
+                Assert.That(actual, Is.EqualTo(expected[0]).Within(PitchLutThreshold), $"pitch={pitch}");
+            }
+            Debug.Log($"[KakudollGpuLut] linear mixed={mixed} max {worst:E3}");
+        }
+
+        /// <summary>離散行は最近傍の標本を読みます。中央の同点も CPU と直接比べられるよう Yaw の標本を奇数にします。</summary>
+        [TestCase("0.4.0", 1)]
+        [TestCase("0.5.0", 0)]
+        public void TextureSwitch_RespectsDocumentVersion(string version, int centreSlot)
+        {
+            using var rig = new Rig(RigSpec.Fixed());
+            var document = VlatV05Tests.SwitchGrid(version, true, rig.Document.Metadata.TargetAvatar);
+            using var build = KakudollGpuCompiler.Compile(rig.Root.transform, rig.Head, document, Array.Empty<byte[]>(),
+                new KakudollGpuCompileOptions { LutSamples = 257 }, new Texture[] { Texture2D.whiteTexture });
+            Assert.That(build.RowLayouts.Single(), Is.EqualTo(2));
+            using var probe = new LutProbe(rig, build);
+            foreach (var (pitch, slot) in new[] { (-20, 1), (0, centreSlot), (20, 0) })
+            {
+                var camera = rig.CameraAtHeadLocal(pitch == 0 ? 0 : -30, pitch, 0.8);
+                var weights = probe.Read(camera, 1, 5)[0];
+                Assert.That(weights, Is.EqualTo(slot == 1 ? new Vector4(0, 1, 0, 0) : new Vector4(1, 0, 0, 0)));
+            }
+        }
+
         /// <summary>Pitchを使うトラックが適用先ごとに1本なら解析の持ち方になり、CPU参照との誤差が密の持ち方以下、A1-Pの基準内。
         /// LUTの大きさが v0.4 の配置の 1/10 以下。</summary>
         [Test]
@@ -169,19 +219,20 @@ namespace VLat.Tests.Edit
         }
 
         private static AppearanceTrack Grid(string id, string kind, string property, string blend, double[] yaws, double[] pitches, double pitchStart, double pitchEnd,
-            Func<int, int, double[]> value)
+            Func<int, int, double[]> value, string interpolation = ViewInterpolations.YawPitch)
         {
             var keys = new List<AppearanceKey>();
             for (var j = 0; j < pitches.Length; j++)
                 for (var i = 0; i < yaws.Length; i++)
                     keys.Add(new AppearanceKey(yaws[i], value(i, j), pitches[j]));
-            return new AppearanceTrack(id, null, kind, true, new AppearanceTarget(0, 0), property, blend, ViewInterpolations.YawPitch, -120, 160, keys, null, pitchStart, pitchEnd);
+            return new AppearanceTrack(id, null, kind, true, new AppearanceTarget(0, 0), property, blend, interpolation, -120, 160, keys, null, pitchStart, pitchEnd);
         }
 
         private static VlatDocument WithTracks(Rig rig, List<AppearanceTrack> tracks)
         {
             var d = rig.Document;
-            var document = new VlatDocument(new VlatMetadata("0.4.0", "KakudollGpuLut", d.Metadata.TargetAvatar), d.Buffers, d.BufferViews, d.Textures,
+            var version = tracks.Any(t => t.UsesLinear) ? "0.5.0" : "0.4.0";
+            var document = new VlatDocument(new VlatMetadata(version, "KakudollGpuLut", d.Metadata.TargetAvatar), d.Buffers, d.BufferViews, d.Textures,
                 d.AngleBands, d.Layers, d.KeyformGroups, tracks);
             var errors = VlatValidator.Validate(document, rig.Buffers).Where(x => x.Severity == VlatDiagnosticSeverity.Error).ToArray();
             Assert.That(errors, Is.Empty, string.Join("\n", errors.Select(x => x.Path + " " + x.Message)));

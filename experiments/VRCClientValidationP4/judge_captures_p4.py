@@ -63,6 +63,36 @@ def verdict(result, why, **values):
     return {"verdict": result, "why": why, **values}
 
 
+def tile_colour(value):
+    if isinstance(value, str):
+        colour = value.strip().lower()
+        if colour in ("cyan", "magenta"):
+            return colour
+    return None
+
+
+def judge_visual(out, attestation):
+    visual = attestation.get("visual") or {}
+    negative = tile_colour(visual.get("negative_tile_colour"))
+    for item, key, good in (("S1_long_arm", "long_arm_centred", True), ("aiming_rings", "aiming_rings_concentric", True),
+                            ("negative_tile", "negative_tile_colour", "magenta"), ("proof_texture", "proof_texture_seen", True)):
+        value = negative if item == "negative_tile" else visual.get(key)
+        if item != "negative_tile" and negative == "cyan":
+            out[item] = verdict("UNASSESSED", "cyan negative control invalidates visual observations", attested=value)
+        else:
+            valid = isinstance(value, type(good))
+            result = ("PASS" if value == good else "FAIL") if valid else "UNASSESSED"
+            out[item] = verdict(result, "operator attestation (visual)", attested=value)
+    # Completeness records answers, including negative ones. A partial visual object must not pass this check.
+    header = (attestation.get(k) for k in ("operator", "date", "client_build"))
+    checks = ("long_arm_centred", "aiming_rings_concentric", "blink_seen", "proof_texture_seen")
+    out["attestation_complete"] = (
+        all(isinstance(v, str) and v.strip() for v in header)
+        and isinstance((attestation.get("capture2") or {}).get("head_tilt_visible_in_mirror"), bool)
+        and all(isinstance(visual.get(k), bool) for k in checks)
+        and tile_colour(visual.get("s1_tile_colour")) is not None and negative is not None)
+
+
 def judge_p1(c1, c2, attestation):
     head1, chest1, head2, chest2 = first(c1, 20, True), first(c1, 25, True), first(c2, 20, True), first(c2, 25, True)
     if not (head1 and chest1 and head2 and chest2):
@@ -151,10 +181,14 @@ def judge(c1, c2, c3, c4, c5, attestation):
     elif mc:
         delivered = bool(mc["status"] & (1 << 6)) and bool(mc["status"] & (1 << 1))
         out["MC-1"] = verdict("PASS" if delivered else "FAIL", "Material Contacts matrix reaches the shader (mirror pass)", status=mc["status"])
-        col = (mc["col_x"] * mc["col_y"] * mc["col_z"]) ** (1 / 3) if delivered and mc["col_x"] else None
-        out["MC-2"] = (verdict("PASS", "matrix includes the avatar scale", answer="scaled", col=col) if near(col, scale) else
-                       verdict("PASS", "matrix has no scale", answer="unscaled", col=col) if near(col, 1) else
-                       verdict("UNASSESSED", "column length neither 1 nor the scale", col=col))
+        if not delivered or not scale_ok:
+            out["MC-2"] = verdict("UNASSESSED", "needs MC-1 and capture 1 at a measured avatar scale away from 1")
+        else:
+            columns = [mc.get(k) for k in ("col_x", "col_y", "col_z")]
+            col = math.prod(columns) ** (1 / 3) if all(c is not None and c > 0 for c in columns) else None
+            out["MC-2"] = (verdict("PASS", "matrix includes the avatar scale", answer="scaled", col=col) if near(col, scale) else
+                           verdict("PASS", "matrix has no scale", answer="unscaled", col=col) if near(col, 1) else
+                           verdict("UNASSESSED", "column length neither 1 nor the scale", col=col))
     else:
         out["MC-1"] = verdict("UNASSESSED", "card 24 not decoded (needs the Material Contacts receiver, SDK 3.10.6+)")
         out["MC-2"] = verdict("UNASSESSED", "needs MC-1")
@@ -191,27 +225,25 @@ def judge(c1, c2, c3, c4, c5, attestation):
                                                  mirror_pass_cards=[i for i, f in all_cards if f["mirror_mode"] != 0])
     vr_direct = [c["fields"] for c in (c5 or {}).get("cards", []) if not c["mirrored"]]
     vr_mirror = [c["fields"] for c in (c5 or {}).get("cards", []) if c["mirrored"]]
-    ipd = next((f["ipd"] for f in vr_direct if f["stereo"] == 1 and f["ipd"] > 0), None)
+    ipd = next((f["ipd"] for f in vr_direct if f["stereo"] == 1 and (f.get("ipd") or 0) > 0), None)
     if ipd is not None:
         out["VR_stereo"] = verdict("PASS" if IPD_RANGE[0] <= ipd <= IPD_RANGE[1] else "FAIL", "stereo arrays reach the shader; IPD plausible", ipd=ipd)
     else:
         out["VR_stereo"] = verdict("UNASSESSED", "no stereo card decoded directly in capture 5")
     if vr_mirror:
         f = vr_mirror[0]
-        ok = f["mirror_mode"] == 1 and f["camera_mode"] == 0 and (ipd is None or abs(f["d_mirror"] - ipd / 2) <= HALF_IPD_TOLERANCE)
-        out["view_VR_mirror"] = verdict("PASS" if ok else "FAIL", "VR mirror: mode 1; the eye is half an IPD from VRChat's mirror centre",
-                                        mirror_mode=f["mirror_mode"], d_mirror=f["d_mirror"], ipd=ipd)
+        distance = f.get("d_mirror")
+        if f["mirror_mode"] != 1 or f["camera_mode"] != 0:
+            result = "FAIL"
+        elif ipd is None or distance is None:
+            result = "UNASSESSED"
+        else:
+            result = "PASS" if ipd / 2 - HALF_IPD_TOLERANCE <= distance <= ipd / 2 + HALF_IPD_TOLERANCE else "FAIL"
+        out["view_VR_mirror"] = verdict(result, "VR mirror: mode 1; the eye is half an IPD from VRChat's mirror centre",
+                                        mirror_mode=f["mirror_mode"], d_mirror=distance, ipd=ipd)
     else:
         out["view_VR_mirror"] = verdict("UNASSESSED", "no mirrored card decoded in capture 5")
-    visual = (attestation or {}).get("visual", {})
-    for item, key, good in (("S1_long_arm", "long_arm_centred", True), ("aiming_rings", "aiming_rings_concentric", True),
-                            ("negative_tile", "negative_tile_colour", "magenta"), ("proof_texture", "proof_texture_seen", True)):
-        value = visual.get(key)
-        out[item] = verdict("UNASSESSED" if value is None else ("PASS" if value == good else "FAIL"), "operator attestation (visual)", attested=value)
-    # Informational (not a criterion): the header is filled AND the operator has answered every visual item.
-    # Metadata alone (fill_attestation_p4.py) fills the header but never the visual items.
-    out["attestation_complete"] = (bool(attestation) and all((attestation or {}).get(k) for k in ("operator", "date", "client_build"))
-                                   and bool(visual) and all(v is not None for v in visual.values()))
+    judge_visual(out, attestation or {})
     return out
 
 

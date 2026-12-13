@@ -168,6 +168,7 @@ namespace VLat.Editor.Authoring
 
         internal Texture GetVertexSelectionOverlay()
         {
+            if (KeyformDragEnabled && (!_vertexSelection.HasMoveMarkers || _keyformPreview == null || !_keyformPreview.IsAvailable)) return null;
             return _vertexSelection.Overlay;
         }
 
@@ -728,6 +729,8 @@ namespace VLat.Editor.Authoring
                     ConfigureCamera(index);
                     var evaluationStart = Stopwatch.GetTimestamp();
                     ApplyVlatAngle(index);
+                    if (index == (int)VlatPreviewView.Main && KeyformDragEnabled && _keyformPreview != null && _keyformPreview.IsAvailable)
+                        _vertexSelection.PrepareMoveOverlay(_cameras[index]);
                     UpdateNormalOverlay();
                     evaluationTicks += Stopwatch.GetTimestamp() - evaluationStart;
                     var renderStart = Stopwatch.GetTimestamp();
