@@ -1,6 +1,6 @@
 # ROADMAP
 
-2026-12-13 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
+2026-12-15 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
 **VRChat Desktop で確認したのは診断用 Shader です。製品ビルドの動作は未確認です。**
 [環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md) · [MMD・Unreal Engine などへの展開案](#4-他プラットフォームへの展開)
 
@@ -20,7 +20,7 @@
 | 製品の動作確認 | [Desktop の Build & Test](../experiments/VRCHAT_STATIC_ROUTE_CHECK.md) を行う | S-1〜S-7 を個別に記録する。特に S-5（一人称で体が消えない）と S-6（画面端での欠け）を確認する |
 | 診断の続き | [P4 の手順](../../experiments/VRCClientValidationP4/CAPTURE_PROCEDURE.md) で撮影 4 を撮り直し、撮影 5a・5b を行う | [P5 の規則](../../experiments/VRCClientValidationP4/CRITERIA.md)を新しい写真に適用。VR は両眼間距離と鏡の描画位置を記録する |
 | 次の実装 | PC 向け静的経路での `viewFrame.origin` とスケールの扱いを検討する。衣装統合と PhysBone を含む実アバターでも試す | 原点と倍率を変えたときの角度を CPU と比較し、対応できる範囲を[機能表](CAPABILITY_MATRIX.md)に記載する |
-| 公開前に並行して進める | [#1 Unity CI](https://github.com/marc2825/Kakudoll/issues/1) と [#19 同梱ファイルのライセンス表記](https://github.com/marc2825/Kakudoll/issues/19) | [公開手順](RELEASING.md)に沿って対象コミットで READY を確認し、所有者の確認事項を完了する |
+| 公開前に並行して進める | [#1](https://github.com/marc2825/Kakudoll/issues/1) は [Unity CI の設定](../CI_SETUP.md)と公開候補での実行が残る。[#19](https://github.com/marc2825/Kakudoll/issues/19) は `576503d` で表記統一と更新処理を実装 | [公開手順](RELEASING.md)に沿って対象コミットで READY を確認し、[lilToon の帰属表記](../../THIRD_PARTY_NOTICES.md)を所有者が確認する |
 
 ## 1. 実装済みの項目と検証範囲
 

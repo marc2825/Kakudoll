@@ -57,6 +57,20 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 
 ## 最新の結果
 
+### lilToon の同梱文書と Unity の CI 判定
+
+2026-12-15、Windows 11、Unity 2022.3.62f3、D3D11。手元の隔離プロジェクトで実行し、`576503d` の Packages と schema の全ファイルが試験時の SHA-256 と一致することを確認した。
+
+| 構成 | EditMode | PlayMode |
+|---|---:|---:|
+| 標準 | 620/620 | 6/6 |
+| NDMF、lilToon 2.3.4、MA、AAO | 650/650 | 今回は未実施 |
+
+同梱文書の更新、欠落時の復元、配布元にライセンス表示がないときの中断を検証した。
+既存の lilToon 検証プロジェクトでも README と MIT の表示が配布元とバイト単位で一致した。
+[CI 用の検査](CI_SETUP.md)に上記の XML を渡して全件合格。標準構成で Core 行カバレッジ 91.65%、CPU 中央値 12.11 µs/frame、GC.Alloc 0 回。
+GitHub Actions 上の Unity 試験は未確認。
+
 ### ローカルのアバターを使った追加試験
 
 2026-12-13、`109a6e2` に文書パスの修正、2 ボーンの局所枠の改善、ビルド報告・試験の追加を適用した作業ツリー。

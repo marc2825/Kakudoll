@@ -24,17 +24,17 @@ def find_cobertura_files(path: Path) -> list[Path]:
     return results
 
 
-def read_core_rate(path: Path, assembly: str) -> float | None:
+def read_core_rate(path: Path, assembly: str, *, require_package: bool = False) -> float | None:
     """1つのCobertura XMLから対象アセンブリの行カバレッジを返す。"""
 
     root = element_tree.parse(path).getroot()
-    packages = root.findall(".//package")
+    packages = root.findall(".//{*}package")
     covered_lines = 0
     valid_lines = 0
     for package in packages:
         name = package.attrib.get("name", "")
-        if name == assembly or name.startswith(assembly + "."):
-            for line in package.findall(".//line"):
+        if name == assembly or (not require_package and name.startswith(assembly + ".")):
+            for line in package.findall(".//{*}line"):
                 valid_lines += 1
                 if int(line.attrib.get("hits", "0")) > 0:
                     covered_lines += 1
@@ -45,7 +45,7 @@ def read_core_rate(path: Path, assembly: str) -> float | None:
     # package要素のない、Coreだけに絞ったフラットなレポートではルート値を使う。
     # 他assemblyのpackageしかないレポートのルート値を採用すると、Core未計測でも
     # 高カバレッジとして誤判定するため、その場合は候補から除外する。
-    return float(root.attrib["line-rate"]) if not packages else None
+    return float(root.attrib["line-rate"]) if not packages and not require_package else None
 
 
 def main() -> int:
@@ -55,6 +55,8 @@ def main() -> int:
     parser.add_argument("coverage_path", type=Path)
     parser.add_argument("--minimum", type=float, default=0.80)
     parser.add_argument("--assembly", default="VLat.Core")
+    parser.add_argument("--require-package", action="store_true",
+                        help="require a single report with measured lines in the exact target package")
     arguments = parser.parse_args()
 
     if not 0.0 <= arguments.minimum <= 1.0:
@@ -68,7 +70,7 @@ def main() -> int:
         )
         return 1
 
-    rates = [read_core_rate(path, arguments.assembly) for path in files]
+    rates = [read_core_rate(path, arguments.assembly, require_package=arguments.require_package) for path in files]
     measured_rates = [rate for rate in rates if rate is not None]
     if not measured_rates:
         print(
@@ -77,6 +79,12 @@ def main() -> int:
         )
         return 1
 
+    if any(not 0 <= rate <= 1 for rate in measured_rates):
+        print("FAIL: invalid coverage rate", file=sys.stderr)
+        return 1
+    if arguments.require_package and len(measured_rates) != 1:
+        print("FAIL: ambiguous Core coverage reports", file=sys.stderr)
+        return 1
     best_rate = max(measured_rates)
     print(f"{arguments.assembly} line coverage: {best_rate:.2%}")
     if best_rate + 1e-12 < arguments.minimum:

@@ -161,6 +161,10 @@ jobs:
           coverageOptions: generateAdditionalReports;generateAdditionalMetrics;generateHtmlReport;generateBadgeReport;assemblyFilters:+VLat.Core
           githubToken: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verify EditMode results
+        run: python scripts/check_unity_results.py EditMode artifacts/editmode | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
       # テストが起動しなかった場合、step outputは空になる。空pathでのupload二次エラーを避ける。
       - name: Upload test results
         if: always() && steps.tests.outputs.artifactsPath != ''
@@ -180,11 +184,12 @@ jobs:
 
       - name: Enforce Core line coverage
         if: steps.tests.outcome == 'success'
-        run: >-
-          python scripts/check_coverage.py
-          "${{ steps.tests.outputs.coveragePath }}"
-          --assembly VLat.Core
-          --minimum 0.80
+        shell: bash
+        env:
+          COVERAGE_PATH: ${{ steps.tests.outputs.coveragePath }}
+        run: |
+          python scripts/check_coverage.py "${COVERAGE_PATH:?Missing Unity coverage output}" \
+            --assembly VLat.Core --minimum 0.80 --require-package | tee -a "$GITHUB_STEP_SUMMARY"
 
   playmode:
     name: Unity PlayMode
@@ -209,6 +214,11 @@ jobs:
           restore-keys: |
             unity-2022.3.62f3-${{ runner.os }}-
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - name: Run PlayMode and performance tests
         id: tests
         uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23
@@ -224,6 +234,10 @@ jobs:
           testMode: playmode
           artifactsPath: artifacts/playmode
           githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify PlayMode results and CPU and GC measurements
+        run: python scripts/check_unity_results.py PlayMode artifacts/playmode | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
 
       - name: Upload PlayMode and performance results
         if: always() && steps.tests.outputs.artifactsPath != ''

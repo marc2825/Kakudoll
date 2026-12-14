@@ -119,7 +119,7 @@ python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 
-2026-12-13 に手元の Windows / Unity 2022.3.62f3 / D3D11 で、標準構成の EditMode 613 件と PlayMode 5 件が合格しました。Core の行カバレッジは 91.65% です。
+2026-12-15 に手元の Windows 11 / Unity 2022.3.62f3 / D3D11 で、`576503d` の標準構成の EditMode 620 件と PlayMode 6 件が合格しました。Core の行カバレッジは 91.65% です。
 [`main` の CI（`994db6f`）](https://github.com/marc2825/Kakudoll/actions/runs/47324183996) では Unity の両ジョブがスキップされています。
 テストの詳しい内容と結果は [docs/TESTING.md](docs/TESTING.md) にあります。
 
