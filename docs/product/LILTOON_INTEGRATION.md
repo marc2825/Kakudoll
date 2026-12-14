@@ -48,6 +48,7 @@ LUT の行がない（-1）とき、Kakudoll の関数は引数の元の値を�
 1. lilToon 2.x をプロジェクトに入れる（VCC など）。
 2. `Kakudoll > lilToon > 拡張Shaderを準備する` を実行する。パッケージの `Runtime/Shaders/lilToon~/`（Unity が読み込まない folder）を
    `Assets/Kakudoll/lilToon/` へ写す。lilToon 本体・元の Material・アバターは変えない。ソースの指紋（`kakudoll-liltoon.stamp`）が違えば写し直す。
+   README とライセンス表示は準備のたびに内容を比較し、変更や欠落があれば文書を更新する。旧版からの更新時もこのメニューを実行する。
 3. Compiler・NDMF のビルドは lilToon の Material を見つけると拡張版を使う。拡張版がない、またはコンパイルできないときは参照 Shader で描き、警告する。
 
 写す理由: lilToon の取り込み処理（`lilShaderContainerImporter`）は `.lilcontainer` と同じ folder の `.lilblock` を `File.Exists`・`StreamReader` で読む。
@@ -126,4 +127,7 @@ lilToon と違い、clip 空間の位置の最後の桁が変わって深度テ�
 ## 7. ライセンス
 
 lilToon は MIT（Copyright (c) 2020-present lilxyzw）。Kakudoll は lilToon 本体を同梱しない。公式テンプレートの `.lilcontainer` と
-`lilCustomShaderInsert.lilblock` を変えずに含め、`Runtime/Shaders/lilToon~/LICENSE-lilToon-template.txt` に MIT の表示を置く（[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)）。
+`lilCustomShaderInsert.lilblock` を変えずに含める。`custom.hlsl` 内の lilToon 由来の部分（`OVERRIDE_MAIN` の既定の処理を含む）にも
+[MIT の表示](../../Packages/jp.vlat.core/Runtime/Shaders/lilToon~/LICENSE-lilToon-template.txt)を残す。
+`custom.hlsl`・`custom_insert.hlsl` の Kakudoll 独自の処理と、`lilCustomShaderDatas.lilblock`・`lilCustomShaderProperties.lilblock` の設定は
+PolyForm Strict 1.0.0 の対象（[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)）。

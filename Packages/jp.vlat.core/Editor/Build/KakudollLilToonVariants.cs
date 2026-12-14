@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
@@ -99,9 +100,53 @@ namespace VLat.Editor.Authoring
             return null;
         }
 
-        /// <summary>拡張Shaderが写されていて、パッケージのソースと同じかどうか。</summary>
-        internal static bool IsInstalled() => File.Exists(Path.Combine(Destination, StampFile)) &&
-            File.ReadAllText(Path.Combine(Destination, StampFile)).Trim() == SourceStamp();
+        private static readonly string[] Notices = { "README.md", "LICENSE-lilToon-template.txt" };
+
+        private static bool Matches(string source, string destination, string name)
+        {
+            var original = Path.Combine(source, name);
+            var copy = Path.Combine(destination, name);
+            return File.Exists(original) && File.Exists(copy) && File.ReadAllBytes(original).SequenceEqual(File.ReadAllBytes(copy));
+        }
+
+        private static bool ShadersCurrent(string destination, string stamp) =>
+            File.Exists(Path.Combine(destination, StampFile)) &&
+            File.ReadAllText(Path.Combine(destination, StampFile)).Trim() == stamp;
+
+        /// <summary>Shader の指紋と、同梱文書の実際の内容を確認します。</summary>
+        internal static bool IsInstalled()
+        {
+            var source = SourceDirectory();
+            return source != null && ShadersCurrent(Destination, SourceStamp(source)) &&
+                Notices.All(name => Matches(source, Destination, name));
+        }
+
+        // 旧版の指紋は Shader だけを対象とする。文書の更新・復元だけなら Shader を書き直さない。
+        internal static bool SyncFiles(string source, string destination)
+        {
+            foreach (var name in Notices)
+                if (!File.Exists(Path.Combine(source, name)))
+                    throw new FileNotFoundException("lilToon 拡張に必要な文書がありません。", name);
+
+            var stamp = SourceStamp(source);
+            var updateShaders = !ShadersCurrent(destination, stamp);
+            var changed = false;
+            Directory.CreateDirectory(destination);
+            foreach (var name in Notices)
+            {
+                if (Matches(source, destination, name)) continue;
+                File.Copy(Path.Combine(source, name), Path.Combine(destination, name), true);
+                changed = true;
+            }
+            if (!updateShaders) return changed;
+
+            var target = Path.Combine(destination, "Shaders");
+            Directory.CreateDirectory(target);
+            foreach (var file in Directory.GetFiles(Path.Combine(source, "Shaders")))
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
+            File.WriteAllText(Path.Combine(destination, StampFile), stamp + "\n");
+            return true;
+        }
 
         /// <summary>
         /// パッケージのソースを<see cref="Destination"/>へ写します（lilToonと元のアセットは変えません）。同じ内容なら何もしません。
@@ -120,18 +165,18 @@ namespace VLat.Editor.Authoring
                 message = "Kakudollのパッケージに拡張Shaderのソース（" + SourceAssetPath + "）が見つかりません。";
                 return false;
             }
-            if (IsInstalled())
+            bool changed;
+            try { changed = SyncFiles(source, Destination); }
+            catch (IOException e)
+            {
+                message = "lilToon の拡張 Shader と同梱文書を準備できませんでした。" + e.Message;
+                return false;
+            }
+            if (!changed)
             {
                 message = "lilToonの拡張Shaderは準備済みです（" + Destination + "）。";
                 return true;
             }
-            var target = Path.Combine(Destination, "Shaders");
-            Directory.CreateDirectory(target);
-            foreach (var file in Directory.GetFiles(Path.Combine(source, "Shaders")))
-                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
-            foreach (var name in new[] { "README.md", "LICENSE-lilToon-template.txt" })
-                if (File.Exists(Path.Combine(source, name))) File.Copy(Path.Combine(source, name), Path.Combine(Destination, name), true);
-            File.WriteAllText(Path.Combine(Destination, StampFile), SourceStamp() + "\n");
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             var version = LilToonVersion();
             message = "lilToonの拡張Shaderを " + Destination + " に準備しました（lilToon " + (version.Length == 0 ? "版不明" : version) + "）。" +
@@ -160,10 +205,8 @@ namespace VLat.Editor.Authoring
         }
 
         // ソースのファイル名と内容のSHA-256（写した内容が古くないかを確かめる）。
-        internal static string SourceStamp()
+        private static string SourceStamp(string source)
         {
-            var source = SourceDirectory();
-            if (source == null) return string.Empty;
             var files = new List<string>(Directory.GetFiles(Path.Combine(source, "Shaders")));
             files.Sort(StringComparer.Ordinal);
             using var sha = SHA256.Create();

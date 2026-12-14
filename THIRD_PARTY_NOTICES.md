@@ -56,8 +56,11 @@ Kakudoll はこれらを同梱せず、プロジェクトに入っていると�
 | ファイル | 元 | ライセンス |
 |---|---|---|
 | `Packages/jp.vlat.core/Runtime/Shaders/lilToon~/Shaders/*.lilcontainer`、`lilCustomShaderInsert.lilblock` | lilToon 公式のカスタム Shader テンプレート（[Template.zip](https://github.com/lilxyzw/lilToon/raw/Document/files/Template.zip)、2026-12-01 取得、SHA-256 `618834d9…a43b`）。変更なし | MIT License。全文は同じ folder の `LICENSE-lilToon-template.txt` |
+| 同じフォルダの `custom.hlsl` 内の lilToon 由来の部分（`OVERRIDE_MAIN` の既定の処理を含む） | [lilToon 2.3.4 の lil_common_frag.hlsl](https://github.com/lilxyzw/lilToon/blob/2.3.4/Assets/lilToon/Shader/Includes/lil_common_frag.hlsl#L326-L331) | [MIT License](Packages/jp.vlat.core/Runtime/Shaders/lilToon~/LICENSE-lilToon-template.txt) |
 
-`custom.hlsl`・`custom_insert.hlsl` はテンプレートの構成に従って Kakudoll が書いたもので、Kakudoll のライセンス（PolyForm Strict）です。
+`custom.hlsl` と `custom_insert.hlsl` の Kakudoll 独自の処理（`KdLilMainTexture` の呼び出しを含む）、
+`lilCustomShaderDatas.lilblock` と `lilCustomShaderProperties.lilblock` の設定には
+[Kakudoll の PolyForm Strict 1.0.0](Packages/jp.vlat.core/LICENSE.md) が適用されます。
 
 ### 開発・CI だけで使うツール（配布物には含まない）
 

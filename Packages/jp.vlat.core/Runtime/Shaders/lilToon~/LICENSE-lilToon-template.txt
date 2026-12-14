@@ -1,7 +1,14 @@
 The *.lilcontainer files and lilCustomShaderInsert.lilblock in Shaders/ are copied unchanged from the official lilToon
 custom shader template (https://github.com/lilxyzw/lilToon/raw/Document/files/Template.zip,
 SHA-256 618834d9765be9ae0245fed54fdee87b4f789271493a010b8eccce1e4a81a43b, downloaded 2026-12-01).
-custom.hlsl and custom_insert.hlsl follow the template's structure. They are distributed under the license below.
+The MIT notice below covers those template files and the lilToon portions of
+Shaders/custom.hlsl, including the default steps of OVERRIDE_MAIN from
+lilToon 2.3.4 (Assets/lilToon/Shader/Includes/lil_common_frag.hlsl).
+
+Kakudoll's own code in Shaders/custom.hlsl and Shaders/custom_insert.hlsl,
+and its definitions in Shaders/lilCustomShaderDatas.lilblock and
+Shaders/lilCustomShaderProperties.lilblock, are covered by the Kakudoll
+package license (PolyForm Strict 1.0.0, see jp.vlat.core/LICENSE.md).
 
 MIT License
 
