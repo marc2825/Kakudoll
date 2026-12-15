@@ -180,6 +180,16 @@ namespace VLat.Tests.Edit
             Assert.That(edit.After, Is.GreaterThan(edit.Before));
             Assert.That(edit.After, Is.GreaterThan(.97));
             Assert.That(edit.Changed, Is.EqualTo(8));
+            Assert.That(edit.MovedPoints.Count(), Is.EqualTo(edit.Changed));
+            var markers = VlatContourPng.Markers(edit);
+            try
+            {
+                var colors = markers.GetPixels32();
+                Assert.That(colors.Count(c => c.a > 0), Is.InRange(1, edit.Changed * 9));
+                foreach (var point in edit.MovedPoints)
+                    Assert.That(colors[(int)point.y * markers.width + (int)point.x].a, Is.GreaterThan(0));
+            }
+            finally { Object.DestroyImmediate(markers); }
             var rt = new RenderTexture(camera.pixelWidth, camera.pixelHeight, 24);
             try { edit.Render(rt); Assert.That(rt.IsCreated(), Is.True); }
             finally { Object.DestroyImmediate(rt); }
@@ -187,6 +197,7 @@ namespace VLat.Tests.Edit
             Assert.That(f.Renderer.sharedMesh, Is.SameAs(originalMesh));
             Assert.That(f.Session.ContentFingerprint, Is.EqualTo(original));
             edit.Apply();
+            Assert.That(edit.MovedPoints, Is.Empty);
             Assert.Throws<InvalidOperationException>(edit.Apply);
             var changed = f.Session.ContentFingerprint;
             Assert.That(changed, Is.Not.EqualTo(original));

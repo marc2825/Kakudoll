@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace VLat.Editor.Authoring
@@ -9,6 +10,7 @@ namespace VLat.Editor.Authoring
         private readonly VlatPreviewController _preview;
         private readonly VlatKeyformDragGesture _gesture;
         private readonly Vector2[] _points;
+        private Vector2[] _moved;
         private readonly int[] _triangles;
         private readonly Rect _bounds;
         internal VlatContour Source { get; }
@@ -19,6 +21,15 @@ namespace VLat.Editor.Authoring
         internal double Before { get; private set; }
         internal double After { get; private set; }
         internal bool CanApply => Candidate != null;
+        internal IEnumerable<Vector2> MovedPoints
+        {
+            get
+            {
+                if (_moved == null) yield break;
+                foreach (var i in _gesture.Affected)
+                    if (!_points[i].Equals(_moved[i])) yield return _moved[i];
+            }
+        }
 
         internal VlatAutoAdjustment(VlatPreviewController preview, VlatKeyformDragGesture gesture)
         {
@@ -32,6 +43,7 @@ namespace VLat.Editor.Authoring
         internal void Invalidate()
         {
             Candidate = null;
+            _moved = null;
             Target = null;
             Changed = 0;
             Strength = 0;
@@ -104,6 +116,7 @@ namespace VLat.Editor.Authoring
             {
                 Changed = _gesture.ApplyOffsets(_points, bestOffsets, moved, Source.Width, Source.Height, bestStrength);
                 _gesture.UploadCandidate();
+                _moved = moved;
                 Target = target;
                 Candidate = candidate;
                 Strength = bestStrength;

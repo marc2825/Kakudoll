@@ -3,7 +3,9 @@
 2026-12-13、`feature/vrchat-static-runtime`（`52c6eeb` に今回の修正を加えた状態）。VRChat の列はこのブランチの PC 向け静的経路（K-070・071）を示す。
 `main`（`994db6f`）では VRChat 向けに Kakudoll を外すため、同列の効果は含まれない。[差分と要確認箇所](REVIEW_2026-12-13.md)
 
-状態の意味（「実装した」と「確かめた」を分ける）:
+`feature/unity-auto-adjust`（2026-12-16）の [自動調整](AUTO_ADJUST.md) は Editor 専用の Experimental 機能です。手動編集もそのまま使えます。保存した位置差分の再生は下表の形状と同じです。UE5 / MMD の別ブランチの検証範囲は [ROADMAP](ROADMAP.md#4-他プラットフォームへの展開) を参照してください。
+
+状態の意味（「実装した」と「確かめた」を分ける）
 
 | 状態 | 意味 |
 |---|---|

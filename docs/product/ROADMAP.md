@@ -2,12 +2,12 @@
 
 2026-12-16 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
 **VRChat Desktop で確認したのは診断用 Shader です。製品ビルドの動作は未確認です。**
-[環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md) · [MMD・Unreal Engine などへの展開案](#4-他プラットフォームへの展開)
+[環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md) · [UE5・MMD の試作と今後](#4-他プラットフォームへの展開)
 
 ## 次に進める順序（提案）
 
 今回の修正前、`feature/vrchat-static-runtime`（`52c6eeb`）は `main`（`994db6f`）の 5 コミット先で、PC 向け静的経路と Head Chop 対策を含んでいました。
-ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。まず `feature/vrchat-static-runtime` をレビューし、`ef1da90` から分けた Unity 自動調整、UE5、MMD は個別に統合を判断します。
+ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。まず `feature/vrchat-static-runtime` をレビューし、`ef1da90` から分けた [Unity 自動調整](https://github.com/marc2825/Kakudoll/blob/feature/unity-auto-adjust/docs/product/AUTO_ADJUST.md)、UE5、MMD は個別に統合を判断します。
 [今回の修正](REVIEW_2026-12-13.md)は [Unity 5 構成の EditMode・PlayMode](../TESTING.md#最新の結果)で全件合格しました。製品の VRChat クライアントでの試験はこれからです。
 
 その後、[実アバター 3 体の比較シーン](../experiments/LOCAL_AVATAR_STATIC_CHECK.md)で、PC 向けの NDMF 処理と Unity 上の描画を確認しました。
@@ -129,37 +129,36 @@
 
 ### 3.6 画像・文章を使った編集支援
 
-`feature/unity-auto-adjust` では手動操作を維持したまま、選択中のキーに限って、プリセット、左右の輪郭合わせ、目標 PNG、定型的な日本語、任意のローカル LLM を試せる。候補は 1 回の操作で適用・Undo できる。[現在の対応範囲](AUTO_ADJUST.md)
+`feature/unity-auto-adjust` では手動を既定にして、選択中のキーでプリセット、左右の輪郭合わせ、目標 PNG（単色背景と閉じた線画を含む）、定型的な日本語、任意のローカル LLM を試せる。定型文と LLM の提案が違えば選択を求める。変更点を見てから適用でき、1 回の Undo で戻せる。[操作と検証結果](AUTO_ADJUST.md)
 
 | 優先 | 次に試すこと | 完了の目安 |
 |---|---|---|
 | 高 | 目標を人が描いたケースと誤補正を記録する | 回転・髪の遮蔽・意図的な左右差を含め、採用率、手直し量、別視点での悪化、手動と比べた時間を測る |
 | 高 | 複数ビューの整合、境界と奥行きの保護 | 正面・横・上下の目標を同じ形に反映し、別視点の輪郭、自己交差、表情やボーンの変形を確認する。改善しない場合は提案を保留する |
-| 高 | 文章の方向・数値の取り違えを減らす | 複数モデルと未知の日本語で否定文、複合指示、曖昧な表現を評価し、推測した値を適用前に比較できる |
+| 高 | 文章の対象・方向・数値の取り違えを減らす | 開発用の 25 文と別に、否定、複合指示、曖昧な表現を含む例文を用意する。全体と下側の幅の混同など、比較や保留をせずに誤った候補を出した割合も測る |
 | 中 | ローカルでの写真・イラストからの部位抽出 | 利用条件を確認したデータで目・口・輪郭を区別し、髪や手などで隠れた部位と信頼度が低い点は保留する。入力の修正もできる |
 | 中 | 隣接キーと Pitch の格子への展開 | 手動で作ったキーをロックし、補正前後の移り変わりを比較する。採用したキーだけ一括で戻せる |
 | 中 | モデル配布条件と実行環境の調査 | モデルなしで使える経路を保ち、必要容量、処理時間、外部送信の有無、学習素材の利用条件を明記する |
 
 ## 4. 他プラットフォームへの展開
 
-**将来の構想。各環境への出力・再生は未実装、未検証。** 当面は Unity 版の安定化と VRChat での製品検証を優先する。
-現在の Unity Editor の操作を保ち、一度作った正面・斜め・横顔の描き分けを、同じモデルの動画制作やゲームでも使えるようにする。
+Unity の編集手順を保ち、同じモデルの角度ごとの形状をほかの環境で使えるようにする。UE5 と MMD は別ブランチで試作した。どちらも対象は位置差分で、Unity 版の外観や法線の調整は移さない。VRChat の実機検証は §3.1 を参照。
 
-### 4.1 共通化する部分
+### 4.1 共通の入力
 
-- **編集データ**　[`.vlat.json` と必要に応じた `.vlat.bin`](../spec/02_FORMAT_SPEC.md) を共通の入力にする。[形式 v0.5](TRACK_SEMANTICS.md) では VRM 以外のモデルで `vrmVersion` を省略できる。
-- **角度と補間**　Unity に依存しない [VLat.Core](../../Packages/jp.vlat.core/Runtime/Core/Evaluation/) を参照実装にする。別言語で再実装する場合も、同じ頭部姿勢とカメラ位置から Yaw・Pitch、各キーの重み、頂点位置を比較できる試験データを用意する。
-- **モデル変換**　[Keyform の位置差分](KEYFORM_V0_2.md) はバインド時のメッシュ座標、視点は頭部座標で扱う。出力先ごとに軸・単位・ボーン・頂点番号を変換する。頂点の分割や並べ替えで対応を特定できない場合は、該当箇所を報告して誤適用を防ぐ。
+- [`.vlat.json` と `.vlat.bin`](../spec/02_FORMAT_SPEC.md) に、Unity から書き出す基準メッシュ `.kdmesh` を組み合わせる。形状とトポロジーの両方を照合する。変換元と変換先は同じモデルを用意する。元の頂点を含むファイルは公開しない。
+- [VLat.Core](../../Packages/jp.vlat.core/Runtime/Core/Evaluation/) の角度と補間を基準とする。メッシュの軸・単位・平行移動は頭部の視点の枠とは別に扱う。頂点を一意に対応付けられない場合は変換前に報告する。
+- 2 ブランチの共通部分は `f61b53d` の基準メッシュ出力と読み込み処理。軸変換も同じ実装を使う。`python3 scripts/run_license_free_checks.py` に各ブランチにある変換ツールの .NET 試験を含める。
 
-### 4.2 最初に試す順序（案）
+### 4.2 試作の到達点と次の確認
 
-| 順序 | 対象 | 試作内容 | 確認すること |
-|---|---|---|---|
-| 1 | Blender | Keyform をシェイプキーに変換し、Python で角度ごとの重みを適用する | 同じモデルの正面・斜め・横・上下で Unity と形状を比較し、左右反転や倍率のずれを検出する |
-| 2 | MMD の動画制作 | モデルの複製に [PMX の頂点モーフ](https://noname0310.github.io/babylon-mmd/docs/reference/understanding-mmd-behaviour/introduction-to-pmx-and-pmd/#vertex-morph)を追加する。頭部とカメラの動きから各フレームの重みを計算し、[VMD のモーフキー](https://noname0310.github.io/babylon-mmd/docs/reference/understanding-mmd-behaviour/introduction-to-vmd-and-vpd/#morph-keyframes)として書き出す | MMD で既存の表情と一緒に再生できる。カメラや頭部の動きを変えたらキーを再生成できる |
-| 3 | Unreal Engine 5 | まず単一カメラで頭部から見た視点を求め、Blueprint または C++ から [Morph Target](https://dev.epicgames.com/documentation/unreal-engine/morph-target-previewer?lang=en-US) の重みを更新する | カメラを自由に動かしても形状が追従し、補正範囲を出ると元に戻る。外観は Material で別途検証する |
+| 対象 | 実装と確認結果 | 次の完了条件 |
+|---|---|---|
+| [UE5 の導入と試験](https://github.com/marc2825/Kakudoll/tree/feature/ue5-foundation/platforms/ue5) | `feature/ue5-foundation` で `.kdu` 作成・インポート、複製の LOD 0 への Morph Target 追加、単一カメラと Blueprint からの再生。UE 5.8.4 の Editor と Game をビルドし、合成 4 プロファイルの 572 視点を比較。プレビュー用ワールドでカメラ追従、補正の解除を確認 | 実アバターでインポート・保存・再読み込み・パッケージ化を通す。視点に対する遅延、アニメーションや表情の併用、LOD 切替時の形状、描画負荷を測る |
+| [MMD の変換手順](https://github.com/marc2825/Kakudoll/tree/feature/mmd-foundation/platforms/mmd) | `feature/mmd-foundation` で PMX 2.0 / 2.1 の複製に頂点モーフを追加し、視点 CSV から VMD 0002 を作成。元の表情とモーションを保持し、カメラ変更後は VMD だけ再生成できる。合成モデルの両形式で別の読み込みライブラリにより 5 モーフ、各 605 キーを照合 | MMD 本体で表情・物理との合成とカメラ移動後の再出力を確認する。カメラ VMD の補間、IK と物理を反映した頭部姿勢を取り込んで CSV の手作業を減らす |
+| Blender | 構想段階。Keyform をシェイプキーに変換し Python で重みを適用 | 共通の合成モデルで正面・斜め・横・上下を Unity と比較し、軸の反転や倍率のずれを検出する |
 
-最初の比較には共通の合成モデルを使う。キーの位置、キー間、補正範囲の両端と範囲外で、変形対象の最大位置誤差と対象外の頂点の移動量を記録する。
+UE5 の試験で確認したのはメッシュのデータと評価した重みまで。MMD はファイルの読み書きと数値の確認まで。実際の画面での比較は、同じモデル・視点・姿勢で、キー上・キー間・範囲の端・範囲外を撮影し、対象外の頂点と既存の表情も合わせて検査する。
 
 ### 4.3 その先の検討候補
 

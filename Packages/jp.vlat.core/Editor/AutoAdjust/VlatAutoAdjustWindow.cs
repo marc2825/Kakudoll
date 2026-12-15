@@ -11,6 +11,8 @@ namespace VLat.Editor.Authoring
     internal sealed class VlatAutoAdjustWindow : EditorWindow
     {
         private static readonly string[] Modes = { "プリセット", "輪郭", "文章" };
+        private static readonly string[] Comparisons = { "候補", "調整前", "変更点" };
+        private static readonly string[] ContourComparisons = { "候補", "調整前", "変更点", "輪郭の差" };
         private static readonly string[] ContourModes = { "目標の PNG", "左を基準に右を合わせる", "右を基準に左を合わせる" };
         private static readonly string[] Presets = { "幅を狭く", "幅を広く", "下側を細く", "縦を短く", "縦を長く", "少し左へ", "少し右へ", "少し上へ", "少し下へ" };
         private static readonly VlatAdjustmentIntent[] Adjustments =
@@ -26,17 +28,23 @@ namespace VLat.Editor.Authoring
         [NonSerialized] private Action _refresh;
         [NonSerialized] private Action _manual;
         [NonSerialized] private Texture2D _mask;
+        [NonSerialized] private Texture2D _markers;
         [NonSerialized] private Texture2D _referenceImage;
         [NonSerialized] private bool _flatBackground;
         [NonSerialized] private RenderTexture _render;
+        [NonSerialized] private RenderTexture _original;
         [NonSerialized] private VlatContour _reference;
         [NonSerialized] private VlatAdjustmentIntent? _parsed;
+        [NonSerialized] private VlatAdjustmentIntent? _alternative;
+        [NonSerialized] private VlatAdjustmentIntent _initialIntent;
+        [NonSerialized] private bool _editAmounts;
         [NonSerialized] private bool _useModel;
         [NonSerialized] private Task<VlatAdjustmentIntent> _pending;
         [NonSerialized] private CancellationTokenSource _cancel;
-        [NonSerialized] private string _model = "qwen3:0.6b", _instruction = "";
+        [NonSerialized] private string _model = "qwen3:1.7b", _instruction = "";
         [NonSerialized] private string _error, _info;
         [NonSerialized] private int _mode, _preset, _contourMode;
+        [NonSerialized] private int _comparison;
         [NonSerialized] private float _strength = 100;
         [NonSerialized] private Vector2 _scroll;
 
@@ -47,12 +55,14 @@ namespace VLat.Editor.Authoring
             {
                 window.titleContent = new GUIContent("Kakudoll 自動調整");
                 window.minSize = new Vector2(390, 500);
-                window._edit = preview.BeginAutoAdjustment();
                 window._refresh = refresh;
                 window._manual = manual;
                 var camera = preview.GetCamera(VlatPreviewView.Main);
                 window._render = new RenderTexture(camera.pixelWidth, camera.pixelHeight, 24)
                     { hideFlags = HideFlags.HideAndDontSave };
+                window._original = new RenderTexture(camera.pixelWidth, camera.pixelHeight, 24)
+                    { hideFlags = HideFlags.HideAndDontSave };
+                window._edit = preview.BeginAutoAdjustment(window._original);
                 window.ShowUtility();
                 return window;
             }
@@ -91,24 +101,24 @@ namespace VLat.Editor.Authoring
             if (_edit.CanApply)
             {
                 EditorGUILayout.LabelField($"候補　{_edit.Changed:N0} 頂点　適用する強さ {_edit.Strength:P1}", EditorStyles.boldLabel);
-                if (_edit.Target != null)
+                if (_edit.Target != null) EditorGUILayout.LabelField($"輪郭の一致度（IoU）　{_edit.Before:P2} → {_edit.After:P2}");
+                _comparison = GUILayout.Toolbar(_comparison, _mask == null ? Comparisons : ContourComparisons);
+                if (_comparison == 2) EditorGUILayout.LabelField("橙は移動した頂点（裏側も含む）");
+                if (_comparison == 3) EditorGUILayout.LabelField("橙ははみ出し、水色は不足、白は一致");
+                var overhead = _mode == 0 ? 222 : 350;
+                var rect = GUILayoutUtility.GetRect(1, Mathf.Clamp(position.height - overhead, 190, 720), GUILayout.ExpandWidth(true));
+                if (_comparison == 3) GUI.DrawTexture(rect, _mask, ScaleMode.ScaleToFit, false);
+                else
                 {
-                    EditorGUILayout.LabelField($"輪郭の一致度（IoU）　{_edit.Before:P2} → {_edit.After:P2}");
-                    EditorGUILayout.LabelField("橙ははみ出し、水色は不足、白は一致");
+                    GUI.DrawTexture(rect, _comparison == 1 ? _original : _render, ScaleMode.ScaleToFit, false);
+                    if (_comparison == 2) GUI.DrawTexture(rect, _markers, ScaleMode.ScaleToFit);
                 }
-                var rect = GUILayoutUtility.GetRect(1, Mathf.Clamp(position.height - 365, 150, 480), GUILayout.ExpandWidth(true));
-                if (_mask != null)
-                {
-                    rect.width *= .5f;
-                    GUI.DrawTexture(new Rect(rect.xMax, rect.y, rect.width, rect.height), _mask, ScaleMode.ScaleToFit);
-                }
-                GUI.DrawTexture(rect, _render, ScaleMode.ScaleToFit, false);
             }
             EditorGUILayout.EndScrollView();
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("閉じて手動に戻る")) { _manual(); GUIUtility.ExitGUI(); }
-                using (new EditorGUI.DisabledScope(!_edit.CanApply || _pending != null))
+                using (new EditorGUI.DisabledScope(!CanApply))
                     if (GUILayout.Button("この候補を適用"))
                     {
                         Run(_edit.Apply);
@@ -184,11 +194,10 @@ namespace VLat.Editor.Authoring
             else EditorGUILayout.LabelField("通信なし。幅・高さ・あごの幅・左右・上下を「、」で区切って指定します。", EditorStyles.wordWrappedLabel);
             EditorGUILayout.LabelField("例　横幅を 5% 狭く、少し上へ");
             _instruction = GUILayout.TextArea(_instruction, 400, EditorStyles.textArea, GUILayout.MinHeight(42));
-            if (EditorGUI.EndChangeCheck()) { _parsed = null; ResetCandidate(); }
+            if (EditorGUI.EndChangeCheck()) ResetLanguage();
             if (GUILayout.Button(_useModel ? "Ollama で調整量を生成" : "文章から候補を作る"))
             {
-                ResetCandidate();
-                _parsed = null;
+                ResetLanguage();
                 if (_useModel)
                 {
                     _cancel = new CancellationTokenSource();
@@ -196,12 +205,76 @@ namespace VLat.Editor.Authoring
                 }
                 else if (VlatJapaneseAdjustment.TryParse(_instruction, out var intent))
                 {
-                    _parsed = intent;
-                    Run(Propose);
+                    Run(() => UseIntent(intent, null));
                 }
                 else _error = "指示を読み取れません。例のように方向と量（1～15%）を指定してください。";
             }
-            if (_parsed.HasValue) EditorGUILayout.LabelField(_parsed.Value.Description, EditorStyles.wordWrappedLabel);
+            if (NeedsChoice)
+            {
+                EditorGUILayout.HelpBox("定型文と LLM で結果が違います。どちらを試すか選んでください。", MessageType.Warning);
+                EditorGUILayout.LabelField(_alternative.Value.Description, EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("定型文の値で候補を作る")) ChooseIntent(true);
+                EditorGUILayout.LabelField(_initialIntent.Description, EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("LLM の値で候補を作る")) ChooseIntent(false);
+            }
+            else if (_parsed.HasValue) DrawAmounts();
+            else if (_useModel && _error != null && VlatJapaneseAdjustment.TryParse(_instruction, out var fallback) &&
+                     GUILayout.Button("通信せず定型文で試す"))
+                Run(() => UseIntent(fallback, null));
+        }
+
+        internal bool NeedsChoice => _mode == 2 && _alternative.HasValue && !_parsed.HasValue;
+        internal bool CanApply => _edit != null && _edit.CanApply && _pending == null && !NeedsChoice;
+
+        private void ResetLanguage()
+        {
+            _alternative = _parsed = null;
+            ResetCandidate();
+        }
+
+        internal void UseIntent(VlatAdjustmentIntent intent, string modelInstruction)
+        {
+            _mode = 2;
+            ResetLanguage();
+            _initialIntent = intent;
+            if (modelInstruction != null && VlatJapaneseAdjustment.TryParse(modelInstruction, out var local) &&
+                !local.Equals(intent))
+            {
+                _alternative = local;
+                return;
+            }
+            if (modelInstruction != null) VlatOllamaAdjustment.CheckAmounts(modelInstruction, intent);
+            _parsed = intent;
+            Propose();
+        }
+
+        internal void ChooseIntent(bool useTemplate)
+        {
+            if (!NeedsChoice) return;
+            _parsed = useTemplate ? _alternative.Value : _initialIntent;
+            Run(Propose);
+        }
+
+        private void DrawAmounts()
+        {
+            var value = _parsed.Value;
+            EditorGUILayout.LabelField(value.Description, EditorStyles.wordWrappedLabel);
+            _editAmounts = EditorGUILayout.Foldout(_editAmounts, "数値を調整（通信なし）", true);
+            if (!_editAmounts) return;
+            var next = new VlatAdjustmentIntent(
+                EditorGUILayout.IntSlider("幅（%）", value.Width, -15, 15),
+                EditorGUILayout.IntSlider("高さ（%）", value.Height, -15, 15),
+                EditorGUILayout.IntSlider("下側の幅（%）", value.LowerWidth, -15, 15),
+                EditorGUILayout.IntSlider("右へ（負で左）", value.Right, -15, 15),
+                EditorGUILayout.IntSlider("上へ（負で下）", value.Up, -15, 15));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(_alternative.HasValue ? "LLM の値にする" : "生成時の値に戻す")) next = _initialIntent;
+                if (_alternative.HasValue && GUILayout.Button("定型文の値にする")) next = _alternative.Value;
+            }
+            if (next.Equals(value)) return;
+            _parsed = next;
+            ResetCandidate();
         }
 
         private void Update()
@@ -212,26 +285,27 @@ namespace VLat.Editor.Authoring
             _pending = null;
             _cancel.Dispose();
             _cancel = null;
-            Run(() => { _parsed = task.GetAwaiter().GetResult(); Propose(); });
+            Run(() => UseIntent(task.GetAwaiter().GetResult(), _instruction));
             Repaint();
         }
 
-        private void Propose()
+        internal void Propose()
         {
             ResetCandidate();
             if (_mode == 1) _edit.Fit(_contourMode == 0 ? _reference : _edit.Source.Mirror(_contourMode == 1), _strength / 100);
             else _edit.Propose(_mode == 0 ? Adjustments[_preset] : _parsed.Value, _strength / 100);
-            if (_mode == 2 && _useModel && VlatJapaneseAdjustment.TryParse(_instruction, out var local) && !local.Equals(_parsed.Value))
-                _info = "LLM と定型文の解釈が違います。方向と数値を確認してください。定型文では " + local.Description;
             _edit.Render(_render);
+            _markers = VlatContourPng.Markers(_edit);
             if (_mode == 1) _mask = VlatContourPng.Texture(_edit.Candidate, _edit.Target);
         }
 
         private void ResetCandidate()
         {
             _error = _info = null;
+            _comparison = 0;
             _edit.Invalidate();
             if (_mask != null) DestroyImmediate(_mask);
+            if (_markers != null) DestroyImmediate(_markers);
         }
 
         private void Run(Action action)
@@ -264,8 +338,10 @@ namespace VLat.Editor.Authoring
             _edit?.Dispose();
             _edit = null;
             if (_mask != null) DestroyImmediate(_mask);
+            if (_markers != null) DestroyImmediate(_markers);
             if (_referenceImage != null) DestroyImmediate(_referenceImage);
             if (_render != null) DestroyImmediate(_render);
+            if (_original != null) DestroyImmediate(_original);
         }
     }
 }

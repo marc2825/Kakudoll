@@ -52,11 +52,23 @@ namespace VLat.Tests.Edit
                 for (var i = 0; i < 4; i++) yield return null;
                 Capture(window, "03-key-selected", shots);
                 window.rootVisualElement.Q<Toggle>("geometry-selection-toggle").value = true;
-                PrepareUiSelection(p, 30);
+                PrepareUiSelection(window, 30);
                 for (var i = 0; i < 4; i++) yield return null;
+                Assert.That(window.rootVisualElement.Q<Button>("keyform-auto-adjust").enabledInHierarchy, Is.True);
                 Capture(window, "04-vertex-selection", shots);
-                window.rootVisualElement.Q<Toggle>("keyform-drag-toggle").value = true;
+                var before = s.ContentFingerprint;
+                Click(window, "keyform-auto-adjust");
                 for (var i = 0; i < 4; i++) yield return null;
+                var adjustments = Resources.FindObjectsOfTypeAll<VlatAutoAdjustWindow>();
+                Assert.That(adjustments.Length, Is.EqualTo(1));
+                adjustments[0].Propose();
+                adjustments[0].Repaint();
+                for (var i = 0; i < 4; i++) yield return null;
+                Capture(adjustments[0], "04b-auto-adjust", shots);
+                Click(window, "keyform-manual-adjust");
+                for (var i = 0; i < 4; i++) yield return null;
+                Assert.That(s.ContentFingerprint, Is.EqualTo(before));
+                Assert.That(window.CurrentTool, Is.EqualTo(VlatEditorTool.Move));
                 Capture(window, "05-drag-mode", shots);
                 window.SetTool(VlatEditorTool.View);
                 window.rootVisualElement.Q<FloatField>("preview-yaw").value = 65;
@@ -68,14 +80,15 @@ namespace VLat.Tests.Edit
         }
 
         // 編集ビューの大きさはWindowで変わるので、実際の画像の中央を四角で囲んで選ぶ（PrepareBenchSelectionは256px前提）。
-        private static void PrepareUiSelection(VlatPreviewController p, int pixels)
+        private static void PrepareUiSelection(VlatEditorWindow window, int pixels)
         {
+            var p = window.PreviewController;
             var texture = p.GetTexture(VlatPreviewView.Main);
             var center = new Vector2(texture.width * .5f, texture.height * .5f);
             p.SetVertexVisibilityMode(VlatVertexVisibilityMode.SelectThrough); p.SetVertexSoftRadius(.035f);
             p.SetVertexSelectionTool(VlatVertexSelectionTool.Rectangle); p.RenderIfNeeded();
-            p.BeginVertexSelection(center - Vector2.one * pixels, VlatVertexSelectionOperation.Replace);
-            p.EndVertexSelection(center + Vector2.one * pixels);
+            VlatKeyformDragWindowTests.SendPointer(window, EventType.MouseDown, center - Vector2.one * pixels);
+            VlatKeyformDragWindowTests.SendPointer(window, EventType.MouseUp, center + Vector2.one * pixels);
             Assert.That(p.VertexSelection.SelectedCount, Is.GreaterThan(0), p.VertexSelectionDiagnostic);
         }
 

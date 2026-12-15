@@ -5,7 +5,7 @@ namespace VLat.Editor.Authoring
 {
     internal sealed partial class VlatPreviewController
     {
-        internal VlatAutoAdjustment BeginAutoAdjustment()
+        internal VlatAutoAdjustment BeginAutoAdjustment(RenderTexture initial = null)
         {
             if (IsDragging || !_geometrySelectionEnabled || _dragSession == null || _document != _dragSession.Document ||
                 _editingKey < 0 || _selectedKeyformGroup < 0 || _keyformPreview == null ||
@@ -18,7 +18,11 @@ namespace VLat.Editor.Authoring
 
             var gesture = new VlatKeyformDragGesture(_document, _selectedKeyformGroup, _editingKey, _avatar.transform,
                 _head, renderer, target.SourceMesh, _cameras[0], _vertexSelection, Vector2.zero);
-            try { return new VlatAutoAdjustment(this, gesture); }
+            try
+            {
+                if (initial != null) RenderAutoAdjustment(gesture, initial);
+                return new VlatAutoAdjustment(this, gesture);
+            }
             catch { gesture.Dispose(); throw; }
         }
 

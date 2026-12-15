@@ -10,13 +10,33 @@ namespace VLat.Editor.Authoring
         private const int MaxBytes = 8 * 1024 * 1024;
         private static readonly byte[] Header = { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82 };
 
-        internal static Texture2D Texture(VlatContour contour, VlatContour target = null)
+        internal static Texture2D Texture(VlatContour contour, VlatContour target = null) =>
+            Texture(contour.Width, contour.Height, contour.Pixels(target));
+
+        internal static Texture2D Markers(VlatAutoAdjustment edit)
         {
-            var image = new Texture2D(contour.Width, contour.Height, TextureFormat.RGBA32, false)
+            var width = edit.Source.Width;
+            var height = edit.Source.Height;
+            var colors = new Color32[width * height];
+            foreach (var p in edit.MovedPoints)
+            {
+                if (!(p.x >= 0 && p.y >= 0 && p.x < width && p.y < height)) continue;
+                var x = (int)p.x;
+                var y = (int)p.y;
+                for (var row = Math.Max(0, y - 1); row <= Math.Min(height - 1, y + 1); row++)
+                for (var col = Math.Max(0, x - 1); col <= Math.Min(width - 1, x + 1); col++)
+                    colors[row * width + col] = new Color32(255, 145, 30, 230);
+            }
+            return Texture(width, height, colors);
+        }
+
+        private static Texture2D Texture(int width, int height, Color32[] colors)
+        {
+            var image = new Texture2D(width, height, TextureFormat.RGBA32, false)
                 { hideFlags = HideFlags.HideAndDontSave };
             try
             {
-                image.SetPixels32(contour.Pixels(target));
+                image.SetPixels32(colors);
                 image.Apply();
                 return image;
             }
