@@ -26,6 +26,8 @@ namespace VLat.Editor.Authoring
         [NonSerialized] private Action _refresh;
         [NonSerialized] private Action _manual;
         [NonSerialized] private Texture2D _mask;
+        [NonSerialized] private Texture2D _referenceImage;
+        [NonSerialized] private bool _flatBackground;
         [NonSerialized] private RenderTexture _render;
         [NonSerialized] private VlatContour _reference;
         [NonSerialized] private VlatAdjustmentIntent? _parsed;
@@ -130,7 +132,12 @@ namespace VLat.Editor.Authoring
                 EditorGUILayout.HelpBox("パーツの輪郭から中心を推定します。正面から見て直す側の頂点を選んでください。左右は画面上の向きです。", MessageType.Info);
                 return;
             }
-            EditorGUILayout.LabelField("対象パーツだけの輪郭を、黒い背景に白、または透明な背景に不透明で描きます。", EditorStyles.wordWrappedLabel);
+            EditorGUI.BeginChangeCheck();
+            _flatBackground = EditorGUILayout.ToggleLeft("単色背景のカラー画像・閉じた線画から輪郭を抽出", _flatBackground);
+            if (EditorGUI.EndChangeCheck()) ClearReference();
+            EditorGUILayout.LabelField(_flatBackground
+                ? "不透明な PNG の端から背景色を判定します。対象の外周を閉じ、四辺に同じ色の余白を残してください。"
+                : "対象パーツだけの輪郭を、黒い背景に白、または透明な背景に不透明で描きます。", EditorStyles.wordWrappedLabel);
             if (GUILayout.Button("この視点のひな形を新規保存…"))
             {
                 var path = EditorUtility.SaveFilePanel("新しい名前で保存", "", "Kakudoll-mask", "png");
@@ -145,12 +152,24 @@ namespace VLat.Editor.Authoring
                 var path = EditorUtility.OpenFilePanel("目標の輪郭を選ぶ", "", "png");
                 if (!string.IsNullOrEmpty(path)) Run(() =>
                 {
-                    ResetCandidate();
-                    _reference = null;
-                    _reference = VlatContourPng.Load(path, _edit.Source.Width, _edit.Source.Height);
-                    _info = "目標の輪郭を読み込みました。";
+                    ClearReference();
+                    var target = VlatContourPng.Load(path, _edit.Source.Width, _edit.Source.Height, _flatBackground);
+                    _referenceImage = VlatContourPng.Texture(target);
+                    _reference = target;
                 });
             }
+            if (_referenceImage != null && !_edit.CanApply)
+            {
+                EditorGUILayout.LabelField("読み込んだ輪郭（白が目標）");
+                GUI.DrawTexture(GUILayoutUtility.GetRect(1, 112, GUILayout.ExpandWidth(true)), _referenceImage, ScaleMode.ScaleToFit);
+            }
+        }
+
+        private void ClearReference()
+        {
+            ResetCandidate();
+            _reference = null;
+            if (_referenceImage != null) DestroyImmediate(_referenceImage);
         }
 
         private void DrawLanguage()
@@ -245,6 +264,7 @@ namespace VLat.Editor.Authoring
             _edit?.Dispose();
             _edit = null;
             if (_mask != null) DestroyImmediate(_mask);
+            if (_referenceImage != null) DestroyImmediate(_referenceImage);
             if (_render != null) DestroyImmediate(_render);
         }
     }

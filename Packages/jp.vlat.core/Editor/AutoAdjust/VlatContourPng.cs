@@ -36,15 +36,15 @@ namespace VLat.Editor.Authoring
             finally { Object.DestroyImmediate(image); }
         }
 
-        internal static VlatContour Load(string path, int width, int height)
+        internal static VlatContour Load(string path, int width, int height, bool flatBackground = false)
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (file.Length > MaxBytes) throw new ArgumentException("8 MiB 以下の PNG を選んでください。");
             using var reader = new BinaryReader(file);
-            return Decode(reader.ReadBytes((int)file.Length), width, height);
+            return Decode(reader.ReadBytes((int)file.Length), width, height, flatBackground);
         }
 
-        internal static VlatContour Decode(byte[] bytes, int width, int height)
+        internal static VlatContour Decode(byte[] bytes, int width, int height, bool flatBackground = false)
         {
             if (bytes == null || bytes.Length < 33 || bytes.Length > MaxBytes)
                 throw new ArgumentException("8 MiB 以下の PNG を選んでください。");
@@ -65,7 +65,8 @@ namespace VLat.Editor.Authoring
                 if (!image.LoadImage(bytes) || image.width != w || image.height != h)
                     throw new ArgumentException("PNG を読み込めません。");
                 var colors = image.GetPixels32();
-                var alpha = Array.Exists(colors, color => color.a < 128);
+                if (flatBackground) MarkExterior(colors, w, h);
+                var alpha = flatBackground || Array.Exists(colors, color => color.a < 128);
                 var pixels = new bool[width * height];
                 for (var y = 0; y < height; y++)
                 for (var x = 0; x < width; x++)
@@ -78,6 +79,57 @@ namespace VLat.Editor.Authoring
                 return result;
             }
             finally { Object.DestroyImmediate(image); }
+        }
+
+        // 縮小の前に、外周と同じ色で四近傍がつながる領域だけを背景にする。
+        // 元ファイルには触れず、GetPixels32 で得たコピーの alpha を訪問済みの印に使う。
+        private static void MarkExterior(Color32[] colors, int width, int height)
+        {
+            if (width < 3 || height < 3 || Array.Exists(colors, c => c.a != 255))
+                throw new ArgumentException("単色背景には不透明な PNG を指定してください。透過 PNG はチェックを外して開けます。");
+            int r = 0, g = 0, b = 0;
+            void Border(Action<Color32> visit)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    visit(colors[x]);
+                    visit(colors[(height - 1) * width + x]);
+                }
+                for (var y = 1; y < height - 1; y++)
+                {
+                    visit(colors[y * width]);
+                    visit(colors[y * width + width - 1]);
+                }
+            }
+            Border(c => { r += c.r; g += c.g; b += c.b; });
+            var count = (width + height - 2) * 2;
+            r /= count; g /= count; b /= count;
+            bool Near(Color32 c, int tolerance) => Math.Abs(r - c.r) <= tolerance &&
+                Math.Abs(g - c.g) <= tolerance && Math.Abs(b - c.b) <= tolerance;
+            Border(c =>
+            {
+                if (!Near(c, 12))
+                    throw new ArgumentException("画像の端を単色の余白にしてください。対象に端が接しているか、背景が均一ではありません。");
+            });
+
+            var queue = new int[colors.Length];
+            var end = 0;
+            void Offer(int i)
+            {
+                if (colors[i].a == 0 || !Near(colors[i], 24)) return;
+                colors[i].a = 0;
+                queue[end++] = i;
+            }
+            Offer(0);
+            for (var head = 0; head < end; head++)
+            {
+                var i = queue[head];
+                var x = i % width;
+                if (x > 0) Offer(i - 1);
+                if (x + 1 < width) Offer(i + 1);
+                if (i >= width) Offer(i - width);
+                if (i + width < colors.Length) Offer(i + width);
+            }
         }
     }
 }

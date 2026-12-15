@@ -118,6 +118,39 @@ namespace VLat.Tests.Edit
             finally { Object.DestroyImmediate(texture); if (File.Exists(path)) File.Delete(path); }
         }
 
+        /// <summary>外周とつながった色だけを取り除き、縮小時にも 1 px の線で囲った内側を残します。</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Png_FlatBackgroundAndClosedLine(bool lineOnly)
+        {
+            var image = new Texture2D(256, 256, TextureFormat.RGBA32, false);
+            try
+            {
+                var background = new Color32(245, 238, 249, 255);
+                var colors = Enumerable.Repeat(background, 256 * 256).ToArray();
+                for (var y = 34; y < 118; y++)
+                for (var x = 44; x < 156; x++)
+                    if (!lineOnly || x == 44 || x == 155 || y == 34 || y == 117)
+                        colors[y * 256 + x] = x < 100 ? new Color32(18, 86, 172, 255) : new Color32(250, 179, 141, 255);
+                image.SetPixels32(colors);
+                image.Apply();
+                var target = VlatContourPng.Decode(image.EncodeToPNG(), 128, 128, true);
+                Assert.That(RectMask(22, 17, 56, 42).Overlap(target), Is.EqualTo(1));
+
+                colors[5] = new Color32(0, 0, 0, 255);
+                image.SetPixels32(colors);
+                image.Apply();
+                var touchesEdge = image.EncodeToPNG();
+                Assert.Throws<ArgumentException>(() => VlatContourPng.Decode(touchesEdge, 128, 128, true));
+                colors[5] = new Color32(0, 0, 0, 0);
+                image.SetPixels32(colors);
+                image.Apply();
+                var transparent = image.EncodeToPNG();
+                Assert.Throws<ArgumentException>(() => VlatContourPng.Decode(transparent, 128, 128, true));
+            }
+            finally { Object.DestroyImmediate(image); }
+        }
+
         /// <summary>選択キーを実際に変形して表示するまで原本・文書・比較カメラの状態を維持します。</summary>
         [TestCase(true)]
         [TestCase(false)]
