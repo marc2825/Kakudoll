@@ -10,12 +10,13 @@ internal static class ExampleModel
     internal static byte[] Make(Vector3[] positions, bool pmx21 = false, int width = 1, int morphs = 1,
         string existingName = "元の表情", bool extended = false, bool? utf8 = null, byte materialFlags = 1,
         bool withHead = false, bool withPhysics = false, bool fourWeights = false,
-        int? morphWidth = null, bool group = false, int? groupTarget = null, bool twoParts = false)
+        int? morphWidth = null, bool group = false, int? groupTarget = null, bool twoParts = false,
+        string secondMaterial = null, float partOffset = 12)
     {
         if (twoParts)
         {
             if (withPhysics) throw new ArgumentException("Use separate test fixtures.");
-            positions = [.. positions, .. positions.Select(p => p + new Vector3(12, 0, 0))];
+            positions = [.. positions, .. positions.Select(p => p + new Vector3(partOffset, 0, 0))];
         }
         if (withPhysics)
         {
@@ -63,9 +64,19 @@ internal static class ExampleModel
             foreach (var index in new[] { 4, 6, 5, 5, 6, 7 }) Index(index);
         if (withPhysics) { Index(4); Index(6); Index(5); }
         w.Write(0); // テクスチャ
-        w.Write(1); Text("面"); Text("Surface");
-        Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(materialFlags);
-        Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(indexCount);
+        w.Write(secondMaterial == null ? 1 : 2);
+        void Material(string name, string english, int count)
+        {
+            Text(name); Text(english);
+            Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(materialFlags);
+            Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(count);
+        }
+        if (secondMaterial == null) Material("面", "Surface", indexCount);
+        else
+        {
+            Material("左", "Left", indexCount / 2);
+            Material(secondMaterial, "Right", indexCount / 2);
+        }
         w.Write(withPhysics ? 3 : withHead ? 2 : 1); Text("センター"); Text("Root");
         Point(Vector3.Zero); Index(-1); w.Write(0);
         w.Write((ushort)(extended ? 0x2f3f : 0x1e));

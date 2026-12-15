@@ -68,7 +68,9 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | `--first-frame` / `--last-frame` | カメラ入力時にベイクする区間。両端を含む。既定は 0 からカメラと頭部（親を含むボーンのキーまたは実測 CSV）の最終フレームのうち遅い方まで |
 | `--axes` | PMX の X,Y,Z の順に Unity の元の軸を符号付きで指定。例の `x,y,-z` は Z だけ反転。`auto` では頂点位置から判定 |
 | `--fit` | 軸・倍率・原点を頂点位置から推定。`--axes` の指定は任意。`--scale` と `--offset` は省略する |
-| `--anchors` | `--fit` の推定に使う対応点の CSV。見出しは `source,target`。両方とも 0 起点。`--allow-extra-vertices` と `--fit` を使う場合に必要。`--map` とは併用不可 |
+| `--anchors` | `--fit` の推定に使う対応点の CSV。見出しは `source,target`。両方とも 0 起点。`--allow-extra-vertices` と `--fit` を使い、材質を指定しない場合に必要。`--map` とは併用不可 |
+| `--list-materials` | `--model` だけを添えて、日本語の材質名と三角形数を表示する。ファイルは作らない |
+| `--material` | PMX の材質名（日本語欄）で対象を絞る。複数ある場合は `--material 顔 --material まつげ` のように繰り返す |
 | `--scale` | メッシュの座標と差分に掛ける正の倍率 |
 | `--offset` | 軸と倍率を反映した位置に足す PMX 座標。既定は `0,0,0`。差分には足さない |
 | `--tolerance` | 照合する PMX 座標の許容差。各軸で既定 0.0001。大きくすると誤対応の可能性がある |
@@ -90,7 +92,18 @@ QDEF、頂点カラー・点・線描画、フリップ・インパルスモー�
 
 **倍率や原点が分からないとき**　入力と PMX で同じ範囲の形状を使う場合は、`--axes`、`--scale`、`--offset` をまとめて `--fit` に置き換えます。対称な形状で複数の向きが残る場合は `--fit --axes x,y,-z` のように向きだけ指定できます。推定値を表示した後に、通常の頂点照合を行います。
 
-顔だけを全身に合わせるような場合は、パーツ内で互いに離れた数点の対応を `--anchors` で渡します。次の例では `anchors.csv` の 3 組で倍率などを決め、表にない 4 点目も照合し、剛体付きの三角形は補正から除きます。
+**材質単位でパーツを分けるとき**　顔と髪が同じ座標に重なる場合などは、まず材質名を調べます。次の例では 2 枚のプレートのうち右だけを対象にします。
+
+```sh
+dotnet run --project platforms/mmd -- --model artifacts/mmd-example/panels.pmx --list-materials
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/panels.pmx --material 右 --fit --axes x,y,-z --poses artifacts/mmd-example/views.csv --part 2 --output panel-right
+```
+
+この例では右の 4 頂点から `--scale 10 --offset 12,10,0` を求めます。指定した材質の面が参照する頂点だけが対象です。選択範囲と基準メッシュの範囲を合わせてください。対応表を渡すときは、`--anchors` と `--map` のどちらでも元の PMX 全体の頂点番号を使います。`--map` の出力先が選択外にある場合や、同名の材質が複数ある場合は中止します。
+
+同じ位置の別頂点は材質で分離できます。動かす頂点そのものを対象外の材質と共有している場合は、頂点番号を表示して中止します。一緒に動かすならその材質も追加し、独立させるなら元モデルの複製で頂点を分割してください。材質を指定した結果を `--vmd-only` で撮り直すときも同じ対象を指定します。
+
+**材質でパーツを分けられないとき**　パーツ内で互いに離れた数点の対応を `--anchors` で渡します。次の例では `anchors.csv` の 3 組で倍率などを決め、表にない 4 点目も照合し、剛体付きの三角形は補正から除きます。
 
 ```sh
 dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/physics.pmx --motion artifacts/mmd-example/motion.vmd --camera artifacts/mmd-example/camera.vmd --fit --anchors artifacts/mmd-example/anchors.csv --allow-extra-vertices --output calibrated --dry-run
@@ -100,7 +113,7 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 
 軸の向きが分からない場合は、`--axes auto --dry-run` を使えます。倍率と原点は指定したまま、符号と軸の順序を組み合わせた 48 通りを調べます。基準メッシュの全頂点（`--map` があれば指定した組）が一致する向きが 1 つに決まると、次回使える `--axes` の値を表示します。表裏を区別できない平面や左右対称のモデルでは決められないことがあります。例のプレートも上下が対称なので、上のコマンド通りに軸を指定してください。判定後も通常の頂点照合を実施します。
 
-頂点数が等しく、差分が一意に決まる場合は、入力と PMX の並びが違っても近接する座標を照合します。顔と体を結合したモデルや UV 分割には `--allow-extra-vertices` を使えます。位置が重なる別パーツも動くため、同じ位置の頂点を区別するときは `--map` を使ってください。1 つの元頂点を複数行に指定すると分割先すべてに差分を配ります。複数の元頂点を 1 つの出力に割り当てたり、補正対象を省略したりすることはできません。表の各組の座標も照合します。縮尺の不一致や、符号付きの軸入れ替えで表せない回転はモデル側で解決してください。
+頂点数が等しく、差分が一意に決まる場合は、入力と PMX の並びが違っても近接する座標を照合します。顔と体を結合したモデルや UV 分割には `--allow-extra-vertices` を使えます。位置が重なる別パーツも動くため、同じ位置の頂点を区別するときは `--material` または `--map` を使ってください。1 つの元頂点を複数行に指定すると分割先すべてに差分を配ります。複数の元頂点を 1 つの出力に割り当てたり、補正対象を省略したりすることはできません。表の各組の座標も照合します。縮尺の不一致や、符号付きの軸入れ替えで表せない回転はモデル側で解決してください。
 
 `--allow-extra-vertices` では近い位置に異なる補正があっても、別の補正の候補が最近点の 4 倍より遠いときは区別します。距離には XYZ の差の絶対値の最大値を使います。同位置で異なる補正や、距離差が小さい場合は引き続き `--map` が必要です。
 
@@ -163,6 +176,8 @@ dotnet test platforms/mmd/Tests
 ファイル単位の検査で、`--replace-range` の例の 105 件が全区間を撮り直した場合と一致し、対象外の 503 件とボーンなどのデータが元のバイト列のまま残ることも確認しました。
 
 別途、ローカルの市販 3 モデルから抽出した頂点と三角形で数値試験用 PMX を組み立て、頂点の順序を反転して別パーツを追加しました。独立した読み込みライブラリで合計 27,241 件の位置差分と各 121 フレームの重みを確認しています。`--axes auto` と 6 組の対応点を使った `--fit` は、どちらも 3 例すべてで手動指定と PMX・VMD の全バイトが一致しました。製品に付属する PMX での試験や、実リグの物理再現は含みません。素材は同梱しません。
+
+さらに、同じ 3 モデルのサブメッシュを個別の材質として記録し、別材質の三角形を同じ位置に重ねました。`--material`、`--fit`、`--allow-extra-vertices` の併用で、追加した三角形を動かさず全 27,241 件の位置差分を再現しました。対応点の指定は不要でした。
 
 追加の独立検証には Node.js 24 と別の一時フォルダーを使えます。例で作った PMX と VMD の頂点差分と全 605 キーを読み直します。カメラを使う例の `tracking.pmx` を `many21.pmx` に替えて `--qdef-as-bdef4 --output many-new` で生成した場合、下のコマンドの末尾に `artifacts/mmd-example/many-new` を追加すると、既存 128 モーフ、番号幅、4 ボーンの番号とウェイトも検査します。
 

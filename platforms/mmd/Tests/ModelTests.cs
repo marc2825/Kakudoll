@@ -11,6 +11,58 @@ public sealed class ModelTests
 {
     private static readonly Coordinates Identity = new("x,y,z", "1", "0,0,0");
 
+    /// <summary>位置が完全に重なる 2 材質を全体の頂点番号で分離し、複数選択と対応表も確認します。</summary>
+    [Test]
+    public void MaterialFilter([Values(1, 2, 4)] int width, [Values] bool version21)
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var file = ExampleModel.Make(ShapeFixture.Points, version21, width, twoParts: true, secondMaterial: "右", partOffset: 0);
+        var model = new PmxModel(file);
+        var selection = model.SelectMaterials(new HashSet<string> { "右" });
+        Assert.That(selection.Count, Is.EqualTo(4));
+        var list = VertexTransfer.Map(source, model.Positions, Identity, .0001f, selection: selection);
+        Assert.That(list[0].Offsets.Select(p => p.Index), Is.EqualTo(new[] { 4, 7 }));
+        var all = model.SelectMaterials(new HashSet<string> { "左", "右" });
+        var both = VertexTransfer.Map(source, model.Positions, Identity, .0001f, allowExtraVertices: true, selection: all);
+        Assert.That(both[0].Offsets.Select(p => p.Index), Is.EqualTo(new[] { 0, 3, 4, 7 }));
+        var table = Path.Combine(f.DirectoryName, "map.csv");
+        File.WriteAllText(table, "source,target\n0,4\n3,7\n");
+        var mapped = VertexTransfer.Map(source, model.Positions, Identity, .0001f, table, selection: selection);
+        Assert.That(mapped[0].Offsets, Is.EqualTo(list[0].Offsets));
+        File.WriteAllText(table, "source,target\n0,0\n3,7\n");
+        Assert.Throws<InvalidDataException>(() =>
+            VertexTransfer.Map(source, model.Positions, Identity, .0001f, table, selection: selection));
+        using var encoded = new MemoryStream();
+        model.Write(encoded, list);
+        var baked = new PmxModel(encoded.ToArray());
+        Assert.That(baked.Materials, Is.EqualTo(model.Materials));
+        baked.RequireBaked(list);
+    }
+
+    /// <summary>対象外の面も動く指定では、共有頂点を示して止めます。</summary>
+    [Test]
+    public void SharedMaterialVertex()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var bytes = ExampleModel.Make(ShapeFixture.Points, twoParts: true, secondMaterial: "右", partOffset: 0);
+        var index = bytes.AsSpan().IndexOf(new byte[] { 0, 2, 1, 1, 2, 3, 4, 6, 5, 5, 6, 7 });
+        Assert.That(index, Is.GreaterThan(0));
+        bytes[index + 6] = 0;
+        var model = new PmxModel(bytes);
+        var left = model.SelectMaterials(new HashSet<string> { "左" });
+        Assert.That(Assert.Throws<InvalidDataException>(() =>
+            VertexTransfer.Map(source, model.Positions, Identity, .0001f, selection: left)).Message, Does.Contain("頂点 0"));
+        var all = model.SelectMaterials(new HashSet<string> { "左", "右" });
+        Assert.That(all.Count, Is.EqualTo(7));
+        Assert.DoesNotThrow(() =>
+            VertexTransfer.Map(source, model.Positions, Identity, .0001f, allowExtraVertices: true, selection: all));
+        Assert.Throws<InvalidDataException>(() => model.SelectMaterials(new HashSet<string> { "Left" }));
+        var duplicate = new PmxModel(ExampleModel.Make(ShapeFixture.Points, twoParts: true, secondMaterial: "左"));
+        Assert.Throws<InvalidDataException>(() => duplicate.SelectMaterials(new HashSet<string> { "左" }));
+    }
+
     /// <summary>並びが違っても全 48 通りで軸、倍率、原点を区別します。</summary>
     [Test]
     public void FitScaleAndOrigin()

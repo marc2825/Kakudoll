@@ -10,6 +10,9 @@ internal sealed class PmxModel
     private readonly bool version21;
     private readonly Encoding encoding;
     private readonly int extraUv, vertex, texture, material, bone, morph, rigid;
+    private readonly int faceStart;
+    private readonly List<(string Name, int Count)> surfaces = [];
+    internal IReadOnlyList<(string Name, int Count)> Materials => surfaces;
     private readonly int morphStart, morphCount, displayStart, displayCount, displayEnd;
     private static readonly Encoding MmdEncoding = new UnicodeEncoding(false, false, true);
     // 読み込み時に書き換え候補をファイル順に控える。それ以外の領域はバイト列のまま保持する。
@@ -83,11 +86,12 @@ internal sealed class PmxModel
 
         var faces = r.Count(vertex);
         if (faces == 0 || faces % 3 != 0) throw new InvalidDataException("三角形の頂点数が不正です。");
+        faceStart = r.Position;
         for (var i = 0; i < faces; i++) VertexIndex();
         for (var n = r.Count(4); n > 0; n--) Text();
         for (var n = r.Count(83); n > 0; n--)
         {
-            Text(); Text();
+            var name = Text(); Text();
             r.Take(44);
             if ((r.Byte() & 0xe0) != 0) requires21.Add("材質の頂点カラー、点または線描画");
             r.Take(20 + 2 * texture);
@@ -96,6 +100,7 @@ internal sealed class PmxModel
             Text();
             var count = r.Int32();
             if (count < 0 || count % 3 != 0 || count > faces) throw new InvalidDataException("材質の三角形数が不正です。");
+            surfaces.Add((name, count));
             faces -= count;
         }
         if (faces != 0) throw new InvalidDataException("材質ごとの三角形数が一致しません。");
@@ -124,6 +129,28 @@ internal sealed class PmxModel
         displayEnd = r.Position;
         Physics();
         r.End();
+    }
+
+    // 同じ位置の別頂点は分離できるが、複数の材質に属する同一の頂点は分離できない。
+    internal MaterialVertices SelectMaterials(IReadOnlySet<string> requested)
+    {
+        var flags = new byte[Positions.Length];
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var r = new BinaryInput(data);
+        r.Take(faceStart);
+        foreach (var (name, count) in surfaces)
+        {
+            var selected = requested.Contains(name);
+            if (selected && !found.Add(name))
+                throw new InvalidDataException($"同名の材質が複数あります。「{name}」を特定できません。");
+            if (selected && count == 0) throw new InvalidDataException($"材質「{name}」に面がありません。");
+            var flag = (byte)(selected ? 1 : 2);
+            for (var i = 0; i < count; i++) flags[r.Index(vertex, true)] |= flag;
+        }
+        foreach (var name in requested)
+            if (!found.Contains(name)) throw new InvalidDataException($"材質「{name}」が見つかりません。--list-materials で確認してください。");
+        if (found.Count == 0) throw new ArgumentException("対象の材質を指定してください。");
+        return new MaterialVertices(flags);
     }
 
     private string Text()
@@ -395,6 +422,13 @@ internal sealed class PmxModel
         // 2.1 限定の末尾。非空のソフトボディは RequireMmdOutput が拒否する。
         Copy(displayEnd, data.Length - (forMmd && version21 ? 4 : 0));
     }
+}
+
+internal sealed class MaterialVertices(byte[] flags)
+{
+    internal int Count { get; } = flags.Count(f => (f & 1) != 0);
+    internal bool Contains(int index) => (flags[index] & 1) != 0;
+    internal bool IsShared(int index) => flags[index] == 3;
 }
 
 internal sealed record VertexMorph(string Name, List<(int Index, Vector3 Offset)> Offsets);

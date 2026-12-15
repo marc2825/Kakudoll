@@ -17,6 +17,7 @@ File.WriteAllBytes(Path.Combine(directory, "demo.pmx"), ExampleModel.Make(points
 File.WriteAllBytes(Path.Combine(directory, "demo21.pmx"), ExampleModel.Make(points, true, 2));
 File.WriteAllBytes(Path.Combine(directory, "tracking.pmx"), ExampleModel.Make(points, withHead: true));
 File.WriteAllBytes(Path.Combine(directory, "parts.pmx"), ExampleModel.Make(points, withHead: true, twoParts: true));
+File.WriteAllBytes(Path.Combine(directory, "panels.pmx"), ExampleModel.Make(points, withHead: true, twoParts: true, secondMaterial: "右"));
 File.WriteAllBytes(Path.Combine(directory, "many21.pmx"), ExampleModel.Make(points, true, morphs: 128, withHead: true, fourWeights: true));
 File.WriteAllBytes(Path.Combine(directory, "physics.pmx"), ExampleModel.Make(points, withPhysics: true));
 File.WriteAllText(Path.Combine(directory, "physics.csv"), "source,target\n0,0\n1,1\n2,2\n3,3\n");

@@ -129,7 +129,7 @@ internal static class VertexTransfer
     }
 
     internal static List<VertexMorph> Map(ShapeSource source, Vector3[] pmx, Coordinates coordinates, float tolerance,
-        string table = null, bool allowExtraVertices = false)
+        string table = null, bool allowExtraVertices = false, MaterialVertices selection = null)
     {
         if (table != null && allowExtraVertices)
             throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
@@ -145,6 +145,8 @@ internal static class VertexTransfer
         {
             if ((uint)i >= expected.Length || (uint)j >= pmx.Length)
                 throw new InvalidDataException($"頂点表に範囲外の番号があります（{i}, {j}）。");
+            if (selection != null && !selection.Contains(j))
+                throw new InvalidDataException($"PMX 頂点 {j} は指定した材質に属していません。");
             if (assigned[j]) throw new InvalidDataException($"PMX 頂点 {j} に複数の入力があります。");
             if (Distance(i, j) > tolerance) throw new InvalidDataException($"頂点 {i} と PMX 頂点 {j} の座標が一致しません。");
             assigned[j] = used[i] = true;
@@ -152,6 +154,8 @@ internal static class VertexTransfer
             {
                 var delta = source.Deltas(keys[k])[i];
                 if (delta == Vector3.Zero) continue;
+                if (selection != null && selection.IsShared(j))
+                    throw new InvalidDataException($"PMX 頂点 {j} を対象外の材質と共有しています。材質を追加指定するか、共有頂点を分割してください。");
                 var mapped = coordinates.Transform(delta, false);
                 if (mapped == Vector3.Zero) throw new InvalidDataException("変換後の差分が小さすぎます。");
                 offsets[k].Offsets.Add((j, mapped));
@@ -165,12 +169,13 @@ internal static class VertexTransfer
 
         IEnumerable<(int, int)> Automatic()
         {
-            if (!allowExtraVertices && expected.Length != pmx.Length)
+            if (!allowExtraVertices && expected.Length != (selection?.Count ?? pmx.Length))
                 throw new InvalidDataException("頂点数が異なります。分割や別パーツを含む場合は --allow-extra-vertices または --map を指定してください。");
             var lookup = new VertexIndex(expected, tolerance, limitDensity: true);
             var nearby = new List<int>();
             for (var target = 0; target < pmx.Length; target++)
             {
+                if (selection != null && !selection.Contains(target)) continue;
                 lookup.Find(pmx[target], nearby);
                 var nearest = -1;
                 var min = double.MaxValue;

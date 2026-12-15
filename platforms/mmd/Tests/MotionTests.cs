@@ -9,6 +9,33 @@ namespace Kakudoll.Mmd.Tests;
 /// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
 public sealed class MotionTests
 {
+    /// <summary>材質だけで倍率と原点が決まり、明示指定と同じ PMX と VMD を作れます。</summary>
+    [Test]
+    public void MaterialFitAndRetake()
+    {
+        using var f = new ShapeFixture();
+        string PathOf(string name) => Path.Combine(f.DirectoryName, name);
+        var manual = new Coordinates("x,y,-z", "10", "0,10,0");
+        var points = ShapeFixture.Points.Select(p => manual.Transform(p, true)).ToArray();
+        var input = PathOf("input.pmx");
+        File.WriteAllBytes(input, ExampleModel.Make(points, withHead: true, twoParts: true, secondMaterial: "右"));
+        File.WriteAllBytes(PathOf("camera.vmd"), ExampleMotion.Camera(ExampleMotion.Orbit));
+        string[] common = ["--document", f.Json, "--mesh", f.Mesh, "--axes", "x,y,-z",
+            "--part", "2", "--camera", PathOf("camera.vmd")];
+        Program.Run(["--model", input, "--list-materials"]);
+        Program.Run([..common, "--model", input, "--output", "manual", "--scale", "10", "--offset", "12,10,0", "--allow-extra-vertices"]);
+        Program.Run([..common, "--model", input, "--output", "right", "--fit", "--material", "右"]);
+        foreach (var extension in new[] { ".pmx", ".vmd" })
+            Assert.That(File.ReadAllBytes(PathOf("right" + extension)), Is.EqualTo(File.ReadAllBytes(PathOf("manual" + extension))));
+        string[] repeat = [..common, "--model", PathOf("right.pmx"), "--fit", "--output", "retake", "--vmd-only"];
+        Assert.Throws<InvalidDataException>(() => Program.Run([..repeat, "--material", "左"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..repeat, "--material", "右", "--material", "右"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..repeat, "--list-materials"]));
+        Assert.That(File.Exists(PathOf("retake.vmd")), Is.False);
+        Program.Run([..repeat, "--material", "右"]);
+        Assert.That(File.ReadAllBytes(PathOf("retake.vmd")), Is.EqualTo(File.ReadAllBytes(PathOf("right.vmd"))));
+    }
+
     /// <summary>編集済みの順序・名前の余白を保ち、前後の欠落や重複は拒否します。</summary>
     [Test]
     public void ReplaceOnlyExistingRangeWeights()

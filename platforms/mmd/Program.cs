@@ -10,7 +10,7 @@ internal static class Program
           --model original.pmx (--poses views.csv | --camera camera.vmd) (--axes x,y,z --scale 1 | --fit) --output result
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
-          [--allow-model-name-mismatch] [--part 1] [--anchors pairs.csv]
+          [--allow-model-name-mismatch] [--part 1] [--anchors pairs.csv] [--material 顔]
           [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections | --replace-range]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
@@ -22,7 +22,9 @@ internal static class Program
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
         --fit は軸、倍率、原点を推定します。必要なら --axes で向きを指定できます。
-        別パーツを含むモデルの --fit には対応する少数の点を --anchors で指定します。見出しは source,target です。
+        --model original.pmx --list-materials で材質名と三角形数を表示できます。
+        --material で対象を材質の日本語名に限定します。複数なら --material を繰り返します。
+        別パーツを含むモデルの --fit には材質名、または対応する少数の点を --anchors で指定します。見出しは source,target です。
         """;
 
     private static int Main(string[] args)
@@ -40,6 +42,7 @@ internal static class Program
     internal static void Run(string[] args)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        var materials = new HashSet<string>(StringComparer.Ordinal);
         string[] headOptions = ["--head-bone", "--head-position", "--head-poses"];
         string[] cameraOptions = [..headOptions, "--first-frame", "--last-frame"];
         for (var i = 0; i < args.Length; i++)
@@ -48,17 +51,28 @@ internal static class Program
             var value = "";
             if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or
                 "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--replace-range" or
-                "--allow-model-name-mismatch" or "--fit"))
+                "--allow-model-name-mismatch" or "--fit" or "--list-materials"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
-                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part" or "--anchors") &&
+                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part" or "--anchors" or "--material") &&
                     !cameraOptions.Contains(key))
                     throw new ArgumentException("不明な引数です。" + key);
                 if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException(key + " の値が必要です。");
                 value = args[i];
             }
-            if (!options.TryAdd(key, value)) throw new ArgumentException("引数が重複しています。" + key);
+            if (key == "--material" ? !materials.Add(value) : !options.TryAdd(key, value))
+                throw new ArgumentException("引数が重複しています。" + key);
+        }
+        if (options.ContainsKey("--list-materials"))
+        {
+            if (options.Count != 2 || materials.Count != 0 || !options.TryGetValue("--model", out var path))
+                throw new ArgumentException("--list-materials には --model だけを指定してください。");
+            var input = new PmxModel(BinaryInput.Load(path, 512));
+            Console.WriteLine("三角形数\t材質名");
+            foreach (var (name, count) in input.Materials)
+                Console.WriteLine($"{count / 3}\t{string.Concat(name.Select(c => char.IsControl(c) ? ' ' : c))}");
+            return;
         }
         if (options.ContainsKey("--poses") == options.ContainsKey("--camera"))
             throw new ArgumentException("--poses と --camera のいずれか 1 つを指定してください。");
@@ -94,8 +108,8 @@ internal static class Program
         var table = options.GetValueOrDefault("--map");
         var extra = options.ContainsKey("--allow-extra-vertices");
         if (table != null && extra) throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
-        if (fit && extra && anchors == null)
-            throw new ArgumentException("別パーツを含む --fit では --anchors に対応点の CSV を指定してください。");
+        if (fit && extra && anchors == null && materials.Count == 0)
+            throw new ArgumentException("別パーツを含む --fit では --material で対象を絞るか、--anchors に対応点の CSV を指定してください。");
         var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"),
             options.GetValueOrDefault("--part"));
         if (source.SkippedTracks) Console.Error.WriteLine("外観トラックまたは法線の差分を省略して位置のみを変換します。");
@@ -111,18 +125,23 @@ internal static class Program
         if (!pmx.MmdHeader)
             Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
                 "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
+        var selection = materials.Count == 0 ? null : pmx.SelectMaterials(materials);
+        // 対応表の番号は常に PMX 全体のもの。自動推定だけを選択範囲の座標で行う。
+        var target = selection != null && (fit || axes == "auto") && anchors == null && table == null
+            ? pmx.Positions.Where((_, i) => selection.Contains(i)).ToArray()
+            : pmx.Positions;
         if (fit)
         {
-            (axes, scale, offset) = VertexTransfer.Fit(source.Positions, pmx.Positions, axes, tolerance, anchors ?? table);
+            (axes, scale, offset) = VertexTransfer.Fit(source.Positions, target, axes, tolerance, anchors ?? table);
             Console.WriteLine($"頂点から推定しました。--axes {axes} --scale {scale} --offset {offset}");
         }
         else if (axes == "auto")
         {
-            axes = VertexTransfer.DetectAxes(source.Positions, pmx.Positions, scale, offset, tolerance, table);
+            axes = VertexTransfer.DetectAxes(source.Positions, target, scale, offset, tolerance, table);
             Console.WriteLine($"頂点位置から軸を判定しました。--axes {axes}");
         }
         var coordinates = new Coordinates(axes, scale, offset);
-        var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates, tolerance, table, extra);
+        var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates, tolerance, table, extra, selection);
         if (onlyMotion) pmx.RequireBaked(shapes);
         if (replace) Console.Error.WriteLine("出力 VMD では今回の補正と同じ名前のキーを指定区間外も含めて置き換えます。");
         var vmd = new VmdMotion(pmx, options.TryGetValue("--motion", out var motion) ? BinaryInput.Load(motion, 256) : null, reuse);
