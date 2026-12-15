@@ -46,6 +46,7 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | 引数 | 指定方法 |
 |---|---|
 | `--document` / `--mesh` | 保存した文書と補正前の基準メッシュ |
+| `--part` | 1～99 のパーツ番号。省略すると従来の `KD_View_00` などの名前を使う。番号 1 の先頭は `KD_View_01_00` |
 | `--model` | PMX。2.0 と 2.1、UTF-16LE と UTF-8、1・2・4 バイトの番号に対応 |
 | `--keep-pmx-format` | ほかのソフト用に PMX バージョンと文字コードを維持する。2.1 や UTF-8 のまま出力したファイルで `--vmd-only` を使う場合も指定する |
 | `--qdef-as-bdef4` | QDEF の頂点を BDEF4 で近似して MMD 用の複製を作る。既定では変換しない。ボーン番号とウェイトは維持するが、関節やねじりで形状が変わる可能性がある |
@@ -79,6 +80,20 @@ QDEF、頂点カラー・点・線描画、フリップ・インパルスモー�
 頂点数が等しく、差分が一意に決まる場合は、入力と PMX の並びが違っても近接する座標を照合します。顔と体を結合したモデルや UV 分割には `--allow-extra-vertices` を使えます。位置が重なる別パーツも動くため、同じ位置の頂点を区別するときは `--map` を使ってください。1 つの元頂点を複数行に指定すると分割先すべてに差分を配ります。複数の元頂点を 1 つの出力に割り当てたり、補正対象を省略したりすることはできません。表の各組の座標も照合します。縮尺の不一致や、符号付きの軸入れ替えで表せない回転はモデル側で解決してください。
 
 `--allow-extra-vertices` では近い位置に異なる補正があっても、別の補正の候補が最近点の 4 倍より遠いときは区別します。距離には XYZ の差の絶対値の最大値を使います。同位置で異なる補正や、距離差が小さい場合は引き続き `--map` が必要です。
+
+### 同じモデルに複数のパーツを追加する
+
+顔と髪などを個別の文書で調整した場合は、各文書に別の `--part` を割り当てます。2 回目からは **前回の出力 PMX と VMD の両方**を `--model` と `--motion` に渡します。同じ頂点への補正は加算されるので、重なる部分を動かしたくない場合は `--map` で対象を分けてください。
+
+次の例は上の Example で作った 2 枚のプレートで、左に視点 CSV、右に固定した頭とカメラ VMD を使います。3 回目は右だけを左と同じ視点 CSV で撮り直します。リポジトリのルートから実行します。
+
+```sh
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --axes x,y,-z --scale 10 --allow-extra-vertices --offset 0,10,0 --part 1 --model artifacts/mmd-example/parts.pmx --poses artifacts/mmd-example/views.csv --output left
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --axes x,y,-z --scale 10 --allow-extra-vertices --offset 12,10,0 --part 2 --model artifacts/mmd-example/left.pmx --motion artifacts/mmd-example/left.vmd --camera artifacts/mmd-example/camera.vmd --head-position 0,10,0 --output both
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --axes x,y,-z --scale 10 --allow-extra-vertices --offset 12,10,0 --part 2 --model artifacts/mmd-example/both.pmx --motion artifacts/mmd-example/both.vmd --poses artifacts/mmd-example/views.csv --vmd-only --replace-corrections --output both-retake
+```
+
+MMD では `both.pmx` を開き、0 フレームでモデル用の `both.vmd` または `both-retake.vmd` を読み込みます。元のボーンや表情がある場合は最初の変換で `--motion` に指定してください。カメラを変えて全パーツを撮り直すときは、毎回直前の VMD を引き継いでパーツごとに再計算します。
 
 ## カメラと頭の位置
 
@@ -120,6 +135,7 @@ dotnet test platforms/mmd/Tests
 | PMM 保存と再読込 | 別プロセスでカメラ 121 フレーム、表情と補正 726 件、カメラ画像 6 枚が一致 |
 | `--vmd-only` の撮り直し | 同じ PMX を使ってカメラの回転を変更。補正 605 件中 435 件の表示値が変わり、元の表情は全 121 フレームで同じ値を保持。前の補正入り VMD を `--replace-corrections` で再計算した結果もこの出力とバイト単位で一致 |
 | 既存 128 モーフと QDEF | Example の `many21.pmx` を `--qdef-as-bdef4` で変換し、番号幅を自動拡張。128～132 番の補正と元の表情は全 726 件一致。QDEF と BDEF4 の変形の等価性は保証しない |
+| 2 パーツの補正 | 視点 CSV とカメラ VMD で駆動した 10 モーフの計 1,210 件が小数 4 桁の表示精度で一致。別の読み込みライブラリで左右の頂点番号と差分、片方だけを撮り直した後の全キーも照合 |
 
 別途、ローカルの市販 3 モデルから抽出した頂点と三角形で数値試験用 PMX を組み立て、頂点の順序を反転して別パーツを追加しました。独立した読み込みライブラリで合計 27,241 件の位置差分と各 121 フレームの重みを確認しています。`--axes auto` による出力は 3 例とも手動指定と PMX・VMD の全バイトが一致しました。製品に付属する PMX での試験や、実リグの物理再現は含みません。素材は同梱しません。
 
@@ -129,5 +145,7 @@ dotnet test platforms/mmd/Tests
 npm install --prefix artifacts/mmd-reader --ignore-scripts --no-audit --no-fund babylon-mmd@1.3.0 @babylonjs/core
 node platforms/mmd/Tests/verify_example.mjs artifacts/mmd-reader/node_modules artifacts/mmd-example/result artifacts/mmd-example/tracking-new
 ```
+
+2 パーツの例を 3 回目まで実行した場合は、末尾に `artifacts/mmd-example/both` を加えると撮り直しも含めて検査します。
 
 形式は [PMX のフィールド構成](https://gist.github.com/felixjones/f8a06bd48f9da9a4539f)、[VMD のフィールド構成](https://github.com/dskjal/OpenMMD/blob/main/docs/specification/vmd-specification.md)を参照しました。独立検証に使用する [babylon-mmd](https://github.com/noname0310/babylon-mmd) は変換ツールには同梱していません。

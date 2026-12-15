@@ -10,12 +10,13 @@ internal static class Program
           --model original.pmx (--poses views.csv | --camera camera.vmd) --axes x,y,z --scale 1 --output result
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
-          [--allow-model-name-mismatch]
+          [--allow-model-name-mismatch] [--part 1]
           [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
         --replace-corrections は撮り直し時に --motion 内の同じ補正の全キーを新しい出力で置き換えます。
         --allow-model-name-mismatch は PMX に全ボーン・表情・IK 名がある場合に別名の VMD を指定できます。
+        --part は別の文書を同じモデルへ追加する場合の番号です。パーツごとに 1～99 の別の番号を指定します。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
@@ -46,7 +47,8 @@ internal static class Program
                 "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--allow-model-name-mismatch"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
-                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance") && !cameraOptions.Contains(key))
+                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part") &&
+                    !cameraOptions.Contains(key))
                     throw new ArgumentException("不明な引数です。" + key);
                 if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException(key + " の値が必要です。");
@@ -80,7 +82,8 @@ internal static class Program
         var table = options.GetValueOrDefault("--map");
         var extra = options.ContainsKey("--allow-extra-vertices");
         if (table != null && extra) throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
-        var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"));
+        var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"),
+            options.GetValueOrDefault("--part"));
         if (source.SkippedTracks) Console.Error.WriteLine("外観トラックまたは法線の差分を省略して位置のみを変換します。");
         var pmx = new PmxModel(BinaryInput.Load(model, 512));
         var onlyMotion = options.ContainsKey("--vmd-only");
@@ -108,7 +111,7 @@ internal static class Program
         var samples = options.TryGetValue("--camera", out var camera)
             ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(scale), source.ViewFrame, options)
             : PoseSample.Load(Required("--poses"), source.ViewFrame);
-        void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef);
+        void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef, source.Part);
         void Motion(Stream output) => vmd.Write(output, source, samples, replace);
         if (options.ContainsKey("--dry-run"))
         {

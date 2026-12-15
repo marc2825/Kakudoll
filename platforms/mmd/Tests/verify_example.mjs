@@ -21,9 +21,8 @@ const { PmxReader } = await import(new URL("pmxReader.js", base));
 const { VmdObject } = await import(new URL("vmdObject.js", base));
 const read = path => Uint8Array.from(readFileSync(path)).buffer;
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
-// Independent analytic solution for ExampleMotion.Orbit + Movement. The root translates
-// with the camera target, so only head yaw, camera rotation and distance remain.
-function orbit(frame) {
+// The moving head follows the camera target. The fixed head sees its horizontal offset.
+function orbit(frame, fixed = false) {
     const t = (60 - Math.abs(60 - frame)) / 60;
     let u = t;
     if (frame < 60) {
@@ -37,9 +36,9 @@ function orbit(frame) {
         u = bezier(lo, 0, 35);
     }
     const distance = 35 - 5 * t;
-    const azimuth = -.8 + 1.3 * u + (-.1 + .55 * t);
+    const azimuth = -.8 + 1.3 * u + (fixed ? 0 : -.1 + .55 * t);
     const elevation = -.20 + .40 * u;
-    const x = distance * Math.sin(azimuth) * Math.cos(elevation) - .1;
+    const x = distance * Math.sin(azimuth) * Math.cos(elevation) - .1 + (fixed ? 2 * u : 0);
     const y = distance * Math.sin(elevation) - .2;
     const z = distance * Math.cos(azimuth) * Math.cos(elevation) - .3;
     return [30 + Math.atan2(x, z) * 180 / Math.PI, Math.atan2(y, Math.hypot(x, z)) * 180 / Math.PI];
@@ -50,7 +49,9 @@ for (const stem of stems) {
     const pmx = await PmxReader.ParseAsync(read(stem + ".pmx"));
     const vmd = VmdObject.ParseFromBuffer(read(stem + ".vmd"));
     const existing = pmx.morphs[1]?.name === "Shape1" ? 128 : 1;
-    assert.equal(pmx.morphs.length, existing + keys.length);
+    const parts = pmx.morphs[1]?.name === "KD_View_01_00" ? 2 : 1;
+    const retake = parts === 2 ? VmdObject.ParseFromBuffer(read(stem + "-retake.vmd")) : null;
+    assert.equal(pmx.morphs.length, existing + parts * keys.length);
     assert.equal(pmx.morphs[0].name, "元の表情");
     if (existing === 128) {
         assert.equal(pmx.header.morphIndexSize, 2);
@@ -75,18 +76,24 @@ for (const stem of stems) {
             close(sample.weight, i === 1 ? .88 : .15);
         }
     }
-    assert.equal(vmd.morphKeyFrames.length, original + 121 * keys.length);
-    for (const [idx, key] of keys.entries()) {
-        const morph = pmx.morphs[idx + existing];
-        assert.equal(morph.name, "KD_View_0" + key);
+    const perPart = 121 * keys.length;
+    assert.equal(vmd.morphKeyFrames.length, original + parts * perPart);
+    if (retake) assert.equal(retake.morphKeyFrames.length, vmd.morphKeyFrames.length);
+    for (let k = 0; k < parts * keys.length; k++) {
+        const part = Math.floor(k / keys.length);
+        const idx = k % keys.length;
+        const key = keys[idx];
+        const morph = pmx.morphs[k + existing];
+        assert.equal(morph.name, (parts === 2 ? `KD_View_0${part + 1}_0` : "KD_View_0") + key);
         assert.equal(morph.type, 1);
-        assert.deepEqual([...morph.indices], [0, 3]);
+        assert.deepEqual([...morph.indices], [4 * part, 4 * part + 3]);
         [0.1 * (key + 1), 0.2, 0.3, -0.2, 0.4, 0].forEach((v, i) => close(morph.positions[i], v));
         for (let i = 0; i <= 120; i++) {
-            const sample = vmd.morphKeyFrames.get(original + i * keys.length + idx);
+            const index = original + i * keys.length + idx;
+            const sample = vmd.morphKeyFrames.get(part * perPart + index);
             assert.equal(sample.frameNumber, i);
             assert.equal(sample.morphName, morph.name);
-            const [yaw, pitch] = moving ? orbit(i) : [i * 3 - 180, 30 * Math.sin(i * Math.PI / 60)];
+            const [yaw, pitch] = moving || part ? orbit(i, part === 1) : [i * 3 - 180, 30 * Math.sin(i * Math.PI / 60)];
             const col = key % 3;
             let wx = Math.max(0, 1 - Math.abs((col - 1) * 90 - yaw) / 90);
             if (Math.abs(yaw) > 90) {
@@ -95,7 +102,13 @@ for (const stem of stems) {
             }
             const up = (1 + pitch / 30) / 2;
             close(sample.weight, wx * (key >= 3 ? up : 1 - up));
+            if (retake) {
+                const changed = retake.morphKeyFrames.get(part * perPart + index);
+                assert.equal(changed.morphName, morph.name);
+                assert.equal(changed.frameNumber, i);
+                assert.equal(changed.weight, vmd.morphKeyFrames.get(index).weight);
+            }
         }
     }
-    console.log(`PASS PMX ${pmx.header.version.toFixed(1)} + VMD, ${existing} existing, 5 added morphs and 605 weights`);
+    console.log(`PASS PMX ${pmx.header.version.toFixed(1)} + VMD, ${existing} existing, ${keys.length * parts} added morphs and ${perPart * parts} weights`);
 }

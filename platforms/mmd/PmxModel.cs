@@ -303,10 +303,13 @@ internal sealed class PmxModel
         }
     }
 
-    internal void Write(Stream output, IReadOnlyList<VertexMorph> additions, bool forMmd = false, bool qdefAsBdef4 = false)
+    internal void Write(Stream output, IReadOnlyList<VertexMorph> additions, bool forMmd = false, bool qdefAsBdef4 = false,
+        byte part = 0)
     {
         if (qdefAsBdef4 && !forMmd) throw new ArgumentException("QDEF の近似変換は MMD 出力用です。");
         if (forMmd) RequireMmdOutput(false, qdefAsBdef4);
+        if (part != 0 && generated.Keys.Any(n => n.StartsWith($"KD_View_{part:D2}_", StringComparison.Ordinal)))
+            throw new InvalidDataException("同じパーツ番号の補正があります。別の --part を指定してください。");
         if (additions.Count == 0 || additions.Any(m => names.Contains(m.Name) || m.Offsets.Count == 0) ||
             additions.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != additions.Count)
             throw new InvalidDataException("空のモーフ、または既存の名前と衝突するモーフがあります。元の PMX を指定してください。");
@@ -381,7 +384,8 @@ internal sealed class PmxModel
         }
         writer.Write(displayCount + 1);
         Copy(displayStart + 4, displayEnd);
-        String("Kakudoll"); String("Kakudoll"); writer.Write((byte)0);
+        var label = part == 0 ? "Kakudoll" : $"Kakudoll {part:D2}";
+        String(label); String(label); writer.Write((byte)0);
         writer.Write(additions.Count);
         for (var i = 0; i < additions.Count; i++)
         {

@@ -10,8 +10,13 @@ internal static class ExampleModel
     internal static byte[] Make(Vector3[] positions, bool pmx21 = false, int width = 1, int morphs = 1,
         string existingName = "元の表情", bool extended = false, bool? utf8 = null, byte materialFlags = 1,
         bool withHead = false, bool withPhysics = false, bool fourWeights = false,
-        int? morphWidth = null, bool group = false, int? groupTarget = null)
+        int? morphWidth = null, bool group = false, int? groupTarget = null, bool twoParts = false)
     {
+        if (twoParts)
+        {
+            if (withPhysics) throw new ArgumentException("Use separate test fixtures.");
+            positions = [.. positions, .. positions.Select(p => p + new Vector3(12, 0, 0))];
+        }
         if (withPhysics)
         {
             withHead = true;
@@ -41,7 +46,7 @@ internal static class ExampleModel
             Point(positions[i]); Point(-Vector3.UnitZ); Zero(8);
             if (extended) Zero(16);
             var mode = fourWeights ? (pmx21 ? 4 : 2) : extended ? (i + 1) % (pmx21 ? 5 : 4) : 0;
-            B(mode); Index(withHead ? i < 4 ? 1 : 2 : 0);
+            B(mode); Index(withHead ? withPhysics && i >= 4 ? 2 : 1 : 0);
             if (mode is 1 or 3) { Index(0); w.Write(1f); if (mode == 3) Zero(36); }
             if (mode is 2 or 4)
             {
@@ -51,13 +56,16 @@ internal static class ExampleModel
             }
             w.Write(1f);
         }
-        w.Write(withPhysics ? 9 : 6);
+        var indexCount = twoParts ? 12 : withPhysics ? 9 : 6;
+        w.Write(indexCount);
         foreach (var index in new[] { 0, 2, 1, 1, 2, 3 }) Index(index);
+        if (twoParts)
+            foreach (var index in new[] { 4, 6, 5, 5, 6, 7 }) Index(index);
         if (withPhysics) { Index(4); Index(6); Index(5); }
         w.Write(0); // テクスチャ
         w.Write(1); Text("面"); Text("Surface");
         Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(materialFlags);
-        Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(withPhysics ? 9 : 6);
+        Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(indexCount);
         w.Write(withPhysics ? 3 : withHead ? 2 : 1); Text("センター"); Text("Root");
         Point(Vector3.Zero); Index(-1); w.Write(0);
         w.Write((ushort)(extended ? 0x2f3f : 0x1e));

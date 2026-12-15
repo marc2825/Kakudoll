@@ -9,6 +9,48 @@ namespace Kakudoll.Mmd.Tests;
 /// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
 public sealed class MotionTests
 {
+    /// <summary>異なるパーツの同じ番号のキーを 1 組の PMX/VMD に追加し、片方だけを撮り直します。</summary>
+    [Test]
+    public void TwoPartsAndSelectiveRetake()
+    {
+        using var f = new ShapeFixture();
+        string PathOf(string file) => Path.Combine(f.DirectoryName, file);
+        var source = ExampleModel.Make(ShapeFixture.Points, withHead: true, twoParts: true);
+        File.WriteAllBytes(PathOf("parts.pmx"), source);
+        File.WriteAllBytes(PathOf("input.vmd"), ExampleMotion.Model(ExampleMotion.Movement, expression: true));
+        File.WriteAllText(PathOf("a.csv"), "frame,yaw,pitch\n0,-90,-30\n1,0,0\n");
+        File.WriteAllText(PathOf("b.csv"), "frame,yaw,pitch\n0,90,30\n1,-25,15\n");
+        string[] Args(string model, string motion, string part, string poses, string output) =>
+            ["--document", f.Json, "--mesh", f.Mesh, "--scale", "1", "--axes", "x,y,z",
+             "--model", PathOf(model + ".pmx"), "--motion", PathOf(motion + ".vmd"),
+             "--offset", part == "1" ? "0,0,0" : "12,0,0", "--allow-extra-vertices", "--part", part,
+             "--poses", PathOf(poses + ".csv"), "--output", output];
+        Program.Run(Args("parts", "input", "1", "a", "one"));
+        Program.Run(Args("one", "one", "2", "b", "both"));
+        var both = new PmxModel(File.ReadAllBytes(PathOf("both.pmx")));
+        Assert.That(both.Positions.Length, Is.EqualTo(8));
+        foreach (var part in new[] { "1", "2" })
+        {
+            var shape = ShapeSource.Load(f.Json, f.Mesh, part: part);
+            var coords = new Coordinates("x,y,z", "1", part == "1" ? "0,0,0" : "12,0,0");
+            var list = VertexTransfer.Map(shape, both.Positions, coords, .0001f, allowExtraVertices: true);
+            both.RequireBaked(list);
+            Assert.That(list[0].Offsets.Select(v => v.Index), Is.EqualTo(part == "1" ? new[] { 0, 3 } : new[] { 4, 7 }));
+        }
+        Assert.Throws<InvalidDataException>(() => Program.Run(Args("both", "input", "2", "b", "duplicate")));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args("both", "both", "3", "b", "wrong"), "--vmd-only"]));
+        Program.Run([..Args("both", "both", "2", "a", "new"), "--vmd-only", "--replace-corrections"]);
+        var previous = File.ReadAllBytes(PathOf("both.vmd"));
+        var retake = File.ReadAllBytes(PathOf("new.vmd"));
+        var countOffset = 54 + 6 * 111;
+        Assert.That(BitConverter.ToInt32(retake, countOffset), Is.EqualTo(23));
+        var part2 = countOffset + 4 + 13 * 23;
+        Assert.That(retake[..part2], Is.EqualTo(previous[..part2]));
+        Assert.That(retake[part2..], Is.Not.EqualTo(previous[part2..]));
+        Assert.That(File.ReadAllBytes(PathOf("parts.pmx")), Is.EqualTo(source));
+        Assert.That(File.Exists(PathOf("new.pmx")), Is.False);
+    }
+
     /// <summary>通常は MMD 向けの複製を作り、2.1 の保持と専用機能のあるモデルは明示指定を求めます。</summary>
     [Test]
     public void NativeMmdByDefault()

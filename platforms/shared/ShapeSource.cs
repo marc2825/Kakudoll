@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics;
 using VLat.Core.Evaluation;
 using VLat.Core.Model;
@@ -24,28 +25,40 @@ public sealed class ShapeSource
     /// <summary>元の文書で形状以外に使われていた機能を報告します。</summary>
     public bool SkippedTracks { get; }
 
+    /// <summary>同じモデルに複数の文書を追加する場合の識別番号です。0 は従来の無番号です。</summary>
+    public byte Part { get; }
+
     /// <summary>位置差分のあるキーだけを元の順に列挙します。</summary>
     public IEnumerable<int> MorphKeys => Enumerable.Range(0, active.Length).Where(i => active[i]);
 
     /// <summary>空のキーを飛ばしても元のキー番号を維持する ASCII 名です。</summary>
-    public string MorphName(int key) => active[key] ? $"KD_View_{key:D2}" : "";
+    public string MorphName(int key)
+    {
+        if (!active[key]) return "";
+        return Part == 0 ? $"KD_View_{key:D2}" : $"KD_View_{Part:D2}_{key:D2}";
+    }
 
     /// <summary>指定キーの補正前からの位置差分を元の頂点順で返します。</summary>
     public ReadOnlySpan<Vector3> Deltas(int key) => deltas[key];
 
     /// <summary>参照実装で文書と外部バッファを検証し、補正前のメッシュを照合します。</summary>
-    public static ShapeSource Load(string document, string mesh, bool geometryOnly = false)
+    public static ShapeSource Load(string document, string mesh, bool geometryOnly = false, string part = null)
     {
+        byte number = 0;
+        if (part != null && (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out number) ||
+                             number is < 1 or > 99))
+            throw new ArgumentException("--part は 1～99 のパーツ番号を指定してください。");
         var result = VlatSerializer.Load(Path.GetFullPath(document));
         if (!result.Success) throw new InvalidDataException("文書を開けません。" +
             string.Join(" / ", result.Diagnostics.Select(d => d.Message)));
         if (result.Document.KeyformGroups.Count != 1)
             throw new InvalidDataException("位置差分を含む Keyform グループが 1 つ必要です。");
-        return new ShapeSource(result, mesh, geometryOnly);
+        return new ShapeSource(result, mesh, geometryOnly, number);
     }
 
-    private ShapeSource(VlatLoadResult loaded, string mesh, bool geometryOnly)
+    private ShapeSource(VlatLoadResult loaded, string mesh, bool geometryOnly, byte part)
     {
+        Part = part;
         var doc = loaded.Document;
         var group = doc.KeyformGroups[0];
         SkippedTracks = doc.AppearanceTracks.Count > 0 || group.Keys.Any(k => k.Delta?.Normals != null);
