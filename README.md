@@ -10,6 +10,8 @@
 Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作るためのツールです。
 元の VRM やメッシュ、マテリアルは書き換えません。
 
+[MMD 用の試作](platforms/mmd/README.md)では、既存の PMX の複製に頂点モーフを追加し、視点ごとの重みを VMD に書き出せます。
+
 > 開発中（Pre-beta）です。一般の Unity で編集・再生できます。**製品の VRChat クライアントでの動作は未確認です。**
 > PC 向けの静的経路と Head Chop 対策は `52c6eeb` に含まれます。統合前の `main`（`994db6f`）では VRChat 向けの効果は入りません。[ブランチ別の状況と残作業](docs/product/ROADMAP.md)
 

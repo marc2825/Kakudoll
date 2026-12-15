@@ -1,0 +1,81 @@
+using System.Numerics;
+using System.Text;
+
+namespace Kakudoll.Mmd.Example;
+
+// 外部モデルの一部を含まない、2 枚の三角形と 1 個の既存表情の PMX。
+internal static class ExampleModel
+{
+    internal const string Name = "角度テスト";
+    internal static byte[] Make(Vector3[] positions, bool pmx21 = false, int width = 1, int morphs = 1,
+        string existingName = "元の表情", bool extended = false)
+    {
+        using var memory = new MemoryStream();
+        using var w = new BinaryWriter(memory);
+        Encoding encoding = pmx21 ? Encoding.UTF8 : Encoding.Unicode;
+        void B(int value) => w.Write((byte)value);
+        void Zero(int bytes) => w.Write(new byte[bytes]);
+        void Text(string text) { var b = encoding.GetBytes(text); w.Write(b.Length); w.Write(b); }
+        void Point(Vector3 p) { w.Write(p.X); w.Write(p.Y); w.Write(p.Z); }
+        void Index(int value)
+        {
+            if (width == 1) B(value);
+            else if (width == 2) w.Write((short)value);
+            else w.Write(value);
+        }
+        w.Write("PMX "u8); w.Write(pmx21 ? 2.1f : 2f); B(8); B(pmx21 ? 1 : 0); B(extended ? 1 : 0);
+        for (var i = 0; i < 6; i++) B(width);
+        Text(Name); Text("View test"); Text(""); Text("");
+        w.Write(positions.Length);
+        for (var i = 0; i < positions.Length; i++)
+        {
+            Point(positions[i]); Point(-Vector3.UnitZ); Zero(8);
+            if (extended) Zero(16);
+            var mode = extended ? (i + 1) % (pmx21 ? 5 : 4) : 0;
+            B(mode); Index(0);
+            if (mode is 1 or 3) { Index(0); w.Write(1f); if (mode == 3) Zero(36); }
+            if (mode is 2 or 4) { Index(0); Index(0); Index(0); w.Write(1f); Zero(12); }
+            w.Write(1f);
+        }
+        w.Write(6);
+        foreach (var index in new[] { 0, 2, 1, 1, 2, 3 }) Index(index);
+        w.Write(0); // テクスチャ
+        w.Write(1); Text("面"); Text("Surface");
+        Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(1);
+        Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(6);
+        w.Write(1); Text("センター"); Text("Root");
+        Point(Vector3.Zero); Index(-1); w.Write(0);
+        w.Write((ushort)(extended ? 0x2f3f : 0x1e));
+        if (extended)
+        {
+            Index(-1); Index(0); w.Write(0f); Zero(12 + 24 + 4);
+            Index(0); w.Write(1); w.Write(.1f); w.Write(1); Index(0); B(1); Zero(24);
+        }
+        else Point(Vector3.UnitY);
+        w.Write(morphs);
+        for (var i = 0; i < morphs; i++)
+        {
+            Text(i == 0 ? existingName : "Shape" + i); Text("Shape" + i); B(4); B(1);
+            w.Write(1); Index(1); Point(new Vector3(.25f, 0, 0));
+        }
+        w.Write(2);
+        Text("Root"); Text("Root"); B(1); w.Write(1); B(0); Index(0);
+        Text("表情"); Text("Exp"); B(1); w.Write(morphs > 0 ? 1 : 0);
+        if (morphs > 0) { B(1); Index(0); }
+        w.Write(extended ? 1 : 0);
+        if (extended) { Text("体"); Text("Body"); Index(0); Zero(61); }
+        w.Write(extended ? 1 : 0);
+        if (extended) { Text("接続"); Text("Joint"); B(0); Index(0); Index(0); Zero(96); }
+        if (pmx21)
+        {
+            w.Write(extended ? 1 : 0);
+            if (extended)
+            {
+                Text("布"); Text("Cloth"); B(0); Index(0); Zero(124);
+                w.Write(1); Index(0); Index(1); B(0);
+                w.Write(1); Index(2);
+            }
+        }
+        return memory.ToArray();
+    }
+}

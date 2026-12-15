@@ -1,0 +1,139 @@
+using System.Numerics;
+using Kakudoll.Mmd.Example;
+using Kakudoll.Transfer;
+using Kakudoll.Transfer.Testing;
+using NUnit.Framework;
+
+namespace Kakudoll.Mmd.Tests;
+
+/// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
+public sealed class MotionTests
+{
+    /// <summary>頭部の回転と v0.5 の視点の枠を、指定した順に一度だけ適用します。</summary>
+    [Test]
+    public void HeadAndViewFrame()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var csv = Path.Combine(f.DirectoryName, "poses.csv");
+        File.WriteAllText(csv, "frame,x,y,z\n0,0.01,0.02,1.03\n");
+        var pose = PoseSample.Load(csv, source.ViewFrame).Single();
+        Assert.That(pose.Yaw, Is.EqualTo(30).Within(1e-4));
+        Assert.That(pose.Pitch, Is.EqualTo(0).Within(1e-4));
+        File.WriteAllText(csv, "frame,cameraX,cameraY,cameraZ,headX,headY,headZ,qx,qy,qz,qw\n" +
+            "10,1.03,1.02,-0.01,0,1,0,0,0.70710678,0,0.70710678\n");
+        pose = PoseSample.Load(csv, source.ViewFrame).Single();
+        Assert.That(pose.Yaw, Is.EqualTo(30).Within(1e-4));
+        Assert.That(pose.Pitch, Is.EqualTo(0).Within(1e-4));
+        File.WriteAllText(csv, "frame,yaw,pitch\n13,-10,0\n");
+        Assert.That(PoseSample.Load(csv, source.ViewFrame).Single().Yaw, Is.EqualTo(-10));
+    }
+
+    /// <summary>飛び・重複フレームや無効なカメラ位置を拒否します。</summary>
+    [TestCase("frame,yaw,pitch\n0,0,0\n2,0,0")]
+    [TestCase("frame,yaw,pitch\n0,0,0\n0,1,0")]
+    [TestCase("frame,yaw,pitch\n0,NaN,0")]
+    [TestCase("frame,yaw,pitch\n0,0,91")]
+    [TestCase("frame,x,y,z\n0,0,0,0")]
+    [TestCase("frame,yaw,pitch\n")]
+    public void BadSamples(string text)
+    {
+        using var f = new ShapeFixture();
+        var path = Path.Combine(f.DirectoryName, "poses.csv");
+        File.WriteAllText(path, text);
+        Assert.Throws<InvalidDataException>(() => PoseSample.Load(path, null));
+    }
+
+    /// <summary>中間の空キーと支持端、巻き戻した Yaw、開始直前のゼロを残します。</summary>
+    [Test]
+    public void VmdSamples()
+    {
+        using var f = new ShapeFixture(grid: false, linear: false, frame: false);
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        using var stream = new MemoryStream();
+        new VmdMotion("テスト").Write(stream, source,
+            [new(2, -150, 0), new(3, -90, 0), new(4, 0, 0), new(5, 450, 0), new(6, 135, 0)]);
+        var r = new BinaryInput(stream.ToArray());
+        Assert.That(VmdMotion.ReadField(r.Take(30)), Is.EqualTo("Vocaloid Motion Data 0002"));
+        Assert.That(VmdMotion.ReadField(r.Take(20)), Is.EqualTo("テスト"));
+        Assert.That(r.Int32(), Is.Zero);
+        Assert.That(r.Int32(), Is.EqualTo(12));
+        for (var i = 1; i <= 6; i++)
+        foreach (var k in new[] { 0, 2 })
+        {
+            Assert.That(VmdMotion.ReadField(r.Take(15)), Is.EqualTo(source.MorphName(k)));
+            Assert.That(r.Int32(), Is.EqualTo(i));
+            var expected = k == 0 && i == 3 || k == 2 && i == 5 ? 1 : k == 2 && i == 6 ? .15625 : 0;
+            Assert.That(r.Floating(), Is.EqualTo(expected).Within(.00001));
+        }
+        Assert.That(r.Remaining, Is.EqualTo(16));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion("別名", stream.ToArray()));
+        var duplicate = new VmdMotion("テスト", stream.ToArray());
+        Assert.Throws<InvalidDataException>(() => duplicate.Write(Stream.Null, source, [new(0, 0, 0)]));
+    }
+
+    /// <summary>長い日本語名は文字の途中で切らず、ボーン・表情・カメラ・IK をバイト単位で保ちます。</summary>
+    [Test]
+    public void MergePreservesExistingMotion()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        const string name = "xあいうえおかきくけこさし";
+        using var baseline = new MemoryStream();
+        new VmdMotion(name).Write(baseline, source, [new(0, 0, 0)]);
+        var header = baseline.ToArray()[..50];
+        Assert.That(VmdMotion.ReadField(header.AsSpan(30)), Is.EqualTo("xあいうえおかきくけ"));
+        using var original = new MemoryStream();
+        using var writer = new BinaryWriter(original);
+        writer.Write(header);
+        writer.Write(1); writer.Write(new byte[111]);
+        writer.Write(1); writer.Write("Smile"u8); writer.Write(new byte[10]); writer.Write(0); writer.Write(.8f);
+        var tail = (int)original.Length;
+        writer.Write(1); writer.Write(new byte[61]);
+        writer.Write(1); writer.Write(new byte[28]);
+        writer.Write(1); writer.Write(new byte[9]);
+        writer.Write(1); writer.Write(11); writer.Write((byte)1); writer.Write(1); writer.Write(new byte[21]);
+        var bytes = original.ToArray();
+        var motion = new VmdMotion(name, bytes);
+        using var output = new MemoryStream();
+        motion.Write(output, source, [new(0, 0, 0)]);
+        var result = output.ToArray();
+        Assert.That(result[..165], Is.EqualTo(bytes[..165]));
+        Assert.That(result[169..tail], Is.EqualTo(bytes[169..tail]));
+        Assert.That(result[(tail + 5 * 23)..], Is.EqualTo(bytes[tail..]));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(name, bytes[..^1]));
+    }
+
+    /// <summary>実ファイルを使い、検査のみ、既存ファイル、2 件目の失敗を確認します。</summary>
+    [Test]
+    public void BakeBothAndProtectInputs()
+    {
+        using var f = new ShapeFixture();
+        var csv = Path.Combine(f.DirectoryName, "poses.csv");
+        var model = Path.Combine(f.DirectoryName, "original.pmx");
+        var expected = ExampleModel.Make(ShapeFixture.Points);
+        File.WriteAllBytes(model, expected);
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,0\n1,15,0");
+        string[] args = ["--document", f.Json, "--mesh", f.Mesh, "--model", model, "--poses", csv,
+            "--scale", "1", "--axes", "x,y,z", "--output", "new"];
+        var pmx = Path.Combine(f.DirectoryName, "new.pmx");
+        var vmd = Path.Combine(f.DirectoryName, "new.vmd");
+        Program.Run([..args, "--dry-run"]);
+        Assert.That(File.Exists(pmx) || File.Exists(vmd), Is.False);
+        Program.Run(args);
+        Assert.That(new PmxModel(File.ReadAllBytes(pmx)).Name, Is.EqualTo(ExampleModel.Name));
+        Assert.DoesNotThrow(() => new VmdMotion(ExampleModel.Name, File.ReadAllBytes(vmd)));
+        Assert.Throws<IOException>(() => Program.Run(args));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..args[..^1], "second", "--motion", vmd]));
+        Assert.That(File.Exists(Path.Combine(f.DirectoryName, "second.pmx")), Is.False);
+        Assert.Throws<InvalidDataException>(() => Program.Run([..args[..^1], "second", "--vmd-only"]));
+        args[5] = pmx;
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,0\n1,80,30");
+        Program.Run([..args[..^1], "second", "--vmd-only"]);
+        var second = Path.Combine(f.DirectoryName, "second.vmd");
+        Assert.That(File.ReadAllBytes(second), Is.Not.EqualTo(File.ReadAllBytes(vmd)));
+        Assert.That(File.Exists(Path.Combine(f.DirectoryName, "second.pmx")), Is.False);
+        Assert.That(Directory.GetFiles(f.DirectoryName, ".kd-*.tmp"), Is.Empty);
+        Assert.That(File.ReadAllBytes(model), Is.EqualTo(expected));
+    }
+}
