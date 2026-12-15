@@ -28,7 +28,9 @@ void UKakudollCheckGameInstance::OnStart()
     if (!Asset || !Profile || !Profile->Grid.IsValid() || Profile->Grid.MorphNames.Num() != 1)
         return Finish(false, TEXT("missing cooked mesh or profile"));
     Morph = Profile->Grid.MorphNames[0];
-    if (!Asset->FindMorphTargetAndIndex(Morph, Index))
+    const UMorphTarget* Target = Asset->FindMorphTargetAndIndex(Morph, Index);
+    if (!Target || Asset->GetLODNum() != 3 || !Target->HasDataForLOD(0) ||
+        !Target->HasDataForLOD(1) || !Target->HasDataForLOD(2))
         return Finish(false, TEXT("missing cooked morph"));
 
     AActor* Owner = GetWorld()->SpawnActor<AActor>();
@@ -53,14 +55,15 @@ void UKakudollCheckGameInstance::OnStart()
     Capture->bCaptureEveryFrame = false;
     Capture->bCaptureOnMovement = false;
     Capture->ProjectionType = ECameraProjectionMode::Orthographic;
-    Capture->OrthoWidth = FMath::Max(10.f, static_cast<float>(Mesh->Bounds.BoxExtent.GetMax()) * 2.6f);
+    // 削減で頂点が LOD 0 の境界の外へ動く場合がある。全 LOD と補正分を収める。
+    Capture->OrthoWidth = FMath::Max(10.f, static_cast<float>(Asset->GetBounds().BoxExtent.GetMax()) * 2.6f);
     Capture->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
     Capture->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
     Capture->ShowOnlyComponent(Mesh);
     Capture->TextureTarget = NewObject<UTextureRenderTarget2D>(Capture);
     Capture->TextureTarget->InitCustomFormat(Side, Side, PF_FloatRGBA, true);
     Capture->TextureTarget->UpdateResourceImmediate(true);
-    Capture->SetWorldLocation(Mesh->Bounds.Origin - FVector(Capture->OrthoWidth * 2, 0, 0));
+    Capture->SetWorldLocation(Asset->GetBounds().Origin - FVector(Capture->OrthoWidth * 2, 0, 0));
     Capture->RegisterComponent();
     AfterTick = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UKakudollCheckGameInstance::Inspect);
 }
@@ -78,8 +81,11 @@ bool UKakudollCheckGameInstance::Measure(double& Center)
         const float Z = Depth[I].R.GetFloat();
         if (Z > 0 && Z < Capture->OrthoWidth * 5)
         {
+            const int32 Row = I / Side;
+            const int32 Col = I % Side;
+            if (!Row || !Col || Row == Side - 1 || Col == Side - 1) return false;
             ++Count;
-            Sum += I / Side;
+            Sum += Row;
         }
     }
     if (Count < 100 || Count > Side * Side * .95) return false;
@@ -90,26 +96,37 @@ bool UKakudollCheckGameInstance::Measure(double& Center)
 void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds)
 {
     if (World != GetWorld() || ++Frame < 0) return;
-    static const FVector Inputs[] = {Back, Front, Oblique, Oblique, Oblique, Front, Front, Back, Oblique, Front, Front};
-    static constexpr float Expected[] = {0, 1, .5f, .5f, .5f, 1, 1, 0, .5f, 1, 0};
-    if (Frame >= UE_ARRAY_COUNT(Expected)) return;
+    struct FStep { FVector Input; float Weight; int32 LOD; };
+    static const FStep Steps[] = {
+        {Back, 0, 0}, {Front, 1, 0}, {Oblique, .5f, 0}, {Oblique, .5f, 0}, {Oblique, .5f, 0},
+        {Front, 1, 0}, {Front, 1, 0}, {Back, 0, 0}, {Oblique, .5f, 0}, {Front, 1, 0},
+        {Back, 0, 1}, {Front, 1, 1}, {Oblique, .5f, 1},
+        {Back, 0, 2}, {Front, 1, 2}, {Oblique, .5f, 2},
+        // 補正を有効にしたまま切り替え、最終フレームは正面のまま解除。
+        {Front, 1, 0}, {Front, 1, 1}, {Front, 1, 2}, {Front, 1, 0}, {Front, 0, 0}
+    };
+    if (Frame >= UE_ARRAY_COUNT(Steps)) return;
+    const FStep& Step = Steps[Frame];
+    if (Mesh->GetPredictedLODLevel() != Step.LOD) return Finish(false, TEXT("incorrect render LOD"));
     if (!Driver->IsSkinCacheAllowed()) return Finish(false, TEXT("Compute Skin Cache unavailable"));
     if (!Mesh->MorphTargetWeights.IsValidIndex(Index) ||
-        !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Expected[Frame]))
+        !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Step.Weight))
         return Finish(false, TEXT("unexpected evaluated weight"));
     double Center = 0;
     if (!Measure(Center)) return Finish(false, TEXT("could not read depth"));
-    if (Frame == 0) Baseline = Center;
-    const double Pixels = Baseline - Center;
-    const double Target = Side * .5 * Expected[Frame] / Capture->OrthoWidth;
-    UE_LOG(LogTemp, Display, TEXT("Kakudoll frame=%d weight=%.3f displacement=%.3fpx target=%.3fpx revision=%u"),
-        Frame, Expected[Frame], Pixels, Target, Mesh->GetBoneTransformRevisionNumber());
+    if (Baseline[Step.LOD] == 0 && Step.Weight == 0) Baseline[Step.LOD] = Center;
+    const double Pixels = Baseline[Step.LOD] - Center;
+    const double Target = Side * .5 * Step.Weight / Capture->OrthoWidth;
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll frame=%d LOD=%d weight=%.3f displacement=%.3fpx target=%.3fpx"),
+        Frame, Step.LOD, Step.Weight, Pixels, Target);
     if (FMath::Abs(Pixels - Target) > 1.0 || (Target > 0 && Pixels <= 0))
         bMatched = false;
-    if (Frame == UE_ARRAY_COUNT(Expected) - 1)
+    if (Frame == UE_ARRAY_COUNT(Steps) - 1)
         return Finish(bMatched, bMatched ? TEXT("all rendered frames") : TEXT("unexpected rendered displacement"));
-    Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Inputs[Frame + 1]));
-    if (Frame == UE_ARRAY_COUNT(Expected) - 2) Driver->Deactivate();
+    const FStep& Next = Steps[Frame + 1];
+    if (Next.LOD != Step.LOD) Mesh->SetForcedLOD(Next.LOD + 1);
+    Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Next.Input));
+    if (Frame == UE_ARRAY_COUNT(Steps) - 2) Driver->Deactivate();
 }
 
 void UKakudollCheckGameInstance::Finish(bool bSuccess, const TCHAR* Detail)

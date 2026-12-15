@@ -54,6 +54,8 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
         const FVector3f P = Target[Id];
         if (!Cell(P, Scale, Key)) return Fail(TEXT("UE の頂点の座標が範囲外です。"));
         int32 Candidate = INDEX_NONE;
+        float Nearest = TNumericLimits<float>::Max();
+        TArray<int32, TInlineAllocator<4>> Nearby;
         for (int32 X = -1; X <= 1; ++X)
         for (int32 Y = -1; Y <= 1; ++Y)
         for (int32 Z = -1; Z <= 1; ++Z)
@@ -62,15 +64,14 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
             if (!Bucket) continue;
             for (int32 Source : *Bucket)
             {
-                if (!P.Equals(Positions[Source], ToleranceCm)) continue;
-                if (Candidate != INDEX_NONE)
+                const float Distance = (P - Positions[Source]).GetAbsMax();
+                if (Distance > ToleranceCm) continue;
+                Nearby.Add(Source);
+                if (Distance < Nearest)
                 {
-                    for (const auto& Shape : Shapes)
-                        if (OffsetAt(Shape, Candidate) != OffsetAt(Shape, Source))
-                            return Fail(TEXT("同じ位置に異なる補正があり、頂点を特定できません。"));
+                    Nearest = Distance;
+                    Candidate = Source;
                 }
-                Candidate = Source;
-                Matched[Source] = true;
             }
         }
         if (Candidate == INDEX_NONE)
@@ -78,6 +79,19 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
             if (bAllowExtraVertices) continue;
             Error = FString::Printf(TEXT("UE 頂点 %d の対応がありません。インポート時の軸・倍率・原点、対象パーツを確認してください。"), Id.GetValue());
             return false;
+        }
+        // 密な頂点が複数入る場合は、別の補正の候補が最近点の 4 倍より遠い場合だけ区別する。
+        // 同位置の分割・結合は全キーが等しい場合に限って認める。
+        for (int32 Source : Nearby)
+        {
+            if (Source != Candidate && Shapes.ContainsByPredicate([&](const auto& Shape)
+                { return OffsetAt(Shape, Candidate) != OffsetAt(Shape, Source); }))
+            {
+                if ((P - Positions[Source]).GetAbsMax() <= Nearest * 4.f)
+                    return Fail(TEXT("近い位置に異なる補正があり、頂点を特定できません。"));
+                continue;
+            }
+            Matched[Source] = true;
         }
         Remap.Emplace(Id, Candidate);
     }

@@ -34,7 +34,7 @@ void BakeSelection()
         return;
     }
 
-    FMeshDescription Scratch;
+    TArray<FMeshDescription> Scratch;
     FString Error;
     if (!KakudollMeshBake::Prepare(Mesh, Profile, Scratch, Error))
     {
@@ -81,7 +81,7 @@ private:
         UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools");
         Menu->FindOrAddSection("Kakudoll").AddMenuEntry(
             "KakudollBake", NSLOCTEXT("Kakudoll", "Bake", "Kakudoll - Create Morph Mesh"),
-            NSLOCTEXT("Kakudoll", "BakeHelp", "選択した Skeletal Mesh の複製の LOD 0 にプロファイルの位置差分を追加します。"),
+            NSLOCTEXT("Kakudoll", "BakeHelp", "選択した Skeletal Mesh の複製の各 LOD にプロファイルの位置差分を追加します。"),
             FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&BakeSelection)));
     }
 };

@@ -27,6 +27,6 @@ class UKakudollCheckGameInstance : public UGameInstance
     FName Morph;
     int32 Index = INDEX_NONE;
     int32 Frame = -4;
-    double Baseline = 0;
+    double Baseline[3] = {};
     bool bMatched = true;
 };

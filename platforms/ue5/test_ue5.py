@@ -21,7 +21,8 @@ def run_editor(editor, project, skin, reload_assets):
     rendering = ["-d3d11", "-RenderOffscreen", "-KakudollVerifySkin"] if skin else ["-nullrhi"]
     required = {"Kakudoll.Editor.Mesh"}
     if not reload_assets:
-        required.update({"Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame", "Kakudoll.Editor.Transfer"})
+        required.update({"Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame", "Kakudoll.Editor.Transfer",
+                         "Kakudoll.Editor.LevelsOfDetail"})
     flag = "-KakudollReloadCheck" if reload_assets else "-KakudollSaveCheck"
     selector = "Kakudoll.Editor.Mesh" if reload_assets else "Kakudoll"
     # UE 5.8 smoke tests compare localized messages with English literals.
@@ -55,7 +56,7 @@ def run_game(engine, project):
                     "-windowed", "-ResX=480", "-ResY=360", "-d3d11", "-RenderOffscreen", "-nosound",
                     "-nosplash", "-unattended", "-stdout"], cwd=game.parent, check=True, timeout=180)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
-    if "Kakudoll cooked check PASS" not in text or text.count("Kakudoll frame=") != 11:
+    if "Kakudoll cooked check PASS" not in text or text.count("Kakudoll frame=") != 21:
         raise SystemExit(f"Missing rendered checks. See {log}")
     print("PASS Win64 staged game", flush=True)
 

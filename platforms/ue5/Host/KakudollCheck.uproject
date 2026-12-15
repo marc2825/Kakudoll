@@ -5,6 +5,7 @@
   "Modules": [ { "Name": "KakudollCheck", "Type": "Runtime", "LoadingPhase": "Default" } ],
   "Plugins": [
     { "Name": "Kakudoll", "Enabled": true },
+    { "Name": "SkeletalReduction", "Enabled": true },
     { "Name": "ACLPlugin", "Enabled": true }
   ]
 }

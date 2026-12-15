@@ -3,6 +3,7 @@
 #include "Animation/MorphTarget.h"
 #include "Engine/SkeletalMesh.h"
 #include "MeshDescription.h"
+#include "Rendering/SkeletalMeshModel.h"
 #include "SkinnedAssetCompiler.h"
 
 namespace
@@ -12,10 +13,52 @@ void Finish(USkeletalMesh* Mesh)
     USkinnedAsset* Assets[] = {Mesh};
     FSkinnedAssetCompilingManager::Get().FinishCompilation(Assets);
 }
+
+// 自動削減で元の境界を越える頂点もある。補正の重みは非負で合計 1 以下なので、
+// 中立と各キーの位置を含めるとキー間も収まる。既存の余白を縮めない。
+bool IncludeMorphBounds(USkeletalMesh* Mesh, const FKakudollGrid& Grid, FString& Error)
+{
+    const FSkeletalMeshModel* Model = Mesh->GetImportedModel();
+    if (!Model || Model->LODModels.Num() != Mesh->GetNumSourceModels())
+    {
+        Error = TEXT("再構築後の LOD 数が一致しません。");
+        return false;
+    }
+    const FBox Previous = Mesh->GetBounds().GetBox();
+    FBox Required = Previous;
+    for (int32 LOD = 0; LOD < Model->LODModels.Num(); ++LOD)
+    {
+        TArray<FSoftSkinVertex> Vertices;
+        Model->LODModels[LOD].GetVertices(Vertices);
+        for (const auto& Vertex : Vertices) Required += FVector(Vertex.Position);
+        for (const FName Name : Grid.MorphNames)
+        {
+            if (Name.IsNone()) continue;
+            const UMorphTarget* Morph = Mesh->FindMorphTarget(Name);
+            if (!Morph || !Morph->HasDataForLOD(LOD))
+            {
+                Error = FString::Printf(TEXT("再構築後の LOD %d に %s がありません。差分の大きさと LOD の設定を確認してください。"), LOD, *Name.ToString());
+                return false;
+            }
+            for (const FMorphTargetDelta& Item : Morph->GetMorphTargetDeltas(LOD))
+            {
+                if (Item.SourceIdx >= static_cast<uint32>(Vertices.Num()) || Item.PositionDelta.ContainsNaN())
+                {
+                    Error = FString::Printf(TEXT("LOD %d に不正な頂点差分があります。"), LOD);
+                    return false;
+                }
+                Required += FVector(Vertices[Item.SourceIdx].Position) + FVector(Item.PositionDelta);
+            }
+        }
+    }
+    Mesh->SetPositiveBoundsExtension(Mesh->GetPositiveBoundsExtension() + (Required.Max - Previous.Max));
+    Mesh->SetNegativeBoundsExtension(Mesh->GetNegativeBoundsExtension() + (Previous.Min - Required.Min));
+    return true;
+}
 }
 
 bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Profile,
-    FMeshDescription& Scratch, FString& Error)
+    TArray<FMeshDescription>& Scratch, FString& Error)
 {
     FKakudollTransfer Transfer;
     if (!IsValid(Source) || !IsValid(Profile) || !Transfer.Read(Profile->TransferData) ||
@@ -33,15 +76,37 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
             return false;
         }
     }
-    if (Source->GetNumSourceModels() < 1 || !Source->CloneMeshDescription(0, Scratch))
+    const int32 Count = Source->GetNumSourceModels();
+    if (Count < 1)
     {
         Error = TEXT("LOD 0 のインポート時のデータを取得できません。");
         return false;
     }
-    return Transfer.AddMorphs(Scratch, .001f, Error, Profile->bAllowExtraVertices);
+    Scratch.Reset();
+    Scratch.SetNum(Count);
+    for (int32 LOD = 0; LOD < Count; ++LOD)
+    {
+        const FSkeletalMeshLODInfo* Info = Source->GetLODInfo(LOD);
+        if (Info && Source->IsReductionActive(LOD) && Info->ReductionSettings.BaseLOD < LOD)
+        {
+            // この LOD は下位番号の形状から再生成される。独立した編集用データは要らない。
+            continue;
+        }
+        if (!Info || !Source->CloneMeshDescription(LOD, Scratch[LOD]))
+        {
+            Error = FString::Printf(TEXT("LOD %d のインポート時のデータを取得できません。"), LOD);
+            return false;
+        }
+        if (!Transfer.AddMorphs(Scratch[LOD], .001f, Error, Profile->bAllowExtraVertices))
+        {
+            Error = FString::Printf(TEXT("LOD %d で変換できません。%s"), LOD, *Error);
+            return false;
+        }
+    }
+    return true;
 }
 
-bool KakudollMeshBake::CommitToCopy(USkeletalMesh* Copy, FMeshDescription&& Scratch,
+bool KakudollMeshBake::CommitToCopy(USkeletalMesh* Copy, TArray<FMeshDescription>&& Scratch,
     const UKakudollProfile* Profile, FString& Error)
 {
     if (!IsValid(Copy) || !IsValid(Profile))
@@ -50,25 +115,27 @@ bool KakudollMeshBake::CommitToCopy(USkeletalMesh* Copy, FMeshDescription&& Scra
         return false;
     }
     Finish(Copy);
-    Copy->Modify();
-    Copy->PreEditChange(nullptr);
-    const bool bUpdated = Copy->CreateMeshDescription(0, MoveTemp(Scratch)) && Copy->CommitMeshDescription(0);
-    Copy->PostEditChange();
-    Finish(Copy);
-    if (!bUpdated)
+    if (Scratch.IsEmpty() || Scratch.Num() != Copy->GetNumSourceModels() || Scratch[0].Vertices().Num() == 0)
     {
-        Error = TEXT("複製の LOD 0 を更新できませんでした。");
+        Error = TEXT("複製したメッシュの LOD 構成が変わりました。");
         return false;
     }
-    for (const FName Name : Profile->Grid.MorphNames)
+    Copy->Modify();
+    Copy->PreEditChange(nullptr);
+    bool bUpdated = true;
+    for (int32 LOD = 0; LOD < Scratch.Num(); ++LOD)
     {
-        if (Name.IsNone()) continue;
-        const UMorphTarget* Morph = Copy->FindMorphTarget(Name);
-        if (!Morph || !Morph->HasDataForLOD(0))
+        if (Copy->IsReductionActive(LOD))
+            Copy->GetLODInfo(LOD)->ReductionSettings.bRemapMorphTargets = true;
+        if (Scratch[LOD].Vertices().Num() == 0) continue;
+        if (!Copy->CreateMeshDescription(LOD, MoveTemp(Scratch[LOD])) || !Copy->CommitMeshDescription(LOD))
         {
-            Error = TEXT("再構築後に Morph Target がありません。差分の大きさとインポート設定を確認してください。");
-            return false;
+            Error = FString::Printf(TEXT("複製の LOD %d を更新できませんでした。"), LOD);
+            bUpdated = false;
+            break;
         }
     }
-    return true;
+    Copy->PostEditChange();
+    Finish(Copy);
+    return bUpdated && IncludeMorphBounds(Copy, Profile->Grid, Error);
 }

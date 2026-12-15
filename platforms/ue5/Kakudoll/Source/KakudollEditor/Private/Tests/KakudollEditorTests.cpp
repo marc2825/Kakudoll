@@ -17,6 +17,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
+#include "Rendering/SkeletalMeshModel.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 #include "SkeletalRenderPublic.h"
@@ -32,6 +33,7 @@ namespace
 const FString TestFolder = TEXT("/Game/KakudollChecks");
 const FString ProfileName = TEXT("KD_Profile");
 const FString MeshName = TEXT("KD_Mesh");
+const FString InputName = TEXT("KD_Input");
 
 bool SaveNewAsset(UObject* Asset)
 {
@@ -63,6 +65,51 @@ TArray<uint8> OneShape(const TArray<FVector3f>& Points, bool bAll)
         Out << I << Delta.X << Delta.Y << Delta.Z;
     }
     return Bytes;
+}
+
+void Finish(USkeletalMesh* Mesh)
+{
+    USkinnedAsset* Assets[] = {Mesh};
+    FSkinnedAssetCompilingManager::Get().FinishCompilation(Assets);
+}
+
+USkeletalMesh* DuplicateFixture(USkeletalMesh* Mesh)
+{
+    UObject* Outer = GetTransientPackage();
+    USkeletalMesh* Copy = DuplicateObject<USkeletalMesh>(Mesh, Outer,
+        MakeUniqueObjectName(Outer, USkeletalMesh::StaticClass(), TEXT("KakudollTestMesh")));
+    if (Copy)
+    {
+        Copy->ClearFlags(RF_Public | RF_Standalone);
+        Copy->SetFlags(RF_Transient);
+    }
+    return Copy;
+}
+
+// テスト用の複製でのみ、独立したインポート相当の LOD 1 と自動削減の LOD 2 を用意する。
+bool AddFixtureLODs(USkeletalMesh* Mesh)
+{
+    if (!Mesh || (!Mesh->HasAnyFlags(RF_Transient) &&
+        Mesh->GetOutermost()->GetName() != TestFolder / InputName)) return false;
+    Finish(Mesh);
+    FMeshDescription Description;
+    if (Mesh->GetNumSourceModels() != 1 || !Mesh->CloneMeshDescription(0, Description)) return false;
+    Mesh->PreEditChange(nullptr);
+    Mesh->AddSourceModel(false);
+    Mesh->GetImportedModel()->LODModels.Add(new FSkeletalMeshLODModel());
+    FSkeletalMeshOptimizationSettings& Authored = Mesh->GetLODInfo(1)->ReductionSettings;
+    Authored.BaseLOD = 1;
+    Authored.NumOfTrianglesPercentage = 1.f;
+    Authored.NumOfVertPercentage = 1.f;
+    const bool bImported = Mesh->CreateMeshDescription(1, MoveTemp(Description)) && Mesh->CommitMeshDescription(1);
+    Mesh->AddSourceModel(true);
+    FSkeletalMeshOptimizationSettings& Generated = Mesh->GetLODInfo(2)->ReductionSettings;
+    Generated.BaseLOD = 0;
+    Generated.NumOfTrianglesPercentage = .5f;
+    Generated.bRemapMorphTargets = false;
+    Mesh->PostEditChange();
+    Finish(Mesh);
+    return bImported && Mesh->GetLODNum() == 3 && !Mesh->IsReductionActive(1) && Mesh->IsReductionActive(2);
 }
 
 void AddPoints(FMeshDescription& Target, const TArray<FVector3f>& Points)
@@ -133,6 +180,20 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("No partial changes"), FSkeletalMeshAttributes(Wrong).HasMorphTargetPositionsAttribute(Name));
     TestTrue(TEXT("Coincident source"), Transfer.Read(OneShape({B, B, C}, true)));
     TestTrue(TEXT("Equal offsets can merge"), Transfer.AddMorphs(Wrong, .001f, Error));
+    const FVector3f NearA(.0008f, 0, 0);
+    if (!TestTrue(TEXT("Dense source"), Transfer.Read(OneShape({A, NearA, C}, false)))) return false;
+    FMeshDescription Dense;
+    AddPoints(Dense, {NearA, FVector3f(.00002f, 0, 0), C});
+    if (!TestTrue(TEXT("Distinct nearest matches"), Transfer.AddMorphs(Dense, .001f, Error))) return false;
+    const auto DenseDelta = FSkeletalMeshAttributes(Dense).GetVertexMorphPositionDelta(Name);
+    TestTrue(TEXT("Near neighbors are independent"), DenseDelta[FVertexID(0)].IsZero() &&
+        DenseDelta[FVertexID(1)].Equals(FVector3f(0, 0, .5f)));
+    FMeshDescription Ambiguous;
+    AddPoints(Ambiguous, {NearA, FVector3f(.00035f, 0, 0), C});
+    TestFalse(TEXT("Uncertain near matches rejected"), Transfer.AddMorphs(Ambiguous, .001f, Error));
+    FMeshDescription Lost;
+    AddPoints(Lost, {A, A, C});
+    TestFalse(TEXT("Other candidate is not covered"), Transfer.AddMorphs(Lost, .001f, Error, true));
 
     if (!FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifyTransfer"))) return true;
     TStrongObjectPtr<UKakudollProfileFactory> Factory(NewObject<UKakudollProfileFactory>());
@@ -190,6 +251,74 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollLODTest, "Kakudoll.Editor.LevelsOfDetail",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKakudollLODTest::RunTest(const FString& Parameters)
+{
+    TStrongObjectPtr<USkeletalMesh> Cube(LoadObject<USkeletalMesh>(nullptr,
+        TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube")));
+    if (!TestTrue(TEXT("Engine skeletal mesh"), Cube.IsValid())) return false;
+    Finish(Cube.Get());
+    FMeshDescription Description;
+    if (!TestTrue(TEXT("Read original LOD0"), Cube->CloneMeshDescription(0, Description))) return false;
+    TArray<FVector3f> Points;
+    const auto Positions = Description.GetVertexPositions();
+    for (FVertexID Id : Description.Vertices().GetElementIDs()) Points.Add(Positions[Id]);
+    TStrongObjectPtr<UKakudollProfile> Profile(NewObject<UKakudollProfile>());
+    Profile->TransferData = OneShape(Points, true);
+    FKakudollTransfer Transfer;
+    if (!TestTrue(TEXT("Create LOD profile"), Transfer.Read(Profile->TransferData))) return false;
+    Profile->Grid = Transfer.Grid;
+    const FName Name = Transfer.Grid.MorphNames[0];
+
+    TStrongObjectPtr<USkeletalMesh> Source(DuplicateFixture(Cube.Get()));
+    if (!TestTrue(TEXT("Prepare authored and generated LODs"), AddFixtureLODs(Source.Get()))) return false;
+
+    TArray<FMeshDescription> Scratch;
+    FString Error;
+    if (!KakudollMeshBake::Prepare(Source.Get(), Profile.Get(), Scratch, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestTrue(TEXT("Authored LOD cloned"), Scratch[1].Vertices().Num() > 0);
+    TestTrue(TEXT("Generated LOD kept procedural"), Scratch[2].Vertices().Num() == 0);
+    TStrongObjectPtr<USkeletalMesh> Copy(DuplicateFixture(Source.Get()));
+    if (!KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestNull(TEXT("No source morph"), Source->FindMorphTarget(Name));
+    TestFalse(TEXT("Original settings preserved"), Source->GetLODInfo(2)->ReductionSettings.bRemapMorphTargets);
+    TestTrue(TEXT("Copy uses remapping"), Copy->GetLODInfo(2)->ReductionSettings.bRemapMorphTargets);
+    TestTrue(TEXT("Original bounds preserved"), Source->GetBounds().GetBox().Equals(Cube->GetBounds().GetBox(), .001));
+    const FBox Bounds = Copy->GetBounds().GetBox().ExpandBy(.001);
+    const UMorphTarget* Target = Copy->FindMorphTarget(Name);
+    for (int32 LOD = 0; LOD < 3; ++LOD)
+    {
+        if (!TestTrue(TEXT("Built each LOD"), Target && Target->HasDataForLOD(LOD))) return false;
+        const auto Deltas = Target->GetMorphTargetDeltas(LOD);
+        TestEqual(TEXT("All LOD vertices have deltas"), Deltas.Num(), static_cast<int32>(Copy->GetImportedModel()->LODModels[LOD].NumVertices));
+        TSet<uint32> Indices;
+        TArray<FSoftSkinVertex> Vertices;
+        Copy->GetImportedModel()->LODModels[LOD].GetVertices(Vertices);
+        for (const auto& Delta : Deltas)
+        {
+            Indices.Add(Delta.SourceIdx);
+            if (!TestTrue(TEXT("Valid destination vertex"), Delta.SourceIdx < static_cast<uint32>(Vertices.Num()))) return false;
+            const FVector P(Vertices[Delta.SourceIdx].Position);
+            TestTrue(TEXT("Neutral and adjusted vertex in bounds"), Bounds.IsInside(P) && Bounds.IsInside(P + FVector(Delta.PositionDelta)));
+            TestTrue(TEXT("Matched uniform shift"), Delta.PositionDelta.Equals(FVector3f(0, 0, .5f), .0001f));
+        }
+        TestEqual(TEXT("All vertex indices are unique"), Indices.Num(), Deltas.Num());
+        AddInfo(FString::Printf(TEXT("LOD %d has %d deltas, tolerance %.4f"), LOD, Deltas.Num(),
+            Copy->GetLODInfo(LOD)->MorphTargetPositionErrorTolerance));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollMeshTest, "Kakudoll.Editor.Mesh",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -215,10 +344,18 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
         AddError(TEXT("Use test_ue5.py with a disposable host for persistence tests."));
         return false;
     }
-    if (bWrite && (FPackageName::DoesPackageExist(ProfilePath) || FPackageName::DoesPackageExist(MeshPath)))
+    if (bWrite && (FPackageName::DoesPackageExist(ProfilePath) || FPackageName::DoesPackageExist(MeshPath) ||
+        FPackageName::DoesPackageExist(TestFolder / InputName)))
     {
         AddError(TEXT("Refusing to replace an existing test asset."));
         return false;
+    }
+    if (bWrite || bRead)
+    {
+        // 保存試験ではエディターの通常のアセット複製で入力を作る。一時の入力自体は保存しない。
+        Source.Reset(bWrite ? Cast<USkeletalMesh>(FAssetToolsModule::GetModule().Get().DuplicateAsset(
+            InputName, TestFolder, Source.Get())) : DuplicateFixture(Source.Get()));
+        if (!TestTrue(TEXT("Create three LOD fixture"), AddFixtureLODs(Source.Get()))) return false;
     }
     const TArray<uint8> Input = OneShape(Points, true);
     TStrongObjectPtr<UKakudollProfile> Profile;
@@ -250,7 +387,7 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     if (!TestTrue(TEXT("Profile grid"), Profile->Grid.IsValid() && Profile->Grid.MorphNames == Transfer.Grid.MorphNames))
         return false;
     const FName Name = Profile->Grid.MorphNames[0];
-    FMeshDescription Scratch;
+    TArray<FMeshDescription> Scratch;
     FString Error;
     if (!KakudollMeshBake::Prepare(Source.Get(), Profile.Get(), Scratch, Error))
     {
@@ -268,16 +405,10 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     }
     else
     {
-        UObject* Outer = GetTransientPackage();
-        Copy.Reset(DuplicateObject<USkeletalMesh>(Source.Get(), Outer,
-            MakeUniqueObjectName(Outer, USkeletalMesh::StaticClass(), TEXT("KakudollTestMesh"))));
+        Copy.Reset(DuplicateFixture(Source.Get()));
     }
     if (!TestTrue(TEXT("Separate copy"), Copy.IsValid() && Copy.Get() != Source.Get())) return false;
-    if (!bRead && !bWrite)
-    {
-        Copy->ClearFlags(RF_Public | RF_Standalone);
-        Copy->SetFlags(RF_Transient);
-    }
+    if (bWrite && !TestEqual(TEXT("Fixture copy path"), Copy->GetOutermost()->GetName(), MeshPath)) return false;
     if (!bRead && !KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
     {
         AddError(Error);
@@ -290,15 +421,18 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     TestNull(TEXT("Original intact"), Source->FindMorphTarget(Name));
     const UMorphTarget* Target = Copy->FindMorphTarget(Name);
     if (!TestTrue(TEXT("LOD0 built"), Target && Target->HasDataForLOD(0))) return false;
+    if ((bWrite || bRead) && !TestTrue(TEXT("All three saved LODs"), Copy->GetLODNum() == 3 &&
+        Target->HasDataForLOD(1) && Target->HasDataForLOD(2))) return false;
     const auto Deltas = Target->GetMorphTargetDeltas(0);
     TestTrue(TEXT("Built deltas present"), Deltas.Num() >= Points.Num());
     for (const auto& Item : Deltas)
         TestTrue(TEXT("Built delta in cm"), Item.PositionDelta.Equals(FVector3f(0, 0, .5f)));
-    FMeshDescription Again;
+    TArray<FMeshDescription> Again;
     TestFalse(TEXT("No collision"), KakudollMeshBake::Prepare(Copy.Get(), Profile.Get(), Again, Error));
 
     TStrongObjectPtr<USkeletalMeshComponent> Mesh(NewObject<USkeletalMeshComponent>());
     Mesh->SetSkeletalMesh(Copy.Get());
+    Mesh->SetForcedLOD(1);
     TStrongObjectPtr<UKakudollComponent> Driver(NewObject<UKakudollComponent>());
     Driver->Profile = Profile.Get();
     Driver->TargetMesh = Mesh.Get();
@@ -341,12 +475,21 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     const FTransform Head = Mesh->GetSocketTransform(Driver->HeadSocket, RTS_World);
     const int32 Index = Copy->GetMorphTargets().IndexOfByKey(Target);
     const bool bSkin = FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifySkin"));
-    TArray<FFinalSkinVertex> Neutral;
+    TArray<TArray<FFinalSkinVertex>> Neutral;
     if (bSkin)
     {
         if (!TestNotNull(TEXT("Mesh render state"), Mesh->GetMeshObject())) return false;
-        Mesh->GetCPUSkinnedVertices(Neutral, 0);
-        if (!TestTrue(TEXT("Neutral skinned positions"), !Neutral.IsEmpty())) return false;
+        Neutral.SetNum(Copy->GetLODNum());
+        for (int32 LOD = 0; LOD < Neutral.Num(); ++LOD)
+        {
+            Mesh->GetCPUSkinnedVertices(Neutral[LOD], LOD);
+            if (!TestTrue(TEXT("Neutral skinned positions"), !Neutral[LOD].IsEmpty())) return false;
+            FBox3f Box(ForceInit);
+            for (const auto& Vertex : Neutral[LOD]) Box += Vertex.Position;
+            const FBox Bounds = Copy->GetBounds().GetBox().ExpandBy(.001);
+            TestTrue(TEXT("Saved bounds cover each LOD"), Bounds.IsInside(FVector(Box.Min)) &&
+                Bounds.IsInside(FVector(Box.Max) + FVector(0, 0, .5)));
+        }
     }
     auto CheckCamera = [&](FVector Local, float Weight)
     {
@@ -355,14 +498,18 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Camera override"), FMath::IsNearlyEqual(Mesh->GetMorphTarget(Name), Weight));
         TestTrue(TEXT("Visible in current frame before next bone refresh"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
             FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Weight));
-        if (bSkin)
+        for (int32 LOD = 0; LOD < Neutral.Num(); ++LOD)
         {
             TArray<FFinalSkinVertex> Result;
-            Mesh->GetCPUSkinnedVertices(Result, 0);
-            if (!TestEqual(TEXT("Rendered vertex count"), Result.Num(), Neutral.Num())) return;
+            Mesh->GetCPUSkinnedVertices(Result, LOD);
+            if (!TestEqual(TEXT("Rendered vertex count"), Result.Num(), Neutral[LOD].Num())) return;
             for (int32 I = 0; I < Result.Num(); ++I)
-                TestTrue(TEXT("Skinned displacement"), (Result[I].Position - Neutral[I].Position)
-                    .Equals(FVector3f(0, 0, Weight * .5f), .0001f));
+            {
+                const FVector3f Delta = Result[I].Position - Neutral[LOD][I].Position;
+                if (!Delta.Equals(FVector3f(0, 0, Weight * .5f), .0001f))
+                    AddError(FString::Printf(TEXT("Skinned displacement LOD %d vertex %d weight %.3f delta %s"),
+                        LOD, I, Weight, *Delta.ToString()));
+            }
         }
         Mesh->RefreshBoneTransforms();
         TestTrue(TEXT("Evaluated mesh weight"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
