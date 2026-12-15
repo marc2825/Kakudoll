@@ -3,6 +3,8 @@
 #include "MeshDescription.h"
 #include "SkeletalMeshAttributes.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogKakudollTransfer, Log, All);
+
 namespace
 {
 FVector3f OffsetAt(const TArray<FKakudollOffset>& Items, int32 Vertex)
@@ -18,6 +20,72 @@ bool Cell(const FVector3f& Value, double Scale, FIntVector& Out)
     Out = FIntVector(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y), FMath::FloorToInt(P.Z));
     return true;
 }
+
+FVector3f Orient(const FVector3f& P, const FIntVector& Axes)
+{
+    auto Component = [&P](int32 Axis) { return Axis > 0 ? P[Axis - 1] : -P[-Axis - 1]; };
+    return FVector3f(Component(Axes.X), Component(Axes.Y), Component(Axes.Z));
+}
+}
+
+// .kdu から読み取った作業用データだけを変換する。頭の座標系とプロファイルは変えない。
+bool FKakudollTransfer::DetectMeshAxes(const FMeshDescription& Mesh, float ToleranceCm, FString& Error)
+{
+    auto Fail = [&Error](const TCHAR* Message) { Error = Message; return false; };
+    if (!FMath::IsFinite(ToleranceCm) || ToleranceCm <= 0.f || Positions.IsEmpty() ||
+        Mesh.Vertices().Num() < 1 || Mesh.Vertices().Num() > 1000000)
+        return Fail(TEXT("軸の判定に使うメッシュと許容差を確認してください。"));
+    const double Scale = 1.0 / ToleranceCm;
+    TMultiMap<FIntVector, FVector3f> Cells;
+    Cells.Reserve(Mesh.Vertices().Num());
+    const auto Target = Mesh.GetVertexPositions();
+    for (FVertexID Id : Mesh.Vertices().GetElementIDs())
+    {
+        FIntVector Key;
+        if (!Cell(Target[Id], Scale, Key)) return Fail(TEXT("UE の頂点の座標が範囲外です。"));
+        Cells.Add(Key, Target[Id]);
+    }
+    auto Contains = [&](const FVector3f& P)
+    {
+        FIntVector Key;
+        if (!Cell(P, Scale, Key)) return false;
+        for (int32 X = -1; X <= 1; ++X)
+        for (int32 Y = -1; Y <= 1; ++Y)
+        for (int32 Z = -1; Z <= 1; ++Z)
+        {
+            const FIntVector Neighbor = Key + FIntVector(X, Y, Z);
+            for (auto It = Cells.CreateConstKeyIterator(Neighbor); It; ++It)
+                if ((P - It.Value()).GetAbsMax() <= ToleranceCm) return true;
+        }
+        return false;
+    };
+
+    FIntVector Found(0, 0, 0);
+    for (int32 X = 1; X <= 3; ++X)
+    for (int32 Y = 1; Y <= 3; ++Y)
+    {
+        if (X == Y) continue;
+        const int32 Z = 6 - X - Y;
+        for (int32 Bits = 0; Bits < 8; ++Bits)
+        {
+            const FIntVector Axes((Bits & 1) ? -X : X, (Bits & 2) ? -Y : Y, (Bits & 4) ? -Z : Z);
+            if (Positions.ContainsByPredicate([&](const FVector3f& P) { return !Contains(Orient(P, Axes)); })) continue;
+            if (Found.X != 0)
+                return Fail(TEXT("複数の軸で一致します。Detect Mesh Axes をオフにし、--axes で軸を指定してください。"));
+            Found = Axes;
+        }
+    }
+    if (!Found.X)
+        return Fail(TEXT("一致する軸がありません。基準メッシュの倍率・原点と LOD 0 の形状を確認してください。"));
+    for (FVector3f& P : Positions) P = Orient(P, Found);
+    for (auto& Shape : Shapes)
+        for (auto& Item : Shape) Item.Delta = Orient(Item.Delta, Found);
+    auto Label = [](int32 Axis)
+    {
+        return FString::Printf(TEXT("%s%c"), Axis < 0 ? TEXT("-") : TEXT(""), TEXT("xyz")[FMath::Abs(Axis) - 1]);
+    };
+    UE_LOG(LogKakudollTransfer, Display, TEXT(".kdu to UE mesh axes: %s,%s,%s"), *Label(Found.X), *Label(Found.Y), *Label(Found.Z));
+    return true;
 }
 
 // 元の頂点番号は UE へのインポート時に変わり得る。全頂点を検査してから複製用の属性を作る。

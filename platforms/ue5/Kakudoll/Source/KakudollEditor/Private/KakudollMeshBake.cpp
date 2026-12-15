@@ -61,10 +61,10 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
     TArray<FMeshDescription>& Scratch, FString& Error)
 {
     FKakudollTransfer Transfer;
-    if (!IsValid(Source) || !IsValid(Profile) || !Transfer.Read(Profile->TransferData) ||
+    if (!IsValid(Source) || !IsValid(Profile) || !Profile->Grid.IsValid() || !Transfer.Read(Profile->TransferData) ||
         Transfer.Grid.MorphNames != Profile->Grid.MorphNames)
     {
-        Error = TEXT("取り込んだ .kdu の Morph 名を持つプロファイルを選んでください。");
+        Error = TEXT("プロファイルの角度設定と、取り込んだ .kdu の Morph 名を確認してください。");
         return false;
     }
     Finish(Source);
@@ -84,6 +84,7 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
     }
     Scratch.Reset();
     Scratch.SetNum(Count);
+    constexpr float ToleranceCm = .001f;
     for (int32 LOD = 0; LOD < Count; ++LOD)
     {
         const FSkeletalMeshLODInfo* Info = Source->GetLODInfo(LOD);
@@ -97,7 +98,9 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
             Error = FString::Printf(TEXT("LOD %d のインポート時のデータを取得できません。"), LOD);
             return false;
         }
-        if (!Transfer.AddMorphs(Scratch[LOD], .001f, Error, Profile->bAllowExtraVertices))
+        if (LOD == 0 && Profile->bDetectMeshAxes && !Transfer.DetectMeshAxes(Scratch[LOD], ToleranceCm, Error))
+            return false;
+        if (!Transfer.AddMorphs(Scratch[LOD], ToleranceCm, Error, Profile->bAllowExtraVertices))
         {
             Error = FString::Printf(TEXT("LOD %d で変換できません。%s"), LOD, *Error);
             return false;

@@ -72,6 +72,10 @@ public:
     bool EvaluateAngles(double Yaw, double Pitch, TArray<float>& Weights) const;
 
 #if WITH_EDITORONLY_DATA
+    /** LOD 0 で .kdu から UE への軸の入れ替えと符号を判定します。候補が複数あれば中止します。 */
+    UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
+    bool bDetectMeshAxes = false;
+
     /** 顔と体が結合された場合などに限り、基準データにない UE 頂点をそのまま残します。 */
     UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
     bool bAllowExtraVertices = false;

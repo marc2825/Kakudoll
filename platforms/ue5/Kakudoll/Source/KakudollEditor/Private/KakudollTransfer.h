@@ -22,5 +22,6 @@ struct FKakudollTransfer
     TArray<TArray<FKakudollOffset>> Shapes;
 
     bool Read(const TArray<uint8>& Bytes);
+    bool DetectMeshAxes(const FMeshDescription& Mesh, float ToleranceCm, FString& Error);
     bool AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error, bool bAllowExtraVertices = false) const;
 };

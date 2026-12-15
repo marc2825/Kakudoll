@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "KakudollComponent.h"
+#include "KakudollLocalInput.h"
 #include "KakudollMeshBake.h"
 #include "KakudollProfileFactory.h"
 #include "AssetToolsModule.h"
@@ -195,6 +196,23 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     AddPoints(Lost, {A, A, C});
     TestFalse(TEXT("Other candidate is not covered"), Transfer.AddMorphs(Lost, .001f, Error, true));
 
+    FKakudollTransfer Oriented;
+    if (!TestTrue(TEXT("Read asymmetric points"), Oriented.Read(OneShape({A, B, C, FVector3f(1, 3, 7)}, false)))) return false;
+    FMeshDescription Rotated;
+    AddPoints(Rotated, {FVector3f(0, 0, -3), FVector3f(-7.0002f, 1, -3), A, FVector3f(0, 2, 0), FVector3f(9, 9, 9)});
+    TestFalse(TEXT("No matching transform"), Oriented.DetectMeshAxes(Wrong, .001f, Error));
+    TestFalse(TEXT("Invalid tolerance"), Oriented.DetectMeshAxes(Rotated, 0, Error));
+    Oriented.Origin = FVector(1, 2, 3);
+    if (!TestTrue(TEXT("Unique mesh orientation"), Oriented.DetectMeshAxes(Rotated, .001f, Error)) ||
+        !TestTrue(TEXT("Apply to the transformed mesh"), Oriented.AddMorphs(Rotated, .001f, Error, true))) return false;
+    const auto OrientedDelta = FSkeletalMeshAttributes(Rotated).GetVertexMorphPositionDelta(Name);
+    TestTrue(TEXT("Delta follows position axes"), OrientedDelta[FVertexID(2)].Equals(FVector3f(-.5f, 0, 0)));
+    TestTrue(TEXT("Head frame is independent"), Oriented.Origin.Equals(FVector(1, 2, 3)));
+    if (!TestTrue(TEXT("Read flat points"), Oriented.Read(Data))) return false;
+    TestFalse(TEXT("Do not guess a flat mesh's normal"), Oriented.DetectMeshAxes(Combined, .001f, Error));
+    TestTrue(TEXT("Ambiguity leaves input unchanged"), Oriented.Positions[1] == B &&
+        Oriented.Shapes[0][0].Delta == FVector3f(0, 0, .5f));
+
     if (!FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifyTransfer"))) return true;
     TStrongObjectPtr<UKakudollProfileFactory> Factory(NewObject<UKakudollProfileFactory>());
     for (int32 Case = 0; Case < 4; ++Case)
@@ -248,7 +266,7 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
         }
         TestTrue(TEXT("All 143 samples read"), !Reader.IsError() && Reader.Tell() == Reader.TotalSize());
     }
-    return true;
+    return !FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifyLocal")) || KakudollLocalInput::Verify(*this);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollLODTest, "Kakudoll.Editor.LevelsOfDetail",
@@ -389,6 +407,10 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     const FName Name = Profile->Grid.MorphNames[0];
     TArray<FMeshDescription> Scratch;
     FString Error;
+    const double SavedStart = Profile->Grid.YawStart;
+    Profile->Grid.YawStart = Profile->Grid.YawEnd;
+    TestFalse(TEXT("Invalid edited grid"), KakudollMeshBake::Prepare(Source.Get(), Profile.Get(), Scratch, Error));
+    Profile->Grid.YawStart = SavedStart;
     if (!KakudollMeshBake::Prepare(Source.Get(), Profile.Get(), Scratch, Error))
     {
         AddError(Error);

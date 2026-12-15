@@ -15,31 +15,66 @@ def windows(path):
     return subprocess.check_output(["wslpath", "-w", str(path)], text=True).strip()
 
 
-def run_editor(editor, project, skin, reload_assets):
+def run_editor(editor, project, skin, reload_assets=False, local_index=0, options=()):
     root = project.parent
     report = root / ("ReportReload" if reload_assets else "Report")
     rendering = ["-d3d11", "-RenderOffscreen", "-KakudollVerifySkin"] if skin else ["-nullrhi"]
-    required = {"Kakudoll.Editor.Mesh"}
-    if not reload_assets:
-        required.update({"Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame", "Kakudoll.Editor.Transfer",
-                         "Kakudoll.Editor.LevelsOfDetail"})
-    flag = "-KakudollReloadCheck" if reload_assets else "-KakudollSaveCheck"
-    selector = "Kakudoll.Editor.Mesh" if reload_assets else "Kakudoll"
+    if local_index:
+        report = root / f"ReportLocal{local_index}"
+        stage, selector, flag = f"local {local_index}", "Kakudoll.Editor.Transfer", "-KakudollVerifyLocal"
+        required = {selector}
+    elif reload_assets:
+        stage, selector, flag = "reload", "Kakudoll.Editor.Mesh", "-KakudollReloadCheck"
+        required = {selector}
+    else:
+        stage, selector, flag = "save", "Kakudoll", "-KakudollSaveCheck"
+        required = {"Kakudoll.Editor.Mesh", "Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame",
+                    "Kakudoll.Editor.Transfer", "Kakudoll.Editor.LevelsOfDetail"}
     # UE 5.8 smoke tests compare localized messages with English literals.
     # Change only this process's UI language. Keep every startup check enabled.
     log = root / (report.name + ".log")
     subprocess.run([str(editor), windows(project), "-unattended", "-language=en", *rendering, "-nosplash",
-                    "-nop4", "-nosound", "-NoLiveCoding", "-KakudollVerifyTransfer", "-stdout", flag,
+                    "-nop4", "-nosound", "-NoLiveCoding", "-KakudollVerifyTransfer", "-stdout", flag, *options,
+                    "-NoAnalytics", "-NoSendAnalytics",
                     "-LogCmds=LogAutomationTest Log", "-abslog=" + windows(log),
                     f"-ExecCmds=Automation RunTests {selector};Quit", "-TestExit=Automation Test Queue Empty",
-                    "-ReportExportPath=" + windows(report)], cwd=root, check=True, timeout=900)
+                    "-ReportExportPath=" + windows(report)], cwd=root, check=True, timeout=900,
+                   stdout=subprocess.DEVNULL if local_index else None)
     result = json.loads((report / "index.json").read_text(encoding="utf-8-sig"))
-    if "LogAutomationTest: Error:" in log.read_text(encoding="utf-8-sig", errors="replace"):
+    text = log.read_text(encoding="utf-8-sig", errors="replace")
+    if "LogAutomationTest: Error:" in text:
         raise SystemExit(f"Automation error. See {log}")
     passed = {test["fullTestPath"] for test in result["tests"] if test["state"] == "Success" and not test["errors"]}
     if not required <= passed or result["failed"] or result["notRun"] or result["inProcess"]:
         raise SystemExit(f"Missing or failing tests. See {report}")
-    print(f"PASS {result['succeeded']} Kakudoll tests ({'reload' if reload_assets else 'save'})", flush=True)
+    if local_index:
+        # Exclude the synthetic orientation test that ran before the FBX import.
+        text = text.partition("Kakudoll local check start")[2]
+        if ("Kakudoll local check PASS" not in text or (skin and "Kakudoll local skin vertices=" not in text)
+                or ("-KakudollDetectAxes" in options and ".kdu to UE mesh axes" not in text)):
+            raise SystemExit(f"Missing local mesh checks. See {log}")
+        for line in text.splitlines():
+            if "Kakudoll local " in line or ".kdu to UE mesh axes" in line:
+                print(line, flush=True)
+    print(f"PASS {result['succeeded']} Kakudoll tests ({stage})", flush=True)
+
+
+def run_local_inputs(editor, project, args):
+    """Load each private asset pair in its own process. Never cook or stage the data."""
+    flags = []
+    if args.detect_mesh_axes:
+        flags.append("-KakudollDetectAxes")
+    if args.allow_extra_vertices:
+        flags.append("-KakudollAllowExtra")
+    folder = project.parent / "KakudollLocalInput"
+    for index, (fbx, kdu) in enumerate(args.local, 1):
+        folder.mkdir()
+        try:
+            shutil.copyfile(fbx, folder / "model.fbx")
+            shutil.copyfile(kdu, folder / "input.kdu")
+            run_editor(editor, project, args.skin, local_index=index, options=flags)
+        finally:
+            shutil.rmtree(folder)
 
 
 def run_game(engine, project):
@@ -69,11 +104,23 @@ def main():
     parser.add_argument("--game", action="store_true", help="also compile the non-editor target")
     parser.add_argument("--package", action="store_true", help="also cook, stage and run the Win64 game with D3D11")
     parser.add_argument("--skin", action="store_true", help="use D3D11 to verify CPU-skinned vertex positions")
+    parser.add_argument("--local", nargs=2, type=Path, action="append", default=[], metavar=("FBX", "KDU"),
+                        help="test a local FBX and .kdu pair without saving assets (repeatable)")
+    parser.add_argument("--detect-mesh-axes", action="store_true", help="detect signed axis order for --local")
+    parser.add_argument("--allow-extra-vertices", action="store_true", help="allow additional FBX vertices for --local")
     parser.add_argument("--build-only", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep the project and report on success")
     args = parser.parse_args()
     if args.package and args.build_only:
         parser.error("--package requires the editor tests, remove --build-only")
+    if args.local and args.build_only:
+        parser.error("--local requires the editor tests, remove --build-only")
+    if (args.detect_mesh_axes or args.allow_extra_vertices) and not args.local:
+        parser.error("--detect-mesh-axes and --allow-extra-vertices require --local FBX KDU")
+    for fbx, kdu in args.local:
+        if (not fbx.is_file() or fbx.suffix.lower() != ".fbx" or
+                not kdu.is_file() or kdu.suffix.lower() != ".kdu"):
+            parser.error("--local needs a readable FBX and .kdu pair in this order")
     build = args.engine.resolve() / "Build/BatchFiles/Build.bat"
     editor = args.engine.resolve() / "Binaries/Win64/UnrealEditor-Cmd.exe"
     if not build.is_file() or not editor.is_file():
@@ -108,6 +155,7 @@ def main():
     run_editor(editor, project, args.skin, True)
     if args.package:
         run_game(args.engine.resolve(), project)
+    run_local_inputs(editor, project, args)
     if not args.keep:
         shutil.rmtree(root)
 
