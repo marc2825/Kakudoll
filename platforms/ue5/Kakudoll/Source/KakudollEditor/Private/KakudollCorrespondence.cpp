@@ -21,15 +21,56 @@ bool Cell(const FVector3f& Value, double Scale, FIntVector& Out)
     return true;
 }
 
-FVector3f Orient(const FVector3f& P, const FIntVector& Axes)
+template<typename VectorType>
+VectorType Orient(const VectorType& P, const FIntVector& Axes)
 {
     auto Component = [&P](int32 Axis) { return Axis > 0 ? P[Axis - 1] : -P[-Axis - 1]; };
-    return FVector3f(Component(Axes.X), Component(Axes.Y), Component(Axes.Z));
+    return VectorType(Component(Axes.X), Component(Axes.Y), Component(Axes.Z));
 }
 }
 
+bool FKakudollVertexFilter::Select(const FMeshDescription& Mesh, const TArray<FName>& Slots, FString& Error)
+{
+    Usage.Reset();
+    if (Slots.IsEmpty()) return true;
+    TSet<FName> Wanted, Found;
+    for (FName Name : Slots)
+    {
+        if (Name.IsNone() || Wanted.Contains(Name))
+        {
+            Error = TEXT("指定するマテリアルスロット名に空欄や重複があります。");
+            return false;
+        }
+        Wanted.Add(Name);
+    }
+    const auto Names = FSkeletalMeshConstAttributes(Mesh).GetPolygonGroupMaterialSlotNames();
+    if (!Names.IsValid() || Mesh.Vertices().GetArraySize() > 1000000)
+    {
+        Error = TEXT("マテリアルスロットまたは頂点番号の範囲を確認してください。");
+        return false;
+    }
+    Usage.SetNumZeroed(Mesh.Vertices().GetArraySize());
+    for (FTriangleID Triangle : Mesh.Triangles().GetElementIDs())
+    {
+        const FName Name = Names[Mesh.GetTrianglePolygonGroup(Triangle)];
+        const bool bSelected = Wanted.Contains(Name);
+        if (bSelected) Found.Add(Name);
+        for (FVertexID Id : Mesh.GetTriangleVertices(Triangle)) Usage[Id.GetValue()] |= bSelected ? 1 : 2;
+    }
+    for (FName Name : Slots)
+    {
+        if (!Found.Contains(Name))
+        {
+            Error = FString::Printf(TEXT("インポート時のスロット「%s」に対応する面がありません。"), *Name.ToString());
+            return false;
+        }
+    }
+    return true;
+}
+
 // .kdu から読み取った作業用データだけを変換する。頭の座標系とプロファイルは変えない。
-bool FKakudollTransfer::DetectMeshAxes(const FMeshDescription& Mesh, float ToleranceCm, FString& Error)
+bool FKakudollTransfer::AlignMesh(const FMeshDescription& Mesh, float ToleranceCm, FString& Error,
+    const FKakudollVertexFilter& Filter, bool bDetectAxes, bool bFit)
 {
     auto Fail = [&Error](const TCHAR* Message) { Error = Message; return false; };
     if (!FMath::IsFinite(ToleranceCm) || ToleranceCm <= 0.f || Positions.IsEmpty() ||
@@ -38,13 +79,18 @@ bool FKakudollTransfer::DetectMeshAxes(const FMeshDescription& Mesh, float Toler
     const double Scale = 1.0 / ToleranceCm;
     TMultiMap<FIntVector, FVector3f> Cells;
     Cells.Reserve(Mesh.Vertices().Num());
+    FBox Bounds(ForceInit);
     const auto Target = Mesh.GetVertexPositions();
     for (FVertexID Id : Mesh.Vertices().GetElementIDs())
     {
+        if (!Filter.Contains(Id.GetValue())) continue;
         FIntVector Key;
         if (!Cell(Target[Id], Scale, Key)) return Fail(TEXT("UE の頂点の座標が範囲外です。"));
         Cells.Add(Key, Target[Id]);
+        if (bFit) Bounds += FVector(Target[Id]);
     }
+    if (Cells.IsEmpty()) return Fail(TEXT("照合する頂点がありません。"));
+    double Multiplier = 1.;
     auto Contains = [&](const FVector3f& P)
     {
         FIntVector Key;
@@ -61,35 +107,70 @@ bool FKakudollTransfer::DetectMeshAxes(const FMeshDescription& Mesh, float Toler
     };
 
     FIntVector Found(0, 0, 0);
-    for (int32 X = 1; X <= 3; ++X)
-    for (int32 Y = 1; Y <= 3; ++Y)
+    FVector Translation = FVector::ZeroVector;
+    auto Transform = [&Multiplier](const FVector3f& P, const FIntVector& Axes, const FVector& Offset)
     {
-        if (X == Y) continue;
-        const int32 Z = 6 - X - Y;
-        for (int32 Bits = 0; Bits < 8; ++Bits)
+        return FVector3f(FVector(Orient(P, Axes)) * Multiplier + Offset);
+    };
+    // 余分な面が同じスロットにあると全体の境界が変わる。まず .kdu の倍率と原点で
+    // すべての基準頂点が合うか調べ、不一致のときだけ境界から推定し直す。
+    for (int32 Pass = 0; Pass <= (bFit ? 1 : 0) && Found.X == 0; ++Pass)
+    {
+        FVector Center = FVector::ZeroVector;
+        if (Pass == 1)
         {
-            const FIntVector Axes((Bits & 1) ? -X : X, (Bits & 2) ? -Y : Y, (Bits & 4) ? -Z : Z);
-            if (Positions.ContainsByPredicate([&](const FVector3f& P) { return !Contains(Orient(P, Axes)); })) continue;
-            if (Found.X != 0)
-                return Fail(TEXT("複数の軸で一致します。Detect Mesh Axes をオフにし、--axes で軸を指定してください。"));
-            Found = Axes;
+            FBox Source(ForceInit);
+            for (const FVector3f& P : Positions) Source += FVector(P);
+            // 一様な倍率なら最長辺の比は軸交換・符号によらない。候補は全頂点で検証する。
+            if (!(Source.GetSize().GetMax() > 0.) || Bounds.GetSize().GetMax() <= 8. * ToleranceCm)
+                return Fail(TEXT("倍率と原点を決められません。離れた頂点を含む範囲を選んでください。"));
+            Multiplier = Bounds.GetSize().GetMax() / Source.GetSize().GetMax();
+            if (!(Multiplier > 0.) || !FMath::IsFinite(Multiplier)) return Fail(TEXT("倍率を特定できません。"));
+            Center = Source.GetCenter();
+        }
+        for (int32 X = 1; X <= 3; ++X)
+        for (int32 Y = 1; Y <= 3; ++Y)
+        {
+            if (X == Y) continue;
+            const int32 Z = 6 - X - Y;
+            for (int32 Bits = 0; Bits < 8; ++Bits)
+            {
+                const FIntVector Axes((Bits & 1) ? -X : X, (Bits & 2) ? -Y : Y, (Bits & 4) ? -Z : Z);
+                if (!bDetectAxes && Axes != FIntVector(1, 2, 3)) continue;
+                const FVector Offset = Pass == 1 ? Bounds.GetCenter() - Orient(Center, Axes) * Multiplier :
+                    FVector::ZeroVector;
+                if (Positions.ContainsByPredicate([&](const FVector3f& P) { return !Contains(Transform(P, Axes, Offset)); })) continue;
+                if (Found.X != 0)
+                    return Fail(TEXT("複数の軸で一致します。Detect Mesh Axes をオフにし、--axes で軸を指定してください。"));
+                Found = Axes;
+                Translation = Offset;
+            }
         }
     }
     if (!Found.X)
-        return Fail(TEXT("一致する軸がありません。基準メッシュの倍率・原点と LOD 0 の形状を確認してください。"));
-    for (FVector3f& P : Positions) P = Orient(P, Found);
+        return Fail(TEXT("頂点が一致しません。マテリアルの範囲、倍率・原点と LOD 0 の形状を確認してください。"));
+    for (const auto& Shape : Shapes)
+        for (const auto& Item : Shape)
+        {
+            const FVector3f Delta = Transform(Item.Delta, Found, FVector::ZeroVector);
+            if (Delta.ContainsNaN() || Delta.IsZero()) return Fail(TEXT("変換後の差分が範囲外です。"));
+        }
+    for (FVector3f& P : Positions) P = Transform(P, Found, Translation);
     for (auto& Shape : Shapes)
-        for (auto& Item : Shape) Item.Delta = Orient(Item.Delta, Found);
+        for (auto& Item : Shape) Item.Delta = Transform(Item.Delta, Found, FVector::ZeroVector);
     auto Label = [](int32 Axis)
     {
         return FString::Printf(TEXT("%s%c"), Axis < 0 ? TEXT("-") : TEXT(""), TEXT("xyz")[FMath::Abs(Axis) - 1]);
     };
     UE_LOG(LogKakudollTransfer, Display, TEXT(".kdu to UE mesh axes: %s,%s,%s"), *Label(Found.X), *Label(Found.Y), *Label(Found.Z));
+    if (bFit) UE_LOG(LogKakudollTransfer, Display, TEXT(".kdu to UE mesh scale=%.9g offset(cm)=%.9g,%.9g,%.9g"),
+        Multiplier, Translation.X, Translation.Y, Translation.Z);
     return true;
 }
 
 // 元の頂点番号は UE へのインポート時に変わり得る。全頂点を検査してから複製用の属性を作る。
-bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error, bool bAllowExtraVertices) const
+bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error, bool bAllowExtraVertices,
+    const FKakudollVertexFilter& Filter) const
 {
     auto Fail = [&Error](const TCHAR* Message) { Error = Message; return false; };
     if (!FMath::IsFinite(ToleranceCm) || ToleranceCm <= 0.f || !Grid.IsValid() ||
@@ -118,6 +199,7 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
     const auto Target = Mesh.GetVertexPositions();
     for (FVertexID Id : Mesh.Vertices().GetElementIDs())
     {
+        if (!Filter.Contains(Id.GetValue())) continue;
         FIntVector Key;
         const FVector3f P = Target[Id];
         if (!Cell(P, Scale, Key)) return Fail(TEXT("UE の頂点の座標が範囲外です。"));
@@ -160,6 +242,12 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
                 continue;
             }
             Matched[Source] = true;
+        }
+        if (Filter.IsShared(Id.GetValue()) && Shapes.ContainsByPredicate([&](const auto& Shape)
+            { return !OffsetAt(Shape, Candidate).IsZero(); }))
+        {
+            Error = FString::Printf(TEXT("頂点 %d を対象外のスロットと共有しています。スロットを追加するか頂点を分割してください。"), Id.GetValue());
+            return false;
         }
         Remap.Emplace(Id, Candidate);
     }

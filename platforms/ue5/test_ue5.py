@@ -31,7 +31,8 @@ def run_editor(editor, project, skin, reload_assets=False, local_index=0, option
     else:
         stage, selector, flag = "save", "Kakudoll", "-KakudollSaveCheck"
         required = {"Kakudoll.Editor.Mesh", "Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame",
-                    "Kakudoll.Editor.Transfer", "Kakudoll.Editor.LevelsOfDetail", "Kakudoll.Editor.Parts"}
+                    "Kakudoll.Editor.Transfer", "Kakudoll.Editor.LevelsOfDetail", "Kakudoll.Editor.Parts",
+                    "Kakudoll.Editor.Materials"}
     # UE 5.8 smoke tests compare localized messages with English literals.
     # Change only this process's UI language. Keep every startup check enabled.
     log = root / (report.name + ".log")
@@ -55,6 +56,7 @@ def run_editor(editor, project, skin, reload_assets=False, local_index=0, option
         mode = "reload" if reload_assets else "save" if "-KakudollLocalSave" in options else "memory"
         if (not any("Kakudoll local check PASS" in line and "mode=" + mode in line for line in text.splitlines())
                 or (skin and "Kakudoll local skin vertices=" not in text)
+                or ("-KakudollTestMaterials" in options and "Kakudoll local fitted slots=" not in text)
                 or ("-KakudollDetectAxes" in options and ".kdu to UE mesh axes" not in text)):
             raise SystemExit(f"Missing local mesh checks. See {log}")
         for line in text.splitlines():
@@ -83,6 +85,8 @@ def run_local_inputs(editor, project, args):
         flags.append("-KakudollDetectAxes")
     if args.allow_extra_vertices:
         flags.append("-KakudollAllowExtra")
+    if args.test_materials:
+        flags.append("-KakudollTestMaterials")
     folder = project.parent / "KakudollLocalInput"
     for index, (fbx, kdu) in enumerate(args.local, 1):
         if args.local_package:
@@ -154,6 +158,8 @@ def main():
                         help="save, reload, cook and render each --local pair in a separate temporary project")
     parser.add_argument("--detect-mesh-axes", action="store_true", help="detect signed axis order for --local")
     parser.add_argument("--allow-extra-vertices", action="store_true", help="allow additional FBX vertices for --local")
+    parser.add_argument("--test-materials", action="store_true",
+                        help="compare a known --local match against fitting its affected material slots")
     parser.add_argument("--build-only", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep the project and report on success")
     args = parser.parse_args()
@@ -163,8 +169,8 @@ def main():
         parser.error("packaging requires the editor tests, remove --build-only")
     if args.local and args.build_only:
         parser.error("--local requires the editor tests, remove --build-only")
-    if (args.detect_mesh_axes or args.allow_extra_vertices) and not args.local:
-        parser.error("--detect-mesh-axes and --allow-extra-vertices require --local FBX KDU")
+    if (args.detect_mesh_axes or args.allow_extra_vertices or args.test_materials) and not args.local:
+        parser.error("--detect-mesh-axes, --allow-extra-vertices and --test-materials require --local FBX KDU")
     for fbx, kdu in args.local:
         if (not fbx.is_file() or fbx.suffix.lower() != ".fbx" or
                 not kdu.is_file() or kdu.suffix.lower() != ".kdu"):

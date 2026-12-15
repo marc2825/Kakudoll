@@ -212,16 +212,16 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     if (!TestTrue(TEXT("Read asymmetric points"), Oriented.Read(OneShape({A, B, C, FVector3f(1, 3, 7)}, false)))) return false;
     FMeshDescription Rotated;
     AddPoints(Rotated, {FVector3f(0, 0, -3), FVector3f(-7.0002f, 1, -3), A, FVector3f(0, 2, 0), FVector3f(9, 9, 9)});
-    TestFalse(TEXT("No matching transform"), Oriented.DetectMeshAxes(Wrong, .001f, Error));
-    TestFalse(TEXT("Invalid tolerance"), Oriented.DetectMeshAxes(Rotated, 0, Error));
+    TestFalse(TEXT("No matching transform"), Oriented.AlignMesh(Wrong, .001f, Error));
+    TestFalse(TEXT("Invalid tolerance"), Oriented.AlignMesh(Rotated, 0, Error));
     Oriented.Origin = FVector(1, 2, 3);
-    if (!TestTrue(TEXT("Unique mesh orientation"), Oriented.DetectMeshAxes(Rotated, .001f, Error)) ||
+    if (!TestTrue(TEXT("Unique mesh orientation"), Oriented.AlignMesh(Rotated, .001f, Error)) ||
         !TestTrue(TEXT("Apply to the transformed mesh"), Oriented.AddMorphs(Rotated, .001f, Error, true))) return false;
     const auto OrientedDelta = FSkeletalMeshAttributes(Rotated).GetVertexMorphPositionDelta(Name);
     TestTrue(TEXT("Delta follows position axes"), OrientedDelta[FVertexID(2)].Equals(FVector3f(-.5f, 0, 0)));
     TestTrue(TEXT("Head frame is independent"), Oriented.Origin.Equals(FVector(1, 2, 3)));
     if (!TestTrue(TEXT("Read flat points"), Oriented.Read(Data))) return false;
-    TestFalse(TEXT("Do not guess a flat mesh's normal"), Oriented.DetectMeshAxes(Combined, .001f, Error));
+    TestFalse(TEXT("Do not guess a flat mesh's normal"), Oriented.AlignMesh(Combined, .001f, Error));
     TestTrue(TEXT("Ambiguity leaves input unchanged"), Oriented.Positions[1] == B &&
         Oriented.Shapes[0][0].Delta == FVector3f(0, 0, .5f));
 
@@ -282,6 +282,68 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     return !FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifyLocal")) || KakudollLocalInput::Verify(*this);
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollMaterialsTest, "Kakudoll.Editor.Materials",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKakudollMaterialsTest::RunTest(const FString& Parameters)
+{
+    const FName Face(TEXT("Face")), Hair(TEXT("Hair"));
+    const TArray<FVector3f> Points{{0,0,0}, {2,0,0}, {0,3,0}, {1,3,7}};
+    auto Build = [&](FMeshDescription& Mesh, bool bShared)
+    {
+        TArray<FVector3f> Target;
+        for (const FVector3f& P : Points) Target.Add(FVector3f(-P.Z, P.X, -P.Y) * 2.f + FVector3f(25, 10, -8));
+        const FVector3f Coincident = Target[0];
+        Target.Add(Coincident); // 同じ位置でも別パーツの頂点は動かさない
+        Target.Add(FVector3f(30, 40, 50));
+        Target.Add(FVector3f(20, 40, 50));
+        AddPoints(Mesh, Target);
+        auto Names = FSkeletalMeshAttributes(Mesh).GetPolygonGroupMaterialSlotNames();
+        auto Triangle = [&](FPolygonGroupID Group, int32 A, int32 B, int32 C)
+        {
+            const FVertexInstanceID Corners[] = {Mesh.CreateVertexInstance(FVertexID(A)),
+                Mesh.CreateVertexInstance(FVertexID(B)), Mesh.CreateVertexInstance(FVertexID(C))};
+            Mesh.CreateTriangle(Group, Corners);
+        };
+        const FPolygonGroupID First = Mesh.CreatePolygonGroup();
+        const FPolygonGroupID Second = Mesh.CreatePolygonGroup();
+        Names[First] = Face;
+        Names[Second] = Hair;
+        Triangle(First, 0, 1, 2);
+        Triangle(First, 2, 1, 3);
+        Triangle(Second, bShared ? 0 : 4, 5, 6);
+    };
+    FKakudollTransfer Data;
+    if (!TestTrue(TEXT("Material fixture"), Data.Read(OneShape(Points, false)))) return false;
+    const FName Name = Data.Grid.MorphNames[0];
+    FMeshDescription Combined;
+    Build(Combined, false);
+    FString Error;
+    FKakudollVertexFilter Filter;
+    TestFalse(TEXT("Empty slot"), Filter.Select(Combined, {NAME_None}, Error));
+    TestFalse(TEXT("Unknown slot"), Filter.Select(Combined, {Face, FName(TEXT("Absent"))}, Error));
+    TestFalse(TEXT("Duplicate slot"), Filter.Select(Combined, {Face, Face}, Error));
+    TestFalse(TEXT("Other parts change overall extents"), Data.AlignMesh(Combined, .001f, Error, {}, true, true));
+    if (!TestTrue(TEXT("Select only face"), Filter.Select(Combined, {Face}, Error))) return false;
+    TestFalse(TEXT("Manual axes must match"), Data.AlignMesh(Combined, .001f, Error, Filter, false, true));
+    if (!TestTrue(TEXT("Fit axes, uniform scale and origin"), Data.AlignMesh(Combined, .001f, Error, Filter, true, true)) ||
+        !TestTrue(TEXT("Bake selected vertices"), Data.AddMorphs(Combined, .001f, Error, false, Filter))) return false;
+    const auto Delta = FSkeletalMeshAttributes(Combined).GetVertexMorphPositionDelta(Name);
+    TestTrue(TEXT("Delta rotates and scales without translation"), Delta[FVertexID(0)].Equals(FVector3f(-1,0,0)));
+    TestTrue(TEXT("Coincident vertex is not touched"), Delta[FVertexID(4)].IsZero());
+    TestTrue(TEXT("Already aligned points keep their scale despite extra geometry"),
+        Data.AlignMesh(Combined, .001f, Error, {}, false, true) && Data.Shapes[0][0].Delta == FVector3f(-1,0,0));
+
+    FMeshDescription Shared;
+    Build(Shared, true);
+    if (!TestTrue(TEXT("Select shared face"), Filter.Select(Shared, {Face}, Error))) return false;
+    TestFalse(TEXT("Outside material shares a moving vertex"), Data.AddMorphs(Shared, .001f, Error, false, Filter));
+    TestFalse(TEXT("Failed selection is not partially baked"), FSkeletalMeshAttributes(Shared).HasMorphTargetPositionsAttribute(Name));
+    if (!TestTrue(TEXT("Include both slots"), Filter.Select(Shared, {Hair, Face}, Error))) return false;
+    TestTrue(TEXT("Shared motion with both materials selected"), Data.AddMorphs(Shared, .001f, Error, true, Filter));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollLODTest, "Kakudoll.Editor.LevelsOfDetail",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -295,8 +357,10 @@ bool FKakudollLODTest::RunTest(const FString& Parameters)
     if (!TestTrue(TEXT("Read original LOD0"), Cube->CloneMeshDescription(0, Description))) return false;
     TArray<FVector3f> Points;
     const auto Positions = Description.GetVertexPositions();
-    for (FVertexID Id : Description.Vertices().GetElementIDs()) Points.Add(Positions[Id]);
+    for (FVertexID Id : Description.Vertices().GetElementIDs())
+        Points.Add(Positions[Id] * .5f + FVector3f(12, 20, 30));
     TStrongObjectPtr<UKakudollProfile> Profile(NewObject<UKakudollProfile>());
+    Profile->bFitMeshScaleAndOffset = true;
     Profile->TransferData = OneShape(Points, true);
     FKakudollTransfer Transfer;
     if (!TestTrue(TEXT("Create LOD profile"), Transfer.Read(Profile->TransferData))) return false;
@@ -341,7 +405,7 @@ bool FKakudollLODTest::RunTest(const FString& Parameters)
             if (!TestTrue(TEXT("Valid destination vertex"), Delta.SourceIdx < static_cast<uint32>(Vertices.Num()))) return false;
             const FVector P(Vertices[Delta.SourceIdx].Position);
             TestTrue(TEXT("Neutral and adjusted vertex in bounds"), Bounds.IsInside(P) && Bounds.IsInside(P + FVector(Delta.PositionDelta)));
-            TestTrue(TEXT("Matched uniform shift"), Delta.PositionDelta.Equals(FVector3f(0, 0, .5f), .0001f));
+            TestTrue(TEXT("Same fitted scale on all LODs"), Delta.PositionDelta.Equals(FVector3f(0, 0, 1.f), .0001f));
         }
         TestEqual(TEXT("All vertex indices are unique"), Indices.Num(), Deltas.Num());
         AddInfo(FString::Printf(TEXT("LOD %d has %d deltas, tolerance %.4f"), LOD, Deltas.Num(),

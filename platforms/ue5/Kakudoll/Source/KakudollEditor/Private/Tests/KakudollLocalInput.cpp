@@ -20,6 +20,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
+#include "SkeletalMeshAttributes.h"
 #include "SkeletalRenderPublic.h"
 #include "SkinnedAssetCompiler.h"
 #include "UObject/Package.h"
@@ -57,6 +58,62 @@ void ImportLocalMesh(UAssetImportTask* Task, const FString& File)
     Settings->SkeletalMeshImportData->bForceFrontXAxis = false;
     Factory->ImportUI = Settings;
     FAssetToolsModule::GetModule().Get().ImportAssetTasks({Task});
+}
+
+// 既知の変換結果を基準として材質を絞り、推定後の全頂点の差分と比較する。
+// 全身用 FBX の元の名前や頂点はテスト出力に記録しない。
+bool VerifyMaterialFit(USkeletalMesh* Source, UKakudollProfile* Profile, TArray<FMeshDescription>& Scratch,
+    FAutomationTestBase& Test)
+{
+    FMeshDescription& Base = Scratch[0];
+    FSkeletalMeshAttributes Attributes(Base);
+    const auto Names = Attributes.GetPolygonGroupMaterialSlotNames();
+    if (!Test.TestTrue(TEXT("Imported material names"), Names.IsValid())) return false;
+    TBitArray<> Moved(false, Base.Vertices().GetArraySize());
+    for (FName Name : Profile->Grid.MorphNames)
+    {
+        if (Name.IsNone()) continue;
+        const auto Deltas = Attributes.GetVertexMorphPositionDelta(Name);
+        for (FVertexID Id : Base.Vertices().GetElementIDs())
+            if (!Deltas[Id].IsZero()) Moved[Id.GetValue()] = true;
+    }
+    for (FTriangleID Triangle : Base.Triangles().GetElementIDs())
+        for (FVertexID Id : Base.GetTriangleVertices(Triangle))
+            if (Moved[Id.GetValue()])
+            {
+                Profile->ImportedMaterialSlots.AddUnique(Names[Base.GetTrianglePolygonGroup(Triangle)]);
+                break;
+            }
+    if (!Test.TestFalse(TEXT("Corrections reach a material"), Profile->ImportedMaterialSlots.IsEmpty())) return false;
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll local selected slots=%d groups=%d"),
+        Profile->ImportedMaterialSlots.Num(), Base.PolygonGroups().Num());
+    Profile->bFitMeshScaleAndOffset = true;
+    TArray<FMeshDescription> Fitted;
+    FString Error;
+    if (!KakudollMeshBake::Prepare(Source, Profile, Fitted, Error))
+    {
+        Test.AddError(Error);
+        return false;
+    }
+    for (int32 LOD = 0; LOD < Scratch.Num(); ++LOD)
+    {
+        if (Scratch[LOD].Vertices().Num() == 0) continue;
+        FSkeletalMeshAttributes Before(Scratch[LOD]), After(Fitted[LOD]);
+        for (FName Name : Profile->Grid.MorphNames)
+        {
+            if (Name.IsNone()) continue;
+            const auto A = Before.GetVertexMorphPositionDelta(Name);
+            const auto B = After.GetVertexMorphPositionDelta(Name);
+            for (FVertexID Id : Scratch[LOD].Vertices().GetElementIDs())
+                if (!A[Id].Equals(B[Id], .0001f))
+                {
+                    Test.AddError(TEXT("Material fit changed the expected correction"));
+                    return false;
+                }
+        }
+    }
+    Scratch = MoveTemp(Fitted);
+    return true;
 }
 
 // 表情を保ったまま各キーに移動したときの増分を、実際のモーフ差分と比較する。
@@ -132,6 +189,7 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("KakudollLocalReload"));
     const bool bExtra = FParse::Param(FCommandLine::Get(), TEXT("KakudollAllowExtra"));
     const bool bAxes = FParse::Param(FCommandLine::Get(), TEXT("KakudollDetectAxes"));
+    const bool bMaterials = FParse::Param(FCommandLine::Get(), TEXT("KakudollTestMaterials"));
     if (bSave || bRead)
     {
         if (!Test.TestTrue(TEXT("Disposable package test requested"), bSave != bRead &&
@@ -154,7 +212,8 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
         TArray<uint8> Input;
         if (!Test.TestTrue(TEXT("Reopened original local profile"), Profile.IsValid() &&
             FFileHelper::LoadFileToArray(Input, *Kdu) && Profile->TransferData == Input &&
-            Profile->bAllowExtraVertices == bExtra && Profile->bDetectMeshAxes == bAxes)) return false;
+            Profile->bAllowExtraVertices == bExtra && Profile->bDetectMeshAxes == bAxes &&
+            Profile->bFitMeshScaleAndOffset == bMaterials && Profile->ImportedMaterialSlots.IsEmpty() == !bMaterials)) return false;
         FString Path;
         if (!Test.TestTrue(TEXT("Saved source mesh path"), FFileHelper::LoadFileToString(Path, *SourcePath) &&
             Path.StartsWith(TEXT("/Game/KakudollLocal/")) && !Path.Contains(TEXT("..")))) return false;
@@ -191,6 +250,11 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     {
         Test.AddError(Error);
         return false;
+    }
+    if (bMaterials)
+    {
+        if (!bRead && !VerifyMaterialFit(Source, Profile.Get(), Scratch, Test)) return false;
+        UE_LOG(LogTemp, Display, TEXT("Kakudoll local fitted slots=%d"), Profile->ImportedMaterialSlots.Num());
     }
     TStrongObjectPtr<USkeletalMesh> Copy;
     if (bRead) Copy.Reset(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/KakudollChecks/KD_Mesh.KD_Mesh")));

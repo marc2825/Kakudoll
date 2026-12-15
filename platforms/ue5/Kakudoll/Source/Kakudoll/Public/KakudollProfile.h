@@ -72,9 +72,17 @@ public:
     bool EvaluateAngles(double Yaw, double Pitch, TArray<float>& Weights) const;
 
 #if WITH_EDITORONLY_DATA
+    /** インポート元のマテリアルスロット名で対象の面を限定します。空欄は全体です。 */
+    UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
+    TArray<FName> ImportedMaterialSlots;
+
     /** LOD 0 で .kdu から UE への軸の入れ替えと符号を判定します。候補が複数あれば中止します。 */
     UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
     bool bDetectMeshAxes = false;
+
+    /** 対象の範囲から LOD 0 の一様な倍率と原点を推定し、全基準頂点の一致を確認します。 */
+    UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
+    bool bFitMeshScaleAndOffset = false;
 
     /** 顔と体が結合された場合などに限り、基準データにない UE 頂点をそのまま残します。 */
     UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")

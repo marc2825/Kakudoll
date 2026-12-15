@@ -125,9 +125,12 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
             Error = FString::Printf(TEXT("LOD %d のインポート時のデータを取得できません。"), LOD);
             return false;
         }
-        if (LOD == 0 && Profile->bDetectMeshAxes && !Transfer.DetectMeshAxes(Scratch[LOD], ToleranceCm, Error))
-            return false;
-        if (!Transfer.AddMorphs(Scratch[LOD], ToleranceCm, Error, Profile->bAllowExtraVertices))
+        FKakudollVertexFilter Filter;
+        const bool bAlign = LOD == 0 && (Profile->bDetectMeshAxes || Profile->bFitMeshScaleAndOffset);
+        if (!Filter.Select(Scratch[LOD], Profile->ImportedMaterialSlots, Error) ||
+            (bAlign && !Transfer.AlignMesh(Scratch[LOD], ToleranceCm, Error, Filter,
+                Profile->bDetectMeshAxes, Profile->bFitMeshScaleAndOffset)) ||
+            !Transfer.AddMorphs(Scratch[LOD], ToleranceCm, Error, Profile->bAllowExtraVertices, Filter))
         {
             Error = FString::Printf(TEXT("LOD %d で変換できません。%s"), LOD, *Error);
             return false;
