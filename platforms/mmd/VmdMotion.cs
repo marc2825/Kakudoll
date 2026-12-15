@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Kakudoll.Transfer;
 
@@ -119,6 +120,64 @@ internal sealed class VmdMotion
         return bytes;
     }
 
+    private void WritePrefix(BinaryWriter writer)
+    {
+        if (newModelField == null) writer.Write(data, 0, morphStart);
+        else
+        {
+            writer.Write(data, 0, 30);
+            writer.Write(newModelField);
+            writer.Write(data, 50, morphStart - 50);
+        }
+    }
+
+    // 編集済みの VMD からフレーム順や他のキーを変えず、指定区間の重み 4 バイトだけを書き直す。
+    internal void WriteRange(Stream output, ShapeSource source, IReadOnlyList<PoseSample> samples)
+    {
+        var first = samples[0].Frame;
+        var last = samples[^1].Frame;
+        var from = Math.Max(0, first - 1);
+        var to = last + 1;
+        var keys = source.MorphKeys.ToArray();
+        var namesByKey = keys.Select(source.MorphName).ToArray();
+        var indices = namesByKey.Select((name, i) => (name, i)).ToDictionary(x => x.name, x => x.i,
+            StringComparer.OrdinalIgnoreCase);
+        // 隣接フレームのキーも要求し、VMD の線形補間で区間外まで変化するのを防ぐ。
+        var seen = new bool[checked((to - from + 1) * keys.Length)];
+        var weights = new double[source.Grid.KeyCount];
+        var evaluated = -1;
+        using var writer = new BinaryWriter(output, Encoding.UTF8, true);
+        WritePrefix(writer);
+        var cursor = morphStart;
+        for (var i = 0; i < oldCount; i++)
+        {
+            var start = morphStart + 4 + i * 23;
+            var frame = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(start + 15));
+            if (frame < from || frame > to) continue;
+            var name = ReadField(data.AsSpan(start, 15));
+            if (!indices.TryGetValue(name, out var index)) continue;
+            var slot = (frame - from) * keys.Length + index;
+            if (seen[slot] || name != namesByKey[index])
+                throw new InvalidDataException($"補正キーを一意に特定できません。{name}、フレーム {frame}。");
+            seen[slot] = true;
+            if (frame < first || frame > last) continue;
+            if (frame != evaluated)
+            {
+                var sample = samples[frame - first];
+                source.Grid.Evaluate(sample.Yaw, sample.Pitch, weights);
+                evaluated = frame;
+            }
+            writer.Write(data, cursor, start + 19 - cursor);
+            writer.Write((float)weights[keys[index]]);
+            cursor = start + 23;
+        }
+        var missing = Array.IndexOf(seen, false);
+        if (missing >= 0)
+            throw new InvalidDataException($"区間の前後 1 フレームを含めて毎フレームの補正が必要です。" +
+                $"{namesByKey[missing % keys.Length]} のフレーム {from + missing / keys.Length} がありません。");
+        writer.Write(data, cursor, data.Length - cursor);
+    }
+
     internal void Write(Stream output, ShapeSource source, IReadOnlyList<PoseSample> samples, bool replaceCorrections = false)
     {
         var keys = source.MorphKeys.ToArray();
@@ -149,13 +208,7 @@ internal sealed class VmdMotion
         var count = checked(oldCount - replaced + (samples.Count + (pad ? 1 : 0)) * keys.Length);
         if (count > 10_000_000) throw new InvalidDataException("VMD のモーフキーが 1,000 万件を超えます。");
         using var writer = new BinaryWriter(output, Encoding.UTF8, true);
-        if (newModelField == null) writer.Write(data, 0, morphStart);
-        else
-        {
-            writer.Write(data, 0, 30);
-            writer.Write(newModelField);
-            writer.Write(data, 50, morphStart - 50);
-        }
+        WritePrefix(writer);
         writer.Write(count);
         var cursor = morphStart + 4;
         if (skip != null)

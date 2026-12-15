@@ -235,6 +235,21 @@ public sealed class CameraTests
         var replaced = File.ReadAllBytes(FileName("replaced.vmd"));
         Assert.That(replaced, Is.Not.EqualTo(result));
         Assert.That(replaced, Is.EqualTo(File.ReadAllBytes(FileName("fresh.vmd"))));
+        var partial = Args(baked, "partial");
+        partial[Array.IndexOf(partial, model)] = FileName("result.vmd");
+        Assert.Throws<ArgumentException>(() => Program.Run([..partial, "--replace-range"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..partial, "--vmd-only", "--replace-range", "--replace-corrections"]));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..partial, "--vmd-only", "--replace-range"]));
+        Assert.That(Directory.GetFiles(f.DirectoryName, "partial.*"), Is.Empty);
+        Program.Run([..partial, "--vmd-only", "--replace-range", "--first-frame", "30", "--last-frame", "50"]);
+        var range = File.ReadAllBytes(FileName("partial.vmd"));
+        const int start = bonesEnd + 4 + (3 + 30 * 5) * 23;
+        const int end = start + 21 * 5 * 23;
+        Assert.That(range[..start], Is.EqualTo(result[..start]));
+        Assert.That(range[start..end], Is.EqualTo(replaced[start..end]));
+        Assert.That(range[end..], Is.EqualTo(result[end..]));
+        Assert.That(range, Is.Not.EqualTo(result));
+        Assert.That(File.Exists(FileName("partial.pmx")), Is.False);
         Assert.That(File.ReadAllBytes(FileName("result.vmd")), Is.EqualTo(result));
         Assert.That(File.Exists(FileName("replaced.pmx")), Is.False);
     }

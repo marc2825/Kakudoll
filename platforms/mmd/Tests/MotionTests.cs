@@ -9,6 +9,43 @@ namespace Kakudoll.Mmd.Tests;
 /// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
 public sealed class MotionTests
 {
+    /// <summary>編集済みの順序・名前の余白を保ち、前後の欠落や重複は拒否します。</summary>
+    [Test]
+    public void ReplaceOnlyExistingRangeWeights()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh, part: "2");
+        var input = new VmdMotion(ExampleModel.Name, ExampleMotion.Model(ExampleMotion.Movement, true));
+        using var output = new MemoryStream();
+        input.Write(output, source, [new(0, 0, 0), new(1, 0, 0), new(2, 0, 0), new(3, 0, 0)]);
+        var bytes = output.ToArray();
+        const int start = 54 + 6 * 111 + 4 + 3 * 23;
+        const int stride = 5 * 23;
+        var middle = bytes[(start + stride)..(start + stride * 2)];
+        bytes.AsSpan(start + 3 * stride, stride).CopyTo(bytes.AsSpan(start + stride));
+        middle.CopyTo(bytes, start + stride * 3);
+        var first = start + stride * 3;
+        bytes[first + 14] = 0x55; // 文字列終端の後
+        var expected = bytes.ToArray();
+        BitConverter.GetBytes(1f).CopyTo(expected, first + 19);
+        BitConverter.GetBytes(0f).CopyTo(expected, first + 3 * 23 + 19);
+        using var changed = new MemoryStream();
+        var motion = new VmdMotion(ExampleModel.Name, bytes);
+        motion.WriteRange(changed, source, [new(1, -90, -30)]);
+        Assert.That(changed.ToArray(), Is.EqualTo(expected));
+        Assert.DoesNotThrow(() => motion.WriteRange(Stream.Null, source, [new(0, 0, 0)]));
+        foreach (var frame in new[] { 0, 1, 2 })
+        {
+            var incomplete = bytes.ToArray();
+            var index = frame == 1 ? first : start + frame * stride;
+            incomplete[index] = (byte)'M';
+            Assert.Throws<InvalidDataException>(() =>
+                new VmdMotion(ExampleModel.Name, incomplete).WriteRange(Stream.Null, source, [new(1, 0, 0)]));
+        }
+        BitConverter.GetBytes(1).CopyTo(bytes, start + stride + 15);
+        Assert.Throws<InvalidDataException>(() => motion.WriteRange(Stream.Null, source, [new(1, 0, 0)]));
+    }
+
     /// <summary>対応点による推定でも表にない頂点を照合し、カメラ距離には推定倍率を使います。</summary>
     [Test]
     public void PartialCalibrationAndCamera()

@@ -11,10 +11,11 @@ internal static class Program
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
           [--allow-model-name-mismatch] [--part 1] [--anchors pairs.csv]
-          [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections]] [--keep-pmx-format | --qdef-as-bdef4]
+          [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections | --replace-range]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
         --replace-corrections は撮り直し時に --motion 内の同じ補正の全キーを新しい出力で置き換えます。
+        --replace-range は指定区間の既存の補正だけを置き換えます。前後 1 フレームを含む連続したキーが必要です。
         --allow-model-name-mismatch は PMX に全ボーン・表情・IK 名がある場合に別名の VMD を指定できます。
         --part は別の文書を同じモデルへ追加する場合の番号です。パーツごとに 1～99 の別の番号を指定します。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
@@ -46,7 +47,8 @@ internal static class Program
             var key = args[i];
             var value = "";
             if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or
-                "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--allow-model-name-mismatch" or "--fit"))
+                "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--replace-range" or
+                "--allow-model-name-mismatch" or "--fit"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
                     "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part" or "--anchors") &&
@@ -65,11 +67,13 @@ internal static class Program
         if (headOptions.Count(options.ContainsKey) > 1)
             throw new ArgumentException("--head-bone、--head-position、--head-poses は同時に指定できません。");
         var replace = options.ContainsKey("--replace-corrections");
+        var range = options.ContainsKey("--replace-range");
         var reuse = options.ContainsKey("--allow-model-name-mismatch");
         if (reuse && !options.ContainsKey("--motion"))
             throw new ArgumentException("--allow-model-name-mismatch には --motion が必要です。");
-        if (replace && !(options.ContainsKey("--vmd-only") && options.ContainsKey("--motion")))
-            throw new ArgumentException("--replace-corrections には --vmd-only と --motion が必要です。");
+        if (replace && range) throw new ArgumentException("--replace-corrections と --replace-range は併用できません。");
+        if ((replace || range) && !(options.ContainsKey("--vmd-only") && options.ContainsKey("--motion")))
+            throw new ArgumentException("補正の置き換えには --vmd-only と --motion が必要です。");
         string Required(string key) => options.TryGetValue(key, out var value) ? value :
             throw new ArgumentException(key + " が必要です。--help で指定方法を確認してください。");
         var model = Path.GetFullPath(Required("--model"));
@@ -127,7 +131,11 @@ internal static class Program
             ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(scale), source.ViewFrame, options)
             : PoseSample.Load(Required("--poses"), source.ViewFrame);
         void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef, source.Part);
-        void Motion(Stream output) => vmd.Write(output, source, samples, replace);
+        void Motion(Stream output)
+        {
+            if (range) vmd.WriteRange(output, source, samples);
+            else vmd.Write(output, source, samples, replace);
+        }
         if (options.ContainsKey("--dry-run"))
         {
             if (!onlyMotion) Model(Stream.Null);

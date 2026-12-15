@@ -35,6 +35,16 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 
 前回の補正を読み込んでからボーンや表情を編集した場合は、モデル用 VMD を保存し直します。上の `--motion` の値を保存したファイルに変え、`--replace-corrections` を付けます。変換済み PMX と位置差分が一致するときに限り、今回生成する名前のキーだけを新しい VMD 内で置き換えます。**該当する補正の手直しも、指定区間外を含めて置き換わります。** 元のファイルと他の表情はそのまま残ります。
 
+### 手直しを残して一部分だけ撮り直す
+
+30～50 フレームだけ直す場合は、次のように前回のモデル用 VMD を渡して `--replace-range` を指定します。この例は短い区間の結果を比較するために、正面を向く別のカメラを使います。実際の編集では変更した区間を含むカメラ VMD を渡してください。
+
+```sh
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/tracking-new.pmx --camera artifacts/mmd-example/camera-front.vmd --motion artifacts/mmd-example/tracking-new.vmd --axes x,y,-z --scale 10 --offset 0,10,0 --vmd-only --replace-range --first-frame 30 --last-frame 50 --output retake-partial
+```
+
+補正の重みだけを、元のキーの位置で置き換えます。区間外の補間も保つため、前後 1 フレームを含む 29～51 フレームに各補正が 1 件ずつ必要です。0 から始める場合は手前のキーは不要です。末尾のキーまで作り直す場合や省略したキーがある場合は、元の VMD を保管し、全区間の撮り直し手順を使ってください。`--poses` では視点 CSV の先頭と末尾で区間を指定します。
+
 ## 自分のモデルで使う
 
 1. [Unity から基準メッシュを書き出す](../shared/README.md)手順で `.kdmesh`、`.vlat.json`、対応する `.vlat.bin` を用意します。変換を許可された同じモデルの PMX も必要です。
@@ -68,6 +78,7 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | `--allow-model-name-mismatch` | 改名したモデルで以前の `--motion` を使う場合に指定。別名の場合は VMD のボーン、表情、IK の名前がすべて PMX の日本語名に一致することを確認してから、出力のモデル名を PMX に合わせる。体格やボーンの配置に合わせた調整は行わない |
 | `--vmd-only` | 変換済み PMX の形状と補正を照合し、新しい VMD のみを作る |
 | `--replace-corrections` | `--vmd-only` と `--motion` の併用時、前の補正キーを再計算する。既定は同名キーがあると中止 |
+| `--replace-range` | `--vmd-only` と `--motion` の併用時、指定区間の既存の補正値だけを変更。`--replace-corrections` とは併用不可 |
 | `--geometry-only` | 文書に外観や法線差分が含まれるとき、位置だけを扱うことを明示 |
 | `--output` | 拡張子とフォルダーを含まない新しい名前 |
 
@@ -148,6 +159,8 @@ dotnet test platforms/mmd/Tests
 | `--vmd-only` の撮り直し | 同じ PMX を使ってカメラの回転を変更。補正 605 件中 435 件の表示値が変わり、元の表情は全 121 フレームで同じ値を保持。前の補正入り VMD を `--replace-corrections` で再計算した結果もこの出力とバイト単位で一致 |
 | 既存 128 モーフと QDEF | Example の `many21.pmx` を `--qdef-as-bdef4` で変換し、番号幅を自動拡張。128～132 番の補正と元の表情は全 726 件一致。QDEF と BDEF4 の変形の等価性は保証しない |
 | 2 パーツの補正 | 視点 CSV とカメラ VMD で駆動した 10 モーフの計 1,210 件が小数 4 桁の表示精度で一致。別の読み込みライブラリで左右の頂点番号と差分、片方だけを撮り直した後の全キーも照合 |
+
+ファイル単位の検査で、`--replace-range` の例の 105 件が全区間を撮り直した場合と一致し、対象外の 503 件とボーンなどのデータが元のバイト列のまま残ることも確認しました。
 
 別途、ローカルの市販 3 モデルから抽出した頂点と三角形で数値試験用 PMX を組み立て、頂点の順序を反転して別パーツを追加しました。独立した読み込みライブラリで合計 27,241 件の位置差分と各 121 フレームの重みを確認しています。`--axes auto` と 6 組の対応点を使った `--fit` は、どちらも 3 例すべてで手動指定と PMX・VMD の全バイトが一致しました。製品に付属する PMX での試験や、実リグの物理再現は含みません。素材は同梱しません。
 
