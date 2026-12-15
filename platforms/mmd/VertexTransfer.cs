@@ -17,15 +17,15 @@ internal static class VertexTransfer
         var offsets = keys.Select(key => new VertexMorph(source.MorphName(key), new())).ToList();
         var used = new bool[expected.Length];
         var assigned = new bool[pmx.Length];
-        bool Near(int i, int j) => Math.Abs((double)expected[i].X - pmx[j].X) <= tolerance &&
-            Math.Abs((double)expected[i].Y - pmx[j].Y) <= tolerance && Math.Abs((double)expected[i].Z - pmx[j].Z) <= tolerance;
+        double Distance(int i, int j) => Math.Max(Math.Abs((double)expected[i].X - pmx[j].X),
+            Math.Max(Math.Abs((double)expected[i].Y - pmx[j].Y), Math.Abs((double)expected[i].Z - pmx[j].Z)));
 
         foreach (var (i, j) in table == null ? Automatic() : Explicit(table))
         {
             if ((uint)i >= expected.Length || (uint)j >= pmx.Length)
                 throw new InvalidDataException($"頂点表に範囲外の番号があります（{i}, {j}）。");
             if (assigned[j]) throw new InvalidDataException($"PMX 頂点 {j} に複数の入力があります。");
-            if (!Near(i, j)) throw new InvalidDataException($"頂点 {i} と PMX 頂点 {j} の座標が一致しません。");
+            if (Distance(i, j) > tolerance) throw new InvalidDataException($"頂点 {i} と PMX 頂点 {j} の座標が一致しません。");
             assigned[j] = used[i] = true;
             for (var k = 0; k < keys.Length; k++)
             {
@@ -61,11 +61,14 @@ internal static class VertexTransfer
                 if (indices.Count >= 128) throw new InvalidDataException("近接頂点が多いため --map が必要です。");
                 indices.Add(i);
             }
+            var nearby = new List<int>();
             for (var target = 0; target < pmx.Length; target++)
             {
                 var p = pmx[target];
                 long x = Cell(p.X), y = Cell(p.Y), z = Cell(p.Z);
-                int first = -1, available = -1;
+                nearby.Clear();
+                var nearest = -1;
+                var min = double.MaxValue;
                 for (var a = x - 1; a <= x + 1; a++)
                 for (var b = y - 1; b <= y + 1; b++)
                 for (var c = z - 1; c <= z + 1; c++)
@@ -73,18 +76,27 @@ internal static class VertexTransfer
                     if (!lookup.TryGetValue((a, b, c), out var indices)) continue;
                     foreach (var i in indices)
                     {
-                        if (!Near(i, target)) continue;
-                        if (first < 0) first = i;
-                        else if (keys.Any(k => source.Deltas(k)[first] != source.Deltas(k)[i]))
-                            throw new InvalidDataException($"PMX 頂点 {target} の候補によって差分が異なります。--map が必要です。");
-                        // 同じ位置で全キーの差分が等しい基準頂点は、結合されていても同じ結果になる。
-                        if (allowExtraVertices) used[i] = true;
-                        if (!used[i] && available < 0) available = i;
+                        var distance = Distance(i, target);
+                        if (distance > tolerance) continue;
+                        nearby.Add(i);
+                        if (distance < min) (min, nearest) = (distance, i);
                     }
+                }
+                var available = -1;
+                foreach (var i in nearby)
+                {
+                    if (i != nearest && keys.Any(k => source.Deltas(k)[nearest] != source.Deltas(k)[i]))
+                    {
+                        // 結合モデルでは、別の補正の候補が最近点の 4 倍より遠いときだけ区別する。
+                        if (allowExtraVertices && Distance(i, target) > min * 4) continue;
+                        throw new InvalidDataException($"PMX 頂点 {target} の候補によって差分が異なります。--map が必要です。");
+                    }
+                    if (allowExtraVertices) used[i] = true;
+                    else if (!used[i] && available < 0) available = i;
                 }
                 if (allowExtraVertices)
                 {
-                    if (first >= 0) yield return (first, target);
+                    if (nearest >= 0) yield return (nearest, target);
                     continue;
                 }
                 if (available < 0)

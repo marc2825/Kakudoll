@@ -70,6 +70,47 @@ public sealed class ModelTests
         Assert.Throws<InvalidDataException>(() => reopened.Write(Stream.Null, additions));
     }
 
+    /// <summary>番号幅が変わるとき、グループ、フリップと表示枠の参照をまとめて拡張します。</summary>
+    [TestCase(128, 1, 2, false, true)]
+    [TestCase(128, 1, 2, true, false)]
+    [TestCase(32768, 2, 4, false, true)]
+    public void WidenMorphIndices(int count, int before, int after, bool flip, bool convert)
+    {
+        var shape = new VertexMorph("KD_View_00", [(0, Vector3.UnitY)]);
+        byte[] Bake(int width)
+        {
+            var data = ExampleModel.Make(ShapeFixture.Points, flip, morphs: count, utf8: true, morphWidth: width, group: true);
+            using var output = new MemoryStream();
+            new PmxModel(data).Write(output, [shape], forMmd: convert);
+            return output.ToArray();
+        }
+        var result = Bake(before);
+        Assert.That(result[15], Is.EqualTo(after));
+        Assert.That(result.AsSpan().SequenceEqual(Bake(after)), Is.True);
+        new PmxModel(result).RequireBaked([shape]);
+    }
+
+    /// <summary>QDEF の近似は明示指定時だけ行い、番号とウェイトはそのまま残します。</summary>
+    [Test]
+    public void ExplicitQdefApproximation([Values(1, 2, 4)] int width, [Values] bool utf8)
+    {
+        var shape = new VertexMorph("Test", [(0, Vector3.UnitY)]);
+        var input = ExampleModel.Make(ShapeFixture.Points, true, width, withHead: true, utf8: utf8, fourWeights: true);
+        var copy = input.ToArray();
+        var model = new PmxModel(input);
+        Assert.That(model.QdefCount, Is.EqualTo(4));
+        Assert.Throws<InvalidDataException>(() => model.Write(Stream.Null, [shape], forMmd: true));
+        using var actual = new MemoryStream();
+        model.Write(actual, [shape], forMmd: true, qdefAsBdef4: true);
+        using var expected = new MemoryStream();
+        new PmxModel(ExampleModel.Make(ShapeFixture.Points, false, width, withHead: true, fourWeights: true))
+            .Write(expected, [shape]);
+        Assert.That(actual.ToArray(), Is.EqualTo(expected.ToArray()));
+        Assert.That(copy, Is.EqualTo(input));
+        Assert.Throws<InvalidDataException>(() => new PmxModel(ExampleModel.Make(ShapeFixture.Points, true, width, extended: true))
+            .Write(Stream.Null, [shape], forMmd: true, qdefAsBdef4: true));
+    }
+
     /// <summary>誤った長さ・欠落したフィールドを途中のどの位置でも検出します。</summary>
     [Test]
     public void TruncationAndWrongVersion()
@@ -81,13 +122,13 @@ public sealed class ModelTests
         Assert.Throws<InvalidDataException>(() => new PmxModel(bytes));
     }
 
-    /// <summary>既存の名前や表現できないモーフ数と衝突したまま保存しません。</summary>
+    /// <summary>幅の拡張は自動で行い、既存の名前との衝突は拒否します。</summary>
     [Test]
     public void IndexCapacityAndNames()
     {
         var first = new VertexMorph("New", [(0, Vector3.UnitX)]);
         var full = new PmxModel(ExampleModel.Make(ShapeFixture.Points, morphs: 128));
-        Assert.Throws<InvalidDataException>(() => full.Write(Stream.Null, [first]));
+        Assert.DoesNotThrow(() => full.Write(Stream.Null, [first]));
         var existing = new PmxModel(ExampleModel.Make(ShapeFixture.Points, existingName: "new"));
         Assert.Throws<InvalidDataException>(() => existing.Write(Stream.Null, [first]));
     }
@@ -124,6 +165,19 @@ public sealed class ModelTests
         Assert.Throws<ArgumentException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, "map", true));
         pmx[2] = new Vector3(5);
         Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, allowExtraVertices: true));
+    }
+
+    /// <summary>近い異なる位置の候補には十分な距離差が必要です。</summary>
+    [Test]
+    public void SeparatedNearestPoint()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var pmx = ShapeFixture.Points.Select(v => v + new Vector3(.01f)).ToArray();
+        var result = VertexTransfer.Map(source, pmx, Identity, 1.1f, allowExtraVertices: true);
+        Assert.That(result[0].Offsets.Select(x => x.Index), Is.EqualTo(new[] { 0, 3 }));
+        pmx[0] = Vector3.Lerp(ShapeFixture.Points[0], ShapeFixture.Points[1], .4f);
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, 1.1f, allowExtraVertices: true));
     }
 
     /// <summary>UV 分割は明示し、重複した出力、誤った位置、未対応の補正頂点を拒否します。</summary>

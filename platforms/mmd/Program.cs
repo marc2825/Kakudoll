@@ -10,8 +10,9 @@ internal static class Program
           --model original.pmx (--poses views.csv | --camera camera.vmd) --axes x,y,z --scale 1 --output result
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
-          [--geometry-only] [--dry-run] [--vmd-only] [--keep-pmx-format]
+          [--geometry-only] [--dry-run] [--vmd-only] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
+        --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes と --scale は例です。実際のモデル変換に合わせて明示してください。
@@ -38,7 +39,8 @@ internal static class Program
         {
             var key = args[i];
             var value = "";
-            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or "--allow-extra-vertices"))
+            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or
+                "--allow-extra-vertices" or "--qdef-as-bdef4"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
                     "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance") && !cameraOptions.Contains(key))
@@ -68,7 +70,12 @@ internal static class Program
         var pmx = new PmxModel(BinaryInput.Load(model, 512));
         var onlyMotion = options.ContainsKey("--vmd-only");
         var forMmd = !options.ContainsKey("--keep-pmx-format");
-        if (forMmd) pmx.RequireMmdOutput(onlyMotion);
+        var qdef = options.ContainsKey("--qdef-as-bdef4");
+        if (qdef && (!forMmd || onlyMotion))
+            throw new ArgumentException("--qdef-as-bdef4 は --keep-pmx-format や --vmd-only と併用できません。");
+        if (forMmd) pmx.RequireMmdOutput(onlyMotion, qdef);
+        if (qdef && pmx.QdefCount != 0)
+            Console.Error.WriteLine($"QDEF {pmx.QdefCount} 頂点を BDEF4 で近似します。関節やねじりの形が変わることがあります。");
         if (!pmx.MmdHeader)
             Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
                 "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
@@ -80,7 +87,7 @@ internal static class Program
             ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(Required("--scale")), source.ViewFrame, options)
             : PoseSample.Load(Required("--poses"), source.ViewFrame);
         if (onlyMotion) pmx.RequireBaked(shapes);
-        void Model(Stream output) => pmx.Write(output, shapes, forMmd);
+        void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef);
         void Motion(Stream output) => vmd.Write(output, source, samples);
         if (options.ContainsKey("--dry-run"))
         {
