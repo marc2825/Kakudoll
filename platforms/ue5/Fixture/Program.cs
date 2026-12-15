@@ -13,7 +13,7 @@ var folder = Directory.CreateDirectory(args[0]).FullName;
 for (var i = 0; i < 4; i++)
 {
     using var model = new ShapeFixture(grid: (i & 1) != 0, linear: (i & 2) != 0, frame: i >= 2);
-    var source = ShapeSource.Load(model.Json, model.Mesh);
+    var source = ShapeSource.Load(model.Json, model.Mesh, part: i == 3 ? "12" : null);
     var path = Path.Combine(folder, "Fixture" + i);
     var bytes = Compiler.Compile(source, new Coordinates("z,x,y", "100", "0,0,0"));
     File.WriteAllBytes(path + ".kdu", bytes);

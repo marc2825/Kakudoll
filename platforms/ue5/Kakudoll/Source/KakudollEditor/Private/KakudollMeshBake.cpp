@@ -26,11 +26,23 @@ bool IncludeMorphBounds(USkeletalMesh* Mesh, const FKakudollGrid& Grid, FString&
     }
     const FBox Previous = Mesh->GetBounds().GetBox();
     FBox Required = Previous;
+    FBox Overlap(FVector::ZeroVector, FVector::ZeroVector);
     for (int32 LOD = 0; LOD < Model->LODModels.Num(); ++LOD)
     {
         TArray<FSoftSkinVertex> Vertices;
         Model->LODModels[LOD].GetVertices(Vertices);
         for (const auto& Vertex : Vertices) Required += FVector(Vertex.Position);
+        // 別の文書と同じ頂点を動かす場合（LOD の簡略化で重なる場合を含む）、
+        // 前の補正が最大の状態から、今回の各軸の最大差分をさらに適用できるようにする。
+        TBitArray<> Moved(false, Vertices.Num());
+        for (const auto& Earlier : Mesh->GetMorphTargets())
+        {
+            if (!Earlier || Grid.MorphNames.Contains(Earlier->GetFName()) ||
+                !Earlier->GetName().StartsWith(TEXT("KD_View_")) || !Earlier->HasDataForLOD(LOD)) continue;
+            for (const auto& Item : Earlier->GetMorphTargetDeltas(LOD))
+                if (Item.SourceIdx < static_cast<uint32>(Vertices.Num()) && !Item.PositionDelta.IsZero())
+                    Moved[Item.SourceIdx] = true;
+        }
         for (const FName Name : Grid.MorphNames)
         {
             if (Name.IsNone()) continue;
@@ -48,9 +60,12 @@ bool IncludeMorphBounds(USkeletalMesh* Mesh, const FKakudollGrid& Grid, FString&
                     return false;
                 }
                 Required += FVector(Vertices[Item.SourceIdx].Position) + FVector(Item.PositionDelta);
+                if (Moved[Item.SourceIdx]) Overlap += FVector(Item.PositionDelta);
             }
         }
     }
+    Required += Previous.Max + Overlap.Max;
+    Required += Previous.Min + Overlap.Min;
     Mesh->SetPositiveBoundsExtension(Mesh->GetPositiveBoundsExtension() + (Required.Max - Previous.Max));
     Mesh->SetNegativeBoundsExtension(Mesh->GetNegativeBoundsExtension() + (Previous.Min - Required.Min));
     return true;
@@ -68,6 +83,18 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
         return false;
     }
     Finish(Source);
+    if (Transfer.Part != 0)
+    {
+        const FString Prefix = FString::Printf(TEXT("KD_View_%02d_"), Transfer.Part);
+        for (const auto& Morph : Source->GetMorphTargets())
+        {
+            if (Morph && Morph->GetName().StartsWith(Prefix))
+            {
+                Error = TEXT("このパーツ番号の補正が既にあります。追加する文書には別の --part を指定してください。");
+                return false;
+            }
+        }
+    }
     for (const FName Name : Transfer.Grid.MorphNames)
     {
         if (!Name.IsNone() && Source->FindMorphTarget(Name))

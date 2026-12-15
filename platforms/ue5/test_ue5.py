@@ -29,7 +29,7 @@ def run_editor(editor, project, skin, reload_assets=False, local_index=0, option
     else:
         stage, selector, flag = "save", "Kakudoll", "-KakudollSaveCheck"
         required = {"Kakudoll.Editor.Mesh", "Kakudoll.Runtime.Grid", "Kakudoll.Runtime.HeadFrame",
-                    "Kakudoll.Editor.Transfer", "Kakudoll.Editor.LevelsOfDetail"}
+                    "Kakudoll.Editor.Transfer", "Kakudoll.Editor.LevelsOfDetail", "Kakudoll.Editor.Parts"}
     # UE 5.8 smoke tests compare localized messages with English literals.
     # Change only this process's UI language. Keep every startup check enabled.
     log = root / (report.name + ".log")

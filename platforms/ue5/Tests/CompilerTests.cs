@@ -9,6 +9,25 @@ namespace Kakudoll.UeCompiler.Tests;
 /// <summary>UE がインストールされていない環境でも座標系、キー、出力制約を検査します。</summary>
 public sealed class CompilerTests
 {
+    /// <summary>番号はヘッダーだけを変え、旧形式と区別できます。</summary>
+    [Test]
+    public void OptionalPartNumber()
+    {
+        using var model = new ShapeFixture();
+        var path = Path.Combine(model.DirectoryName, "numbered.kdu");
+        string[] basic = [model.Json, model.Mesh, path];
+        Assert.That(Program.Main([..basic, "--part", "100"]), Is.Not.Zero);
+        Assert.That(File.Exists(path), Is.False);
+        Assert.That(Program.Main([..basic, "--part", "12"]), Is.Zero);
+        var bytes = File.ReadAllBytes(path);
+        Assert.That(Encoding.ASCII.GetString(bytes, 0, 8), Is.EqualTo("KDUE0002"));
+        Assert.That(bytes[15], Is.EqualTo(12));
+        var baseline = Program.Compile(ShapeSource.Load(model.Json, model.Mesh), new Coordinates("z,x,y", "100", "0,0,0"));
+        bytes[7] = (byte)'1';
+        bytes[15] = 0;
+        Assert.That(bytes, Is.EqualTo(baseline));
+    }
+
     /// <summary>メッシュを変換してもカメラの角度と基準は変えず、原点は差分に加えません。</summary>
     [TestCase(false, false)]
     [TestCase(true, false)]

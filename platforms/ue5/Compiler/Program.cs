@@ -10,7 +10,7 @@ internal static class Program
         if (args.Length < 3)
         {
             Console.WriteLine("dotnet run --project platforms/ue5/Compiler -- face.vlat.json source.kdmesh face.kdu " +
-                              "[--axes z,x,y] [--scale 100] [--offset 0,0,0] [--geometry-only]");
+                              "[--axes z,x,y] [--scale 100] [--offset 0,0,0] [--part 1] [--geometry-only]");
             return args is ["--help"] ? 0 : 2;
         }
         try
@@ -20,13 +20,14 @@ internal static class Program
             {
                 var key = args[i];
                 if (key == "--geometry-only") options.Add(key, "");
-                else if (key is "--axes" or "--scale" or "--offset" && i + 1 < args.Length)
+                else if (key is "--axes" or "--scale" or "--offset" or "--part" && i + 1 < args.Length)
                     options.Add(key, args[++i]);
                 else throw new ArgumentException("引数を確認してください。" + key);
             }
             var basis = new Coordinates(options.GetValueOrDefault("--axes", "z,x,y"),
                 options.GetValueOrDefault("--scale", "100"), options.GetValueOrDefault("--offset", "0,0,0"));
-            var source = ShapeSource.Load(args[0], args[1], options.ContainsKey("--geometry-only"));
+            var source = ShapeSource.Load(args[0], args[1], options.ContainsKey("--geometry-only"),
+                options.GetValueOrDefault("--part"));
             if (!args[2].EndsWith(".kdu", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("新規の .kdu ファイルを指定してください。");
             if (source.SkippedTracks) Console.Error.WriteLine("外観・法線の指定を省略し、位置だけを書き出します。");
@@ -49,12 +50,13 @@ internal static class Program
         using var data = new MemoryStream();
         using var writer = new BinaryWriter(data);
         var grid = source.Grid;
-        writer.Write("KDUE0001"u8);
+        // 1 パーツの既存ファイルはバイト単位で互換。番号付きは旧インポーターで読み込ませない。
+        writer.Write(source.Part == 0 ? "KDUE0001"u8 : "KDUE0002"u8);
         writer.Write(source.Positions.Count);
         writer.Write((byte)grid.YawCount);
         writer.Write((byte)(grid.UsesPitch ? grid.PitchCount : 0));
         writer.Write((byte)(grid.Linear ? 1 : 0));
-        writer.Write((byte)0);
+        writer.Write(source.Part);
         writer.Write(grid.SupportStart);
         writer.Write(grid.SupportEnd);
         writer.Write(grid.UsesPitch ? grid.PitchStart : -90.0);

@@ -9,6 +9,27 @@ namespace Kakudoll.Transfer.Tests;
 /// <summary>実際の .vlat.json / .bin から読み込み、参照評価と変換入力を比較します。</summary>
 public sealed class ReferenceTests
 {
+    /// <summary>別文書の同じ番号のキーが衝突せず、VMD の 15 バイトにも収まります。</summary>
+    [Test]
+    public void IndependentParts()
+    {
+        using var f = new ShapeFixture();
+        var original = ShapeSource.Load(f.Json, f.Mesh);
+        var first = ShapeSource.Load(f.Json, f.Mesh, part: "1");
+        var other = ShapeSource.Load(f.Json, f.Mesh, part: "99");
+        Assert.That(original.Part, Is.Zero);
+        Assert.That(first.MorphName(0), Is.EqualTo("KD_View_01_00"));
+        Assert.That(other.MorphName(5), Is.EqualTo("KD_View_99_05"));
+        Assert.That(first.MorphName(1), Is.Empty);
+        var names = new[] { original, first, other }.SelectMany(s => s.MorphKeys.Select(s.MorphName)).ToArray();
+        Assert.That(names.Distinct().Count(), Is.EqualTo(names.Length));
+        Assert.That(names.All(n => n.Length <= 15 && n.All(char.IsAscii)), Is.True);
+        foreach (var key in first.MorphKeys)
+            Assert.That(first.Deltas(key).SequenceEqual(original.Deltas(key)), Is.True);
+        foreach (var invalid in new[] { "", "-1", "0", "100", "1.5", "x" })
+            Assert.Throws<ArgumentException>(() => ShapeSource.Load(f.Json, f.Mesh, part: invalid));
+    }
+
     /// <summary>補間、空のキー、Pitch、v0.5 の枠、全頂点を検証します。</summary>
     [TestCase(false, false, false)]
     [TestCase(true, false, false)]

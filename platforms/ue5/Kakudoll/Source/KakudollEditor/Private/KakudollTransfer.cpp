@@ -4,16 +4,17 @@
 bool FKakudollTransfer::Read(const TArray<uint8>& Bytes)
 {
     *this = FKakudollTransfer();
-    if (Bytes.Num() < 16 || Bytes.Num() > MaximumBytes || FMemory::Memcmp(Bytes.GetData(), "KDUE0001", 8) != 0)
-        return false;
+    if (Bytes.Num() < 16 || Bytes.Num() > MaximumBytes) return false;
+    const bool bNumbered = FMemory::Memcmp(Bytes.GetData(), "KDUE0002", 8) == 0;
+    if (!bNumbered && FMemory::Memcmp(Bytes.GetData(), "KDUE0001", 8) != 0) return false;
     FMemoryReader Input(Bytes, true);
     Input.Seek(8);
     int32 Count;
-    uint8 YawCount, PitchCount, Linear, Reserved;
-    Input << Count << YawCount << PitchCount << Linear << Reserved;
+    uint8 YawCount, PitchCount, Linear;
+    Input << Count << YawCount << PitchCount << Linear << Part;
     const int32 KeyCount = YawCount * FMath::Max(1, static_cast<int32>(PitchCount));
     if (Input.IsError() || Count < 1 || Count > 200000 || KeyCount < 1 || KeyCount > FKakudollGrid::MaxKeys ||
-        PitchCount > 4 || Linear > 1 || Reserved != 0) return false;
+        PitchCount > 4 || Linear > 1 || Part > 99 || bNumbered != (Part != 0)) return false;
 
     Input << Grid.YawStart << Grid.YawEnd << Grid.PitchStart << Grid.PitchEnd;
     Grid.bLinear = Linear != 0;
@@ -39,7 +40,9 @@ bool FKakudollTransfer::Read(const TArray<uint8>& Bytes)
         int32 Entries = 0;
         Input << Entries;
         if (Input.IsError() || Entries < 0 || Entries > Count || Entries * 16 > Input.TotalSize() - Input.Tell()) return false;
-        Grid.MorphNames.Add(Entries > 0 ? FName(*FString::Printf(TEXT("KD_View_%02d"), Key)) : NAME_None);
+        const FString Name = bNumbered ? FString::Printf(TEXT("KD_View_%02d_%02d"), Part, Key) :
+            FString::Printf(TEXT("KD_View_%02d"), Key);
+        Grid.MorphNames.Add(Entries > 0 ? FName(*Name) : NAME_None);
         Shapes[Key].SetNumUninitialized(Entries);
         int32 Last = -1;
         for (FKakudollOffset& Item : Shapes[Key])

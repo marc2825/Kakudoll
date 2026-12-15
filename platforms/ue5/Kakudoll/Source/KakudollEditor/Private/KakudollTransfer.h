@@ -15,6 +15,7 @@ struct FKakudollOffset
 struct FKakudollTransfer
 {
     static constexpr int32 MaximumBytes = 24 * 1024 * 1024;
+    uint8 Part = 0;
     FKakudollGrid Grid;
     FVector Origin = FVector::ZeroVector;
     FQuat Rotation = FQuat::Identity;

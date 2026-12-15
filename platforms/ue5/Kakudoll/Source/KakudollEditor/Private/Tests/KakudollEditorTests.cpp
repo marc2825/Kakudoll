@@ -47,15 +47,16 @@ bool SaveNewAsset(UObject* Asset)
     return UPackage::SavePackage(Package, Asset, *Path, Args);
 }
 
-TArray<uint8> OneShape(const TArray<FVector3f>& Points, bool bAll)
+TArray<uint8> OneShape(const TArray<FVector3f>& Points, bool bAll, uint8 Part = 0)
 {
     TArray<uint8> Bytes;
     FMemoryWriter Out(Bytes, true);
     ANSICHAR Magic[] = "KDUE0001";
+    if (Part != 0) Magic[7] = '2';
     Out.Serialize(Magic, 8);
     int32 Count = Points.Num();
     uint8 One = 1, Zero = 0;
-    Out << Count << One << Zero << Zero << Zero;
+    Out << Count << One << Zero << Zero << Part;
     for (double Value : {-120., 120., -90., 90., 0., 0., 0., 0., 0., 0., 0., 1.})
         Out << Value;
     for (FVector3f P : Points) Out << P.X << P.Y << P.Z;
@@ -147,6 +148,14 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     Broken[12] = 255;
     TestFalse(TEXT("Excess keys"), Transfer.Read(Broken));
     Broken = Data;
+    Broken[15] = 1;
+    TestFalse(TEXT("Legacy format cannot carry a part"), Transfer.Read(Broken));
+    Broken[7] = '2';
+    Broken[15] = 100;
+    TestFalse(TEXT("Part too large"), Transfer.Read(Broken));
+    Broken[15] = 0;
+    TestFalse(TEXT("Numbered format needs a part"), Transfer.Read(Broken));
+    Broken = Data;
     FMemory::Memset(&Broken[16], 0xff, 8);
     TestFalse(TEXT("Nonfinite support"), Transfer.Read(Broken));
     Broken = Data;
@@ -229,6 +238,7 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
             return false;
         const FKakudollGrid& Grid = Profile->Grid;
         TestEqual(TEXT("Keys"), Grid.MorphNames.Num(), (Case & 1) ? 6 : 3);
+        TestEqual(TEXT("Part name"), Grid.MorphNames[0], FName(Case == 3 ? TEXT("KD_View_12_00") : TEXT("KD_View_00")));
         TestTrue(TEXT("Neutral"), Grid.MorphNames[1].IsNone());
         TestEqual(TEXT("Interpolation"), Grid.bLinear, Case >= 2);
         TestTrue(TEXT("View origin"), Profile->ViewOrigin.Equals(Case >= 2 ? FVector(3, 1, 2) : FVector::ZeroVector));
@@ -335,6 +345,92 @@ bool FKakudollLODTest::RunTest(const FString& Parameters)
         AddInfo(FString::Printf(TEXT("LOD %d has %d deltas, tolerance %.4f"), LOD, Deltas.Num(),
             Copy->GetLODInfo(LOD)->MorphTargetPositionErrorTolerance));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKakudollPartsTest, "Kakudoll.Editor.Parts",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKakudollPartsTest::RunTest(const FString& Parameters)
+{
+    TStrongObjectPtr<USkeletalMesh> Cube(LoadObject<USkeletalMesh>(nullptr,
+        TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube")));
+    if (!TestTrue(TEXT("Engine fixture"), Cube.IsValid())) return false;
+    Finish(Cube.Get());
+    FMeshDescription Original;
+    if (!TestTrue(TEXT("Original LOD"), Cube->CloneMeshDescription(0, Original))) return false;
+    TArray<FVector3f> Points[2];
+    const auto Positions = Original.GetVertexPositions();
+    for (const auto Id : Original.Vertices().GetElementIDs())
+        Points[Positions[Id].X == Positions[FVertexID(0)].X ? 0 : 1].Add(Positions[Id]);
+    if (!TestTrue(TEXT("Two regions"), !Points[0].IsEmpty() && !Points[1].IsEmpty())) return false;
+
+    TStrongObjectPtr<USkeletalMesh> Copies[2];
+    TStrongObjectPtr<UKakudollProfile> Profiles[2];
+    TStrongObjectPtr<UKakudollComponent> Drivers[2];
+    FName Names[2];
+    for (int32 I = 0; I < 2; ++I)
+    {
+        USkeletalMesh* Source = I == 0 ? Cube.Get() : Copies[0].Get();
+        Profiles[I].Reset(NewObject<UKakudollProfile>());
+        Profiles[I]->TransferData = OneShape(Points[I], true, I + 1);
+        FKakudollTransfer Parsed;
+        if (!TestTrue(TEXT("Numbered profile"), Parsed.Read(Profiles[I]->TransferData))) return false;
+        Profiles[I]->Grid = Parsed.Grid;
+        Profiles[I]->bAllowExtraVertices = true;
+        Names[I] = Parsed.Grid.MorphNames[0];
+        TArray<FMeshDescription> Scratch;
+        FString Error;
+        Copies[I].Reset(DuplicateFixture(Source));
+        if (!KakudollMeshBake::Prepare(Source, Profiles[I].Get(), Scratch, Error) ||
+            !KakudollMeshBake::CommitToCopy(Copies[I].Get(), MoveTemp(Scratch), Profiles[I].Get(), Error))
+        {
+            AddError(Error);
+            return false;
+        }
+        TestNull(TEXT("Previous asset unchanged"), Source->FindMorphTarget(Names[I]));
+        TestFalse(TEXT("Duplicate part blocked"), KakudollMeshBake::Prepare(Copies[I].Get(), Profiles[I].Get(), Scratch, Error));
+    }
+    TSet<uint32> Covered;
+    TStrongObjectPtr<USkeletalMeshComponent> Mesh(NewObject<USkeletalMeshComponent>());
+    Mesh->SetSkeletalMesh(Copies[1].Get());
+    for (int32 I = 0; I < 2; ++I)
+    {
+        const auto* Target = Copies[1]->FindMorphTarget(Names[I]);
+        if (!TestTrue(TEXT("Both parts preserved"), Target && Target->HasDataForLOD(0))) return false;
+        for (const auto& Item : Target->GetMorphTargetDeltas(0))
+        {
+            TestFalse(TEXT("Disjoint regions"), Covered.Contains(Item.SourceIdx));
+            Covered.Add(Item.SourceIdx);
+        }
+        Drivers[I].Reset(NewObject<UKakudollComponent>());
+        Drivers[I]->Profile = Profiles[I].Get();
+        Drivers[I]->TargetMesh = Mesh.Get();
+        TestTrue(TEXT("Drive part"), Drivers[I]->ApplyAngles(I * 60., 0.));
+    }
+    TestEqual(TEXT("Both regions cover the mesh"), Covered.Num(),
+        static_cast<int32>(Copies[1]->GetImportedModel()->LODModels[0].NumVertices));
+    TestEqual(TEXT("First weight"), Mesh->GetMorphTarget(Names[0]), 1.f);
+    TestEqual(TEXT("Second weight"), Mesh->GetMorphTarget(Names[1]), .5f);
+    Drivers[0]->ReleaseMorphs();
+    TestEqual(TEXT("Second weight survives release"), Mesh->GetMorphTarget(Names[1]), .5f);
+    TStrongObjectPtr<USkeletalMesh> Layered(DuplicateFixture(Copies[1].Get()));
+    TStrongObjectPtr<UKakudollProfile> Third(NewObject<UKakudollProfile>());
+    Third->TransferData = OneShape(Points[0], true, 3);
+    Third->bAllowExtraVertices = true;
+    FKakudollTransfer Parsed;
+    if (!TestTrue(TEXT("Overlapping part"), Parsed.Read(Third->TransferData))) return false;
+    Third->Grid = Parsed.Grid;
+    TArray<FMeshDescription> Scratch;
+    FString Error;
+    if (!KakudollMeshBake::Prepare(Copies[1].Get(), Third.Get(), Scratch, Error) ||
+        !KakudollMeshBake::CommitToCopy(Layered.Get(), MoveTemp(Scratch), Third.Get(), Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestTrue(TEXT("Overlapping corrections have space to add up"),
+        Layered->GetBounds().GetBox().Max.Z >= Copies[1]->GetBounds().GetBox().Max.Z + .499);
     return true;
 }
 
