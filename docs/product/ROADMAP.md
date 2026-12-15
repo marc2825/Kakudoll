@@ -146,23 +146,29 @@ Unity の編集手順を保ち、同じモデルの角度ごとの形状をほ�
 
 ### 4.1 共通の入力
 
-- [`.vlat.json` と `.vlat.bin`](../spec/02_FORMAT_SPEC.md) に、Unity から書き出す基準メッシュ `.kdmesh` を組み合わせる。形状とトポロジーの両方を照合する。変換元と変換先は同じモデルを用意する。元の頂点を含むファイルは公開しない。
-- [VLat.Core](../../Packages/jp.vlat.core/Runtime/Core/Evaluation/) の角度と補間を基準とする。メッシュの軸・単位・平行移動は頭部の視点の枠とは別に扱う。頂点を一意に対応付けられない場合は変換前に報告する。
-- 2 ブランチの共通部分は `f61b53d` の基準メッシュ出力と読み込み処理。軸変換も同じ実装を使う。`python3 scripts/run_license_free_checks.py` に各ブランチにある変換ツールの .NET 試験を含める。
+- [Unity から基準メッシュを書き出す](../../platforms/shared/README.md)手順に沿って、[文書と外部バッファ](../spec/02_FORMAT_SPEC.md) に、同じモデルの補正前の形状 `.kdmesh` を組み合わせる。形状とトポロジーの両方を照合する。基準メッシュ、変換結果、検証時の一時データは素材と同様に管理する。
+- Unity の自動調整、UE5、MMD の 3 ブランチで基準メッシュの出力と読み込みを共通化した。Unity は手動でも自動でも、確定して保存した文書から変換できる。顔と髪など別の文書を同じモデルに追加する場合、変換時に文書ごとに異なる `--part` を指定する。
+- [VLat.Core](../../Packages/jp.vlat.core/Runtime/Core/Evaluation/) の補間を基準にする。視点の枠とメッシュの座標変換を分け、頂点が特定できない場合は停止する。`python3 scripts/run_license_free_checks.py` で各ブランチに含まれる変換ツールも検査する。
 
 ### 4.2 試作の到達点と次の確認
 
-| 対象 | 実装と確認結果 | 次の完了条件 |
-|---|---|---|
-| [UE5 の導入と試験](https://github.com/marc2825/Kakudoll/tree/feature/ue5-foundation/platforms/ue5) | `feature/ue5-foundation` で `.kdu` 作成・インポート、複製の LOD 0 への Morph Target 追加、単一カメラと Blueprint からの再生。UE 5.8.4 の Editor と Game をビルドし、合成 4 プロファイルの 572 視点を比較。プレビュー用ワールドでカメラ追従、補正の解除を確認 | 実アバターでインポート・保存・再読み込み・パッケージ化を通す。視点に対する遅延、アニメーションや表情の併用、LOD 切替時の形状、描画負荷を測る |
-| [MMD の変換手順](https://github.com/marc2825/Kakudoll/tree/feature/mmd-foundation/platforms/mmd) | `feature/mmd-foundation` で PMX 2.0 / 2.1 の複製に頂点モーフを追加し、視点 CSV から VMD 0002 を作成。元の表情とモーションを保持し、カメラ変更後は VMD だけ再生成できる。合成モデルの両形式で別の読み込みライブラリにより 5 モーフ、各 605 キーを照合 | MMD 本体で表情・物理との合成とカメラ移動後の再出力を確認する。カメラ VMD の補間、IK と物理を反映した頭部姿勢を取り込んで CSV の手作業を減らす |
-| Blender | 構想段階。Keyform をシェイプキーに変換し Python で重みを適用 | 共通の合成モデルで正面・斜め・横・上下を Unity と比較し、軸の反転や倍率のずれを検出する |
+**[UE5 の導入と試験](https://github.com/marc2825/Kakudoll/tree/feature/ue5-foundation/platforms/ue5)**　`feature/ue5-foundation` で `.kdu` の変換・インポート、複製の各 LOD への Morph Target 追加、Blueprint とカメラによる再生を実装した。軸の自動判定と、全身の一部への適用を選べる。
 
-UE5 の試験で確認したのはメッシュのデータと評価した重みまで。MMD はファイルの読み書きと数値の確認まで。実際の画面での比較は、同じモデル・視点・姿勢で、キー上・キー間・範囲の端・範囲外を撮影し、対象外の頂点と既存の表情も合わせて検査する。
+- UE 5.8.4 で 4 プロファイル・572 視点を比較し、保存と再読込を確認した。Win64 Development ではボーンを共有する本体と撮影用の 2 メッシュに異なる視点を与え、3 段階の LOD で計 42 回の描画を検査した。合成データの変位の誤差は最大 0.31 px 未満。
+- 市販モデル 3 体の FBX に、Unity で自動調整した顔の補正を追加した。既存 1,651 モーフを照合し、表情を併用した 205,113 頂点の検査で最大誤差は 0.000016 cm 未満。3 体とも一時プロジェクトでスケルトンを含む保存・再読込とパッケージ化を通し、4 方向の深度で補正・保持・解除を確認した。
+- 次は実際のアニメーションと衣装を併用し、LOD 切り替え、長時間の描画負荷、GPU メモリ不足時の挙動を測る。D3D11 で Compute Skin Cache が無効の場合に補正開始直後の形状が 1 フレーム残るため、有効化を推奨する。別の描画 API と UE の別バージョンでも確認する。
+
+**[MMD の変換手順](https://github.com/marc2825/Kakudoll/tree/feature/mmd-foundation/platforms/mmd)**　`feature/mmd-foundation` で PMX の複製に頂点モーフを追加し、視点 CSV またはカメラ VMD と頭部の動きから VMD 0002 を作成する。軸・倍率・原点の推定、元のモーションの引き継ぎ、補正のパーツ別・区間別の撮り直しに対応した。
+
+- MikuMikuDance 9.32 x64 で開けるよう、標準出力は PMX 2.0・UTF-16LE とした。合成モデルでカメラ補間、既存表情、別パーツの物理、PMM 再読込、2 パーツの同時補正を確認した。8 条件でモーフの表示 6,413 件が小数 4 桁の精度で一致した。
+- 市販 3 体の頂点と三角形を使った数値試験用 PMX で、並び替え、別パーツ、6 組の対応点からの座標の推定を確認した。合計 27,241 件の位置差分と各 121 フレームの補正を照合した。
+- 次は使用可能な実リグ付き PMX で検査する。頭部に IK や付与、物理が影響するときは実測の頭部姿勢または最終角度を渡す。姿勢の取得を簡単にする手順を検証する。PMX 2.1 固有のデータは互換性を確認し、QDEF の近似は明示指定時に限る。
+
+**Blender**　Keyform をシェイプキーに変換して Python で再生する構想。共通の合成モデルで正面・斜め・横・上下を Unity と比較し、軸の反転や倍率のずれを検出する。
 
 ### 4.3 その先の検討候補
 
 - **MMD のリアルタイム表示**　MME などでカメラと頭部の位置・向き、頂点の対応を取得できるかを調べ、既存エフェクトとの併用を試す。
-- **UE の複数視点**　同じフレームで正面と側面から同時に描画し、視点ごとに異なる形状を出せるか、[World Position Offset](https://dev.epicgames.com/documentation/unreal-engine/world-position-offset-material-functions-in-unreal-engine) などの GPU 処理を検証する。
+- **UE の両眼・鏡**　現状の撮影用メッシュの複製では扱えない、同じメッシュへの視点別の補正を検討する。[World Position Offset](https://dev.epicgames.com/documentation/unreal-engine/world-position-offset-material-functions-in-unreal-engine) などを試し、影と境界も確認する。
 - **Godot・Web**　Godot の Blend Shape やブラウザ上の Three.js で、共通の試験データを使って再生を試す。必要に応じて WebGPU での変形も検討する。
 - **データ交換と編集環境**　複数の環境で必要になった情報を整理し、VRM・glTF の拡張案や Unity から独立した編集アプリの必要性を検討する。
