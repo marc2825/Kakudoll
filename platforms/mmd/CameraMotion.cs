@@ -43,9 +43,11 @@ internal sealed class CameraMotion
         var target = b.Curves.Between(a.Target, b.Target, t);
         // カメラは Euler 角のまま補間する。複数回転を最短経路の回転に置き換えない。
         var angles = Vector3.Lerp(a.Rotation, b.Rotation, b.Curves.Rotation.At(t));
-        var rotation = Quaternion.CreateFromYawPitchRoll(-angles.Y, -angles.X, -angles.Z);
+        // 視線軸の回りのロールはカメラの位置を変えない。視線を直接、倍精度で求める。
+        var (sy, cy) = Math.SinCos(angles.Y);
+        var (sx, cx) = Math.SinCos(angles.X);
+        var ray = new Vector3((float)(-sy * cx), (float)sx, (float)(cy * cx));
         var distance = float.Lerp(a.Distance, b.Distance, b.Zoom.At(t));
-        var ray = Vector3.Transform(Vector3.UnitZ, rotation);
         var direction = a.Orthographic ? -ray : target + ray * distance - head.Position;
         var local = Vector3.Transform(direction, Quaternion.Conjugate(head.Rotation));
         // MMD の頭部基準は正面 -Z、上 +Y。Unity の頭部ローカルは正面 +Z、メートル。

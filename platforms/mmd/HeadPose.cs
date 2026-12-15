@@ -92,6 +92,26 @@ internal sealed class HeadMotion
         foreach (var (_, track) in chain) track.Prepare(new BoneKey(Vector3.Zero, Quaternion.Identity, default));
     }
 
+    // 単精度の三角関数は OS によって丸めが異なる。球面補間が終わるまで倍精度を使う。
+    private static Quaternion Interpolate(Quaternion a, Quaternion b, double t)
+    {
+        if (t == 0) return a;
+        var dot = (double)a.X * b.X + (double)a.Y * b.Y + (double)a.Z * b.Z + (double)a.W * b.W;
+        // q と -q は同じ回転。近い側にそろえ、ほぼ同じ向きでは 0 除算を避ける。
+        if (dot < 0) { b = -b; dot = -dot; }
+        double left = 1 - t, right = t;
+        if (dot < .999999)
+        {
+            var angle = Math.Acos(dot);
+            var sin = Math.Sin(angle);
+            left = Math.Sin(left * angle) / sin;
+            right = Math.Sin(right * angle) / sin;
+        }
+        float Component(float x, float y) => (float)(left * x + right * y);
+        return Quaternion.Normalize(new Quaternion(Component(a.X, b.X), Component(a.Y, b.Y),
+            Component(a.Z, b.Z), Component(a.W, b.W)));
+    }
+
     internal HeadPose At(int frame)
     {
         var position = Vector3.Zero;
@@ -104,7 +124,7 @@ internal sealed class HeadMotion
             {
                 var (a, b, t) = track.Interval(frame);
                 offset = b.Curves.Between(a.Offset, b.Offset, t);
-                local = Quaternion.Slerp(a.Rotation, b.Rotation, b.Curves.Rotation.At(t));
+                local = Interpolate(a.Rotation, b.Rotation, b.Curves.Rotation.At(t));
             }
             position += Vector3.Transform(rest + offset, rotation);
             rotation = Quaternion.Normalize(rotation * local);

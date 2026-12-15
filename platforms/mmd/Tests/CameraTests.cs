@@ -90,6 +90,33 @@ public sealed class CameraTests
         Assert.That(forward.X, Is.EqualTo(Math.Sin(.175)).Within(1e-5));
     }
 
+    /// <summary>視線軸回りのロールだけ変えても、斜めからの視点位置は変わりません。</summary>
+    [Test]
+    public void CameraPositionIsIndependentOfRoll()
+    {
+        PoseSample View(float roll) => new CameraMotion(ExampleMotion.Camera([
+            new(0, new(2, 9, -1), new(.357f, -.433f, roll), -21)
+        ])).At(0, Origin, 10, null);
+        Assert.That(View(2.347f), Is.EqualTo(View(0)));
+    }
+
+    /// <summary>正負の表現が混在する回転や微小回転でも、頭部の補間は短い方の弧をたどります。</summary>
+    [Test]
+    public void HeadRotationMatchesAnalyticArc([Values(-.1f, .4499999f, .45f)] float start, [Values] bool negate)
+    {
+        var a = Quaternion.CreateFromAxisAngle(Vector3.UnitY, start);
+        var b = Quaternion.CreateFromAxisAngle(Vector3.UnitY, .45f);
+        var fk = new HeadMotion(Model(), "頭", new VmdMotion(ExampleModel.Name, ExampleMotion.Model([
+            new("頭", 0, Vector3.Zero, a), new("頭", 60, Vector3.Zero, negate ? -b : b)])));
+        for (var i = 0; i <= 60; i++)
+        {
+            var head = fk.At(i);
+            var angle = start + ((double).45f - start) * i / 60;
+            Assert.That(head.Rotation.Length(), Is.EqualTo(1).Within(1e-7));
+            Assert.That(Math.Abs(head.Rotation.Y), Is.EqualTo(Math.Abs(Math.Sin(angle * .5))).Within(6e-8));
+        }
+    }
+
     /// <summary>親の回転で子の原点と視線の両方が動き、無関係な剛体は計算を妨げません。</summary>
     [Test]
     public void ParentAndChild()
