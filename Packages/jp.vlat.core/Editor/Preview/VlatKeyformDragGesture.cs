@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 namespace VLat.Editor.Authoring
 {
     // 一つのpointer gestureだけを所有する。Document/Undo/Recoveryは所有・変更しない。
-    internal sealed class VlatKeyformDragGesture : IDisposable
+    internal sealed partial class VlatKeyformDragGesture : IDisposable
     {
         private readonly Transform _root, _head;
         private readonly SkinnedMeshRenderer _renderer;
@@ -206,23 +206,28 @@ namespace VLat.Editor.Authoring
             for (var affected = 0; affected < _affectedVertices.Length; affected++)
             {
                 var i = _affectedVertices[affected];
-                _deltas[i] = _initialDeltas[i];
-                if (!zero)
-                {
-                    var homogeneous = _affectedHomogeneous[affected] + screenOffset;
-                    if (!Finite(homogeneous.w) || Mathf.Abs(homogeneous.w) < 1e-6f) throw new ArgumentException("この視点からは動かせません。視点を少し回してからやり直してください。");
-                    var world = new Vector3(homogeneous.x, homogeneous.y, homogeneous.z) / homogeneous.w;
-                    // 元screenの逆投影は開始時に同じ式で計算済み。移動量0では差分を作らない。
-                    _deltas[i] += _worldToBind[i].MultiplyVector(world - _affectedInitialWorld[affected]) * _weights[i];
-                }
-                RequireFinite(_deltas[i]);
-                _positions[i] = _sourcePositions[i] + _deltas[i]; RequireFinite(_positions[i]);
+                SetOffset(affected, i, screenOffset, zero);
             }
             using (VlatEditorProfiling.Measure(VlatEditorPhase.DragMoveUpload))
             {
                 TemporaryMesh.vertices = _positions;
                 TemporaryMesh.RecalculateBounds();
             }
+        }
+
+        // 手動は全点が同じ画面変位、自動は頂点ごと。どちらも開始時の深度と選択の重みを使う。
+        private void SetOffset(int affected, int i, Vector4 screenOffset, bool zero)
+        {
+            _deltas[i] = _initialDeltas[i];
+            if (!zero)
+            {
+                var homogeneous = _affectedHomogeneous[affected] + screenOffset;
+                if (!Finite(homogeneous.w) || Mathf.Abs(homogeneous.w) < 1e-6f) throw new ArgumentException("この視点からは動かせません。視点を少し回してからやり直してください。");
+                var world = new Vector3(homogeneous.x, homogeneous.y, homogeneous.z) / homogeneous.w;
+                _deltas[i] += _worldToBind[i].MultiplyVector(world - _affectedInitialWorld[affected]) * _weights[i];
+            }
+            RequireFinite(_deltas[i]);
+            _positions[i] = _sourcePositions[i] + _deltas[i]; RequireFinite(_positions[i]);
         }
 
         internal void RequireCurrent()

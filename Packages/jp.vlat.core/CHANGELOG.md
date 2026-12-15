@@ -9,6 +9,7 @@
 
 ### 追加
 
+- Editor のキーに[自動調整](../../docs/product/AUTO_ADJUST.md)を追加しました。頂点を選び、プリセット・輪郭の左右合わせ・目標 PNG・日本語の指示・任意のローカル Ollama から候補を作れます。手動編集と併用でき、適用は 1 回の Undo で戻せます。
 - GPU のビルド報告に、局所枠（S2）のうち複数のボーンに重みを持つ頂点数 `localFrameBlendedVertices` を追加しました。揺れたときに境界を確認する目安です。
 - 開発用のテストに、指定したローカル Prefab の比較シーン作成、VRChat PC 向け NDMF 処理、GPU の数値・描画検査を追加しました。[実行手順と測定結果](../../docs/experiments/LOCAL_AVATAR_STATIC_CHECK.md)
 - 形式 v0.4.0（[TRACK_SEMANTICS.md](../../docs/product/TRACK_SEMANTICS.md) §8）: 上下の向き（Pitch）の格子、テクスチャの差し替え（switch・crossfade）、

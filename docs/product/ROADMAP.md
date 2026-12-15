@@ -1,13 +1,13 @@
 # ROADMAP
 
-2026-12-15 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
+2026-12-16 更新。パッケージは 0.1.0（Pre-beta、未リリース）、ファイル形式は v0.5 まで。一般 Unity の Editor・CPU・GPU での試験記録があります。
 **VRChat Desktop で確認したのは診断用 Shader です。製品ビルドの動作は未確認です。**
 [環境別の対応表](CAPABILITY_MATRIX.md) · [実装レビューと再現条件](REVIEW_2026-12-13.md) · [試験記録](../TESTING.md) · [MMD・Unreal Engine などへの展開案](#4-他プラットフォームへの展開)
 
 ## 次に進める順序（提案）
 
 今回の修正前、`feature/vrchat-static-runtime`（`52c6eeb`）は `main`（`994db6f`）の 5 コミット先で、PC 向け静的経路と Head Chop 対策を含んでいました。
-ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。統合対象は `feature/vrchat-static-runtime` の 1 本です。
+ローカルの `feature/static-route-head-chop` も修正前の `52c6eeb` を指しており、別途取り込む変更はありません。まず `feature/vrchat-static-runtime` をレビューし、`ef1da90` から分けた Unity 自動調整、UE5、MMD は個別に統合を判断します。
 [今回の修正](REVIEW_2026-12-13.md)は [Unity 5 構成の EditMode・PlayMode](../TESTING.md#最新の結果)で全件合格しました。製品の VRChat クライアントでの試験はこれからです。
 
 その後、[実アバター 3 体の比較シーン](../experiments/LOCAL_AVATAR_STATIC_CHECK.md)で、PC 向けの NDMF 処理と Unity 上の描画を確認しました。
@@ -27,6 +27,7 @@
 | 項目 | 状態 | 記録 |
 |---|---|---|
 | Yaw ごとの Keyform の編集・Preview・保存（v0.2） | 完了 | [KEYFORM_V0_2.md](KEYFORM_V0_2.md) |
+| キー単位の自動調整 | Editor で試作。手動を既定にし、候補の採用は明示操作 | [操作と検証](AUTO_ADJUST.md) |
 | 外観トラック（可視性・透明度・色・数値・ベクトル、v0.3） | 完了 | [TRACK_SEMANTICS.md](TRACK_SEMANTICS.md) |
 | CPU Runtime（`KakudollViewDependentPlayer`） | 完了（一般 Unity） | [APPEARANCE_RUNTIME_DESIGN.md](APPEARANCE_RUNTIME_DESIGN.md) |
 | GPU Runtime（一般 Unity、C# が毎フレーム頭部の行列を渡す） | 完了 | [APPEARANCE_GPU_VALIDATION.md](../experiments/APPEARANCE_GPU_VALIDATION.md) |
@@ -125,6 +126,19 @@
 | ドキュメント・チュートリアル | 文書は機能ごと。チュートリアルなし | 中 | 画像つきの手順 | — | — | — | — |
 | パッケージ配布・リリース準備 | Git URL で導入。VPM・タグ・リリースなし | 中 | VPM リポジトリ、ライセンスの見直し | ライセンス方針 | — | タグとリリース | [RELEASING.md](RELEASING.md) |
 | CI の Unity 試験 | 当面は [PC での一括検証](../TESTING.md#手元での-unity-一括検証)をマージ前に実行。Actions 上は未実施 | 高 | CI で利用できるライセンスの確認、公開候補での再実行 | 所有者の設定 | [#1](https://github.com/marc2825/Kakudoll/issues/1) | EditMode・カバレッジ・PlayMode・性能が PASS | GitHub Actions の `release_check` |
+
+### 3.6 画像・文章を使った編集支援
+
+`feature/unity-auto-adjust` では手動操作を維持したまま、選択中のキーに限って、プリセット、左右の輪郭合わせ、目標 PNG、定型的な日本語、任意のローカル LLM を試せる。候補は 1 回の操作で適用・Undo できる。[現在の対応範囲](AUTO_ADJUST.md)
+
+| 優先 | 次に試すこと | 完了の目安 |
+|---|---|---|
+| 高 | 目標を人が描いたケースと誤補正を記録する | 回転・髪の遮蔽・意図的な左右差を含め、採用率、手直し量、別視点での悪化、手動と比べた時間を測る |
+| 高 | 複数ビューの整合、境界と奥行きの保護 | 正面・横・上下の目標を同じ形に反映し、別視点の輪郭、自己交差、表情やボーンの変形を確認する。改善しない場合は提案を保留する |
+| 高 | 文章の方向・数値の取り違えを減らす | 複数モデルと未知の日本語で否定文、複合指示、曖昧な表現を評価し、推測した値を適用前に比較できる |
+| 中 | ローカルでの写真・イラストからの部位抽出 | 利用条件を確認したデータで目・口・輪郭を区別し、髪や手などで隠れた部位と信頼度が低い点は保留する。入力の修正もできる |
+| 中 | 隣接キーと Pitch の格子への展開 | 手動で作ったキーをロックし、補正前後の移り変わりを比較する。採用したキーだけ一括で戻せる |
+| 中 | モデル配布条件と実行環境の調査 | モデルなしで使える経路を保ち、必要容量、処理時間、外部送信の有無、学習素材の利用条件を明記する |
 
 ## 4. 他プラットフォームへの展開
 

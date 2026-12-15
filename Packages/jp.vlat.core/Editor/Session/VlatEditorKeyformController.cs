@@ -163,7 +163,7 @@ namespace VLat.Editor.Authoring
         // 一時Previewからの一括commit。全検証が終わるまでUnity UndoもDocumentも変更しない。
         internal bool CommitKeyformDrag(VlatAuthoringDocument expectedDocument, long revision,
             int groupIndex, int keyIndex, string groupIdentity, string keyIdentity,
-            IReadOnlyList<VlatAuthoringVertexDelta> positions)
+            IReadOnlyList<VlatAuthoringVertexDelta> positions, bool autoAdjust = false)
         {
             if (Document == null || Document != expectedDocument || Document.Revision != revision ||
                 groupIndex < 0 || groupIndex >= Document.KeyformGroups.Count)
@@ -193,7 +193,8 @@ namespace VLat.Editor.Authoring
             }
             if (SamePositions(group.Keys[keyIndex].Deltas, positions)) return CompleteUnchanged();
             using (VlatEditorProfiling.Measure(VlatEditorPhase.CommitUndoSnapshot))
-                VlatAuthoringCommands.SetKeyformPositions(Document, groupIndex, keyIndex, positions, "Drag Kakudoll Keyform Positions");
+                VlatAuthoringCommands.SetKeyformPositions(Document, groupIndex, keyIndex, positions,
+                    autoAdjust ? "Auto Adjust Kakudoll Keyform" : "Drag Kakudoll Keyform Positions");
             CommitChange("形を変えました。");
             return true;
         }

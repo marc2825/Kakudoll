@@ -63,6 +63,26 @@ namespace VLat.Tests.Edit
             { using var evt = PointerMoveEvent.GetPooled(e); evt.target = image; image.SendEvent(evt); }
         }
 
+        /// <summary>明示的に選んだときだけ自動調整が開き、閉じると手動で続けられます。</summary>
+        [UnityTest]
+        public IEnumerator AutoAdjustment_OptionalAndReturnsToManual()
+        {
+            yield return Open();
+            var before = _window.DocumentController.ContentFingerprint;
+            var button = _window.rootVisualElement.Q<Button>("keyform-auto-adjust");
+            Assert.That(button.enabledInHierarchy, Is.True);
+            Click(button);
+            yield return null;
+            var utility = Resources.FindObjectsOfTypeAll<VlatAutoAdjustWindow>();
+            Assert.That(utility.Length, Is.EqualTo(1));
+            utility[0].Close();
+            yield return null;
+            Assert.That(_window.DocumentController.ContentFingerprint, Is.EqualTo(before));
+            Assert.That(_window.PreviewController.KeyformDragEnabled, Is.True);
+            VlatKeyformDragTests.Drag(_window.PreviewController, new Vector2(4, 0));
+            Assert.That(_window.DocumentController.ContentFingerprint, Is.Not.EqualTo(before));
+        }
+
         /// <summary>実pointer down/move/upが一括commitとUnity Undo/Redo、保存・再読込へ接続します。</summary>
         [UnityTest]
         public IEnumerator WindowPointerDrag_CommitsOnceAndPersists()

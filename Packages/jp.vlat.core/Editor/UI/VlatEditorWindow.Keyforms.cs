@@ -255,6 +255,19 @@ namespace VLat.Editor.Authoring
             if (IsGroupBound(g)) BuildKeyformPitchSection(g, group);
         }
 
+        private VlatAutoAdjustWindow _autoAdjust;
+
+        private void OpenAutoAdjustment()
+        {
+            try
+            {
+                if (_autoAdjust != null) _autoAdjust.Close();
+                _preview.RenderIfNeeded();
+                _autoAdjust = VlatAutoAdjustWindow.Open(_preview, RefreshAll);
+            }
+            catch (Exception ex) { ShowNotification(new GUIContent(ex.Message)); }
+        }
+
         private void BuildKeySection(int g, VlatAuthoringKeyformGroup group, int k)
         {
             var key = group.Keys[k];
@@ -293,6 +306,13 @@ namespace VLat.Editor.Authoring
             }
 
             _buildTarget.Add(cameraRow);
+
+            _buildTarget.Add(new Button(OpenAutoAdjustment)
+            {
+                name = "keyform-auto-adjust",
+                text = "選んだ頂点を自動調整…",
+                tooltip = "「選ぶ」で頂点を選んでください。プリセット・輪郭 PNG・文章から候補を作り、確認して適用します。",
+            });
 
             var import = new Foldout { name = "keyform-import-section", text = "BlendShape から形を取り込む" };
             import.AddToClassList("vlat-inspector-foldout");

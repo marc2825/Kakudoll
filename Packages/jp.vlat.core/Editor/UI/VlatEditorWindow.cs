@@ -214,6 +214,7 @@ namespace VLat.Editor.Authoring
 
         private void OnDisable()
         {
+            if (_autoAdjust != null) _autoAdjust.Close();
             Undo.undoRedoPerformed -= OnUndoRedo;
             AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
             Selection.selectionChanged -= OnEditorSelectionChanged;
@@ -1724,6 +1725,7 @@ namespace VLat.Editor.Authoring
             _vertexSelectionDiagnostic.text = _preview.VertexSelectionDiagnostic;
             _vertexSelectionPerformance.text = _preview.VertexSelectionPerformance;
             var controlsEnabled = _preview.GeometrySelectionEnabled && _preview.HasAvatar;
+            _inspector?.Q<Button>("keyform-auto-adjust")?.SetEnabled(controlsEnabled && selectedCount > 0 && !_preview.IsDragging);
             _vertexTargetDropdown.SetEnabled(controlsEnabled && _vertexTargetChoices.Count > 0);
             _vertexToolDropdown.SetEnabled(controlsEnabled);
             _vertexVisibilityDropdown.SetEnabled(controlsEnabled);
