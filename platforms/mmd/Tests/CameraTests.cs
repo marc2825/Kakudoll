@@ -128,6 +128,24 @@ public sealed class CameraTests
         Assert.Throws<InvalidDataException>(() => HeadPose.Load(path));
     }
 
+    /// <summary>固定カメラの最終キー以降も頭部の実測データを最後まで使用します。</summary>
+    [Test]
+    public void MeasuredHeadOutlastsCamera()
+    {
+        using var f = new ShapeFixture();
+        var camera = new CameraMotion(ExampleMotion.Camera([new(0, new(0, 10, 0), Vector3.Zero)]));
+        var path = Path.Combine(f.DirectoryName, "head.csv");
+        var options = new Dictionary<string, string> { ["--head-poses"] = path };
+        File.WriteAllText(path, "frame,headX,headY,headZ,qx,qy,qz,qw\n");
+        Assert.Throws<InvalidDataException>(() => camera.Sample(Model(), Motion(), 10, null, options));
+        File.AppendAllText(path, "0,0,10,0,0,0,0,1\n1,0,10,0,0,0.70710678,0,0.70710678\n");
+        var samples = camera.Sample(Model(), Motion(), 10, null, options);
+        Assert.That(samples.Count, Is.EqualTo(2));
+        Assert.That(samples[1].Yaw, Is.EqualTo(90).Within(.0001));
+        options["--last-frame"] = "0";
+        Assert.That(camera.Sample(Model(), Motion(), 10, null, options).Count, Is.EqualTo(1));
+    }
+
     /// <summary>範囲外、投影や補間の異常、重複と切断を検出します。</summary>
     [Test]
     public void MalformedInput()
@@ -182,5 +200,18 @@ public sealed class CameraTests
         Assert.That(File.ReadAllBytes(FileName("again.vmd")), Is.EqualTo(result));
         Program.Run([..Args(baked, "clip"), "--vmd-only", "--first-frame", "30", "--last-frame", "50", "--head-position", "0,10,0"]);
         Assert.That(BitConverter.ToInt32(File.ReadAllBytes(FileName("clip.vmd")), bonesEnd), Is.EqualTo(113));
+        Assert.Throws<ArgumentException>(() => Program.Run([..args, "--replace-corrections"]));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args(baked, "missing"), "--vmd-only", "--replace-corrections"]));
+        var retake = Args(baked, "replaced");
+        retake[Array.IndexOf(retake, model)] = FileName("result.vmd");
+        Assert.Throws<InvalidDataException>(() => Program.Run([..retake, "--vmd-only"]));
+        File.WriteAllBytes(camera, ExampleMotion.Camera([new(0, new(0, 10, 0), Vector3.Zero)]));
+        Program.Run([..retake, "--vmd-only", "--replace-corrections"]);
+        Program.Run([..Args(baked, "fresh"), "--vmd-only"]);
+        var replaced = File.ReadAllBytes(FileName("replaced.vmd"));
+        Assert.That(replaced, Is.Not.EqualTo(result));
+        Assert.That(replaced, Is.EqualTo(File.ReadAllBytes(FileName("fresh.vmd"))));
+        Assert.That(File.ReadAllBytes(FileName("result.vmd")), Is.EqualTo(result));
+        Assert.That(File.Exists(FileName("replaced.pmx")), Is.False);
     }
 }

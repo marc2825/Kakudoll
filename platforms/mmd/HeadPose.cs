@@ -32,6 +32,7 @@ internal readonly record struct HeadPose(Vector3 Position, Quaternion Rotation)
             poses.Add(key, new HeadPose(new Vector3(F(1), F(2), F(3)), Unit(new Quaternion(F(4), F(5), F(6), F(7)), key)));
             previous = key;
         }
+        if (poses.Count == 0) throw new InvalidDataException("頭部 CSV に姿勢データがありません。");
         return poses;
     }
 }

@@ -88,20 +88,50 @@ internal sealed class VmdMotion
         return bytes;
     }
 
-    internal void Write(Stream output, ShapeSource source, IReadOnlyList<PoseSample> samples)
+    internal void Write(Stream output, ShapeSource source, IReadOnlyList<PoseSample> samples, bool replaceCorrections = false)
     {
         var keys = source.MorphKeys.ToArray();
         var fields = keys.Select(key => Field(source.MorphName(key), 15)).ToArray();
-        if (keys.Any(k => names.Contains(source.MorphName(k))))
-            throw new InvalidDataException("既存 VMD に同名のモーフキーがあります。元のモーションを指定してください。");
+        var conflicts = keys.Select(source.MorphName).Where(names.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!replaceCorrections && conflicts.Count > 0)
+            throw new InvalidDataException("既存 VMD に同名のモーフキーがあります。元のモーションか --vmd-only --replace-corrections を指定してください。");
+        // 撮り直しのときも、既存の他の表情は順序・名前フィールドの余白まで元のままコピーする。
+        var replaced = 0;
+        var skip = replaceCorrections ? new bool[oldCount] : null;
+        if (replaceCorrections)
+        {
+            var expected = keys.Select(source.MorphName).ToHashSet(StringComparer.Ordinal);
+            for (var i = 0; i < oldCount; i++)
+            {
+                var name = ReadField(data.AsSpan(morphStart + 4 + i * 23, 15));
+                if (!conflicts.Contains(name)) continue;
+                if (!expected.Contains(name))
+                    throw new InvalidDataException("補正モーフと大文字・小文字だけが異なるキーがあります。元のモーションを指定してください。");
+                skip[i] = true;
+                replaced++;
+            }
+            if (replaced == 0)
+                throw new InvalidDataException("既存 VMD に置き換え可能な補正がありません。--replace-corrections を外してください。");
+        }
         // VMD の補間は直線のため、smoothstep 区間でも 1 フレームごとにゼロを含めて記録する。
         var pad = samples[0].Frame > 0;
-        var count = checked(oldCount + (samples.Count + (pad ? 1 : 0)) * keys.Length);
+        var count = checked(oldCount - replaced + (samples.Count + (pad ? 1 : 0)) * keys.Length);
         if (count > 10_000_000) throw new InvalidDataException("VMD のモーフキーが 1,000 万件を超えます。");
         using var writer = new BinaryWriter(output, Encoding.UTF8, true);
         writer.Write(data, 0, morphStart);
         writer.Write(count);
-        writer.Write(data, morphStart + 4, morphEnd - morphStart - 4);
+        var cursor = morphStart + 4;
+        if (skip != null)
+        {
+            for (var i = 0; i < oldCount; i++)
+            {
+                if (!skip[i]) continue;
+                var offset = morphStart + 4 + i * 23;
+                if (cursor < offset) writer.Write(data, cursor, offset - cursor);
+                cursor = offset + 23;
+            }
+        }
+        writer.Write(data, cursor, morphEnd - cursor);
         var weights = new double[source.Grid.KeyCount];
         void Frame(int frame)
         {

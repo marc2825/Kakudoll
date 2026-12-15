@@ -10,9 +10,10 @@ internal static class Program
           --model original.pmx (--poses views.csv | --camera camera.vmd) --axes x,y,z --scale 1 --output result
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
-          [--geometry-only] [--dry-run] [--vmd-only] [--keep-pmx-format | --qdef-as-bdef4]
+          [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
+        --replace-corrections は撮り直し時に --motion 内の同じ補正の全キーを新しい出力で置き換えます。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
@@ -40,7 +41,7 @@ internal static class Program
             var key = args[i];
             var value = "";
             if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or
-                "--allow-extra-vertices" or "--qdef-as-bdef4"))
+                "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
                     "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance") && !cameraOptions.Contains(key))
@@ -57,6 +58,9 @@ internal static class Program
             throw new ArgumentException("頭部・フレーム範囲の指定には --camera が必要です。");
         if (headOptions.Count(options.ContainsKey) > 1)
             throw new ArgumentException("--head-bone、--head-position、--head-poses は同時に指定できません。");
+        var replace = options.ContainsKey("--replace-corrections");
+        if (replace && !(options.ContainsKey("--vmd-only") && options.ContainsKey("--motion")))
+            throw new ArgumentException("--replace-corrections には --vmd-only と --motion が必要です。");
         string Required(string key) => options.TryGetValue(key, out var value) ? value :
             throw new ArgumentException(key + " が必要です。--help で指定方法を確認してください。");
         var model = Path.GetFullPath(Required("--model"));
@@ -92,13 +96,14 @@ internal static class Program
         }
         var coordinates = new Coordinates(axes, scale, offset);
         var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates, tolerance, table, extra);
+        if (onlyMotion) pmx.RequireBaked(shapes);
+        if (replace) Console.Error.WriteLine("出力 VMD では今回の補正と同じ名前のキーを指定区間外も含めて置き換えます。");
         var vmd = new VmdMotion(pmx.Name, options.TryGetValue("--motion", out var motion) ? BinaryInput.Load(motion, 256) : null);
         var samples = options.TryGetValue("--camera", out var camera)
             ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(scale), source.ViewFrame, options)
             : PoseSample.Load(Required("--poses"), source.ViewFrame);
-        if (onlyMotion) pmx.RequireBaked(shapes);
         void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef);
-        void Motion(Stream output) => vmd.Write(output, source, samples);
+        void Motion(Stream output) => vmd.Write(output, source, samples, replace);
         if (options.ContainsKey("--dry-run"))
         {
             if (!onlyMotion) Model(Stream.Null);

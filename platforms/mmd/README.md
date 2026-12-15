@@ -33,13 +33,15 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/tracking-new.pmx --camera artifacts/mmd-example/camera-front.vmd --motion artifacts/mmd-example/motion.vmd --axes x,y,-z --scale 10 --offset 0,10,0 --vmd-only --output retake-new
 ```
 
+前回の補正を読み込んでからボーンや表情を編集した場合は、モデル用 VMD を保存し直します。上の `--motion` の値を保存したファイルに変え、`--replace-corrections` を付けます。変換済み PMX と位置差分が一致するときに限り、今回生成する名前のキーだけを新しい VMD 内で置き換えます。**該当する補正の手直しも、指定区間外を含めて置き換わります。** 元のファイルと他の表情はそのまま残ります。
+
 ## 自分のモデルで使う
 
 1. [Unity から基準メッシュを書き出す](../shared/README.md)手順で `.kdmesh`、`.vlat.json`、対応する `.vlat.bin` を用意します。変換を許可された同じモデルの PMX も必要です。
 2. 座標と頂点対応を指定し、最初は `--dry-run` で検査します。単位倍率・軸の向きは変換に使用したツールの設定で変わります。例の値は合成データ専用です。
 3. 視点入力を `--camera` と `--poses` から 1 つ選びます。既存の表情やボーンの動きには `--motion 元のモーション.vmd` を付けます。
 4. `--dry-run` を外し、`--output` に未使用の名前を指定します。テクスチャの相対パスを保つため元 PMX と同じ場所に出力します。既存の PMX、VMD、素材は上書きしません。
-5. カメラや頭の動きだけを変えた場合は `--model` に **変換済み** PMX を指定し、`--vmd-only` を追加します。頂点モーフの差分まで照合して新しい VMD だけを作ります。既存モーションを併用するときは、追加モーフを含まない元の VMD を使います。
+5. カメラや頭の動きだけを変えた場合は `--model` に **変換済み** PMX を指定し、`--vmd-only` を追加します。既存モーションを併用するときは、元の VMD を使うか、上の撮り直し手順に沿って補正入りの VMD を使います。
 
 | 引数 | 指定方法 |
 |---|---|
@@ -52,7 +54,7 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | `--head-bone` | 自動で姿勢を求める PMX のボーン名。既定は `頭`。日本語名を指定する |
 | `--head-position` | 頭を固定するときの MMD ワールド座標 `x,y,z`。回転は恒等。ボーンの動きは計算に使わない |
 | `--head-poses` | 物理や IK の計算後の頭部姿勢を記録した CSV |
-| `--first-frame` / `--last-frame` | カメラ入力時にベイクする区間。両端を含む。既定は 0 からカメラと頭部の親子関係の最終キーのうち遅い方まで |
+| `--first-frame` / `--last-frame` | カメラ入力時にベイクする区間。両端を含む。既定は 0 からカメラと頭部（親を含むボーンのキーまたは実測 CSV）の最終フレームのうち遅い方まで |
 | `--axes` | PMX の X,Y,Z の順に Unity の元の軸を符号付きで指定。例の `x,y,-z` は Z だけ反転。`auto` では頂点位置から判定 |
 | `--scale` | メッシュの座標と差分に掛ける正の倍率 |
 | `--offset` | 軸と倍率を反映した位置に足す PMX 座標。既定は `0,0,0`。差分には足さない |
@@ -60,6 +62,8 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | `--map` | 任意の頂点対応 CSV。見出しは `source,target`。両方とも 0 起点の番号 |
 | `--allow-extra-vertices` | 対象パーツの全頂点を照合し、同じ位置の分割先も自動で補正。PMX 側だけにある位置の頂点を動かさない。`--map` とは併用不可 |
 | `--motion` | 同じモデル名の VMD 0002。既存のボーン・モーフ・カメラ・照明・影・表示／IK のバイト列を保持 |
+| `--vmd-only` | 変換済み PMX の形状と補正を照合し、新しい VMD のみを作る |
+| `--replace-corrections` | `--vmd-only` と `--motion` の併用時、前の補正キーを再計算する。既定は同名キーがあると中止 |
 | `--geometry-only` | 文書に外観や法線差分が含まれるとき、位置だけを扱うことを明示 |
 | `--output` | 拡張子とフォルダーを含まない新しい名前 |
 
@@ -111,7 +115,7 @@ dotnet test platforms/mmd/Tests
 | カメラの補間 | 121 フレームで本体の表示と比較。位置と距離の差は 0.005 MMD 単位以内、角度は 0.064° 以内。0・15・30・60・90・120 フレームの 640×360 画像で、別計算の投影位置とプレート四隅の画素の距離は 2.27 px 以内 |
 | 既存表情と別パーツの物理演算 | 右側の三角形が落下することを確認。剛体の有無で補正と元の表情の表示値が全 726 件一致。頭部自体に物理がかかる場合は実測値が必要 |
 | PMM 保存と再読込 | 別プロセスでカメラ 121 フレーム、表情と補正 726 件、カメラ画像 6 枚が一致 |
-| `--vmd-only` の撮り直し | 同じ PMX を使ってカメラの回転を変更。補正 605 件中 435 件の表示値が変わり、元の表情は全 121 フレームで同じ値を保持 |
+| `--vmd-only` の撮り直し | 同じ PMX を使ってカメラの回転を変更。補正 605 件中 435 件の表示値が変わり、元の表情は全 121 フレームで同じ値を保持。前の補正入り VMD を `--replace-corrections` で再計算した結果もこの出力とバイト単位で一致 |
 | 既存 128 モーフと QDEF | Example の `many21.pmx` を `--qdef-as-bdef4` で変換し、番号幅を自動拡張。128～132 番の補正と元の表情は全 726 件一致。QDEF と BDEF4 の変形の等価性は保証しない |
 
 別途、ローカルの市販 3 モデルから抽出した頂点と三角形で数値試験用 PMX を組み立て、頂点の順序を反転して別パーツを追加しました。独立した読み込みライブラリで合計 27,241 件の位置差分と各 121 フレームの重みを確認しています。`--axes auto` による出力は 3 例とも手動指定と PMX・VMD の全バイトが一致しました。製品に付属する PMX での試験や、実リグの物理再現は含みません。素材は同梱しません。

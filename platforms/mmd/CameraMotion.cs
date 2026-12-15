@@ -61,6 +61,7 @@ internal sealed class CameraMotion
         if (options.TryGetValue("--head-poses", out var poses))
         {
             var measured = HeadPose.Load(poses);
+            end = Math.Max(end, measured.Keys.Max());
             head = frame => measured.TryGetValue(frame, out var pose) ? pose :
                 throw new InvalidDataException($"頭部 CSV にフレーム {frame} がありません。");
         }

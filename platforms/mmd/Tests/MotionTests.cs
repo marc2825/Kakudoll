@@ -152,6 +152,18 @@ public sealed class MotionTests
         Assert.That(result[..165], Is.EqualTo(bytes[..165]));
         Assert.That(result[169..tail], Is.EqualTo(bytes[169..tail]));
         Assert.That(result[(tail + 5 * 23)..], Is.EqualTo(bytes[tail..]));
+        // 既存表情を補正キーの途中へ移し、撮り直し時に編集した分も残ることを確認する。
+        var edited = result.ToArray();
+        result.AsSpan(tail, 2 * 23).CopyTo(edited.AsSpan(tail - 23));
+        result.AsSpan(tail - 23, 23).CopyTo(edited.AsSpan(tail + 23));
+        BitConverter.GetBytes(.55f).CopyTo(edited, tail + 23 + 19);
+        using var replaced = new MemoryStream();
+        new VmdMotion(name, edited).Write(replaced, source, [new(0, 0, 0)], replaceCorrections: true);
+        BitConverter.GetBytes(.55f).CopyTo(result, tail - 4);
+        Assert.That(replaced.ToArray(), Is.EqualTo(result));
+        edited[tail - 23] = (byte)'k';
+        Assert.Throws<InvalidDataException>(() =>
+            new VmdMotion(name, edited).Write(Stream.Null, source, [new(0, 0, 0)], replaceCorrections: true));
         Assert.Throws<InvalidDataException>(() => new VmdMotion(name, bytes[..^1]));
     }
 
