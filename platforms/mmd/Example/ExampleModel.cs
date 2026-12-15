@@ -8,11 +8,12 @@ internal static class ExampleModel
 {
     internal const string Name = "角度テスト";
     internal static byte[] Make(Vector3[] positions, bool pmx21 = false, int width = 1, int morphs = 1,
-        string existingName = "元の表情", bool extended = false)
+        string existingName = "元の表情", bool extended = false, bool? utf8 = null, byte materialFlags = 1)
     {
         using var memory = new MemoryStream();
         using var w = new BinaryWriter(memory);
-        Encoding encoding = pmx21 ? Encoding.UTF8 : Encoding.Unicode;
+        var useUtf8 = utf8 ?? pmx21;
+        Encoding encoding = useUtf8 ? Encoding.UTF8 : Encoding.Unicode;
         void B(int value) => w.Write((byte)value);
         void Zero(int bytes) => w.Write(new byte[bytes]);
         void Text(string text) { var b = encoding.GetBytes(text); w.Write(b.Length); w.Write(b); }
@@ -23,7 +24,7 @@ internal static class ExampleModel
             else if (width == 2) w.Write((short)value);
             else w.Write(value);
         }
-        w.Write("PMX "u8); w.Write(pmx21 ? 2.1f : 2f); B(8); B(pmx21 ? 1 : 0); B(extended ? 1 : 0);
+        w.Write("PMX "u8); w.Write(pmx21 ? 2.1f : 2f); B(8); B(useUtf8 ? 1 : 0); B(extended ? 1 : 0);
         for (var i = 0; i < 6; i++) B(width);
         Text(Name); Text("View test"); Text(""); Text("");
         w.Write(positions.Length);
@@ -41,7 +42,7 @@ internal static class ExampleModel
         foreach (var index in new[] { 0, 2, 1, 1, 2, 3 }) Index(index);
         w.Write(0); // テクスチャ
         w.Write(1); Text("面"); Text("Surface");
-        Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(1);
+        Point(new Vector3(.3f, .65f, .9f)); w.Write(1f); Zero(16); Point(new Vector3(.2f)); B(materialFlags);
         Zero(20); Index(-1); Index(-1); B(0); B(1); B(0); Text(""); w.Write(6);
         w.Write(1); Text("センター"); Text("Root");
         Point(Vector3.Zero); Index(-1); w.Write(0);

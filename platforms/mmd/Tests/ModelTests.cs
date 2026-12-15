@@ -11,6 +11,44 @@ public sealed class ModelTests
 {
     private static readonly Coordinates Identity = new("x,y,z", "1", "0,0,0");
 
+    /// <summary>UTF-8 の全テキストを変換し、2.1 専用機能のないモデルを元から 2.0 の場合とバイト単位で比較します。</summary>
+    [Test]
+    public void MmdCompatibleCopy([Values] bool version21, [Values] bool utf8, [Values(1, 2, 4)] int width)
+    {
+        using var f = new ShapeFixture();
+        var input = ExampleModel.Make(ShapeFixture.Points, version21, width, utf8: utf8, extended: !version21);
+        var original = input.ToArray();
+        var baseline = ExampleModel.Make(ShapeFixture.Points, width: width, extended: !version21);
+        var shapes = VertexTransfer.Map(ShapeSource.Load(f.Json, f.Mesh), ShapeFixture.Points, Identity, .0001f);
+        using var converted = new MemoryStream();
+        using var native = new MemoryStream();
+        new PmxModel(input).Write(converted, shapes, forMmd: true);
+        new PmxModel(baseline).Write(native, shapes);
+        Assert.That(converted.ToArray(), Is.EqualTo(native.ToArray()));
+        var reopened = new PmxModel(converted.ToArray());
+        Assert.That(reopened.MmdHeader, Is.True);
+        reopened.RequireBaked(shapes);
+        Assert.That(input, Is.EqualTo(original));
+    }
+
+    /// <summary>2.1 だけで表せるデータを消して出力しません。元の形式を保つ明示指定は利用できます。</summary>
+    [TestCase(1, true, "QDEF", "ソフトボディ")]
+    [TestCase(32, false, "頂点カラー", "頂点カラー")]
+    [TestCase(64, false, "点", "描画")]
+    [TestCase(128, false, "線", "描画")]
+    public void PreventLossyPmxConversion(int flags, bool physics, string first, string second)
+    {
+        var bytes = ExampleModel.Make(ShapeFixture.Points, true, extended: physics, materialFlags: (byte)flags);
+        var model = new PmxModel(bytes);
+        var shape = new VertexMorph("Test", [(0, Vector3.UnitX)]);
+        using var output = new MemoryStream();
+        var error = Assert.Throws<InvalidDataException>(() => model.Write(output, [shape], forMmd: true));
+        Assert.That(error.Message, Does.Contain(first).And.Contain(second));
+        Assert.That(output.Length, Is.Zero);
+        model.Write(output, [shape]);
+        Assert.That(new PmxModel(output.ToArray()).MmdHeader, Is.False);
+    }
+
     /// <summary>文字列、番号幅、追加 UV、スキニング、IK、物理末尾を保存します。</summary>
     [Test]
     public void RoundTrip([Values] bool version21, [Values(1, 2, 4)] int width, [Values] bool extended)

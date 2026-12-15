@@ -9,6 +9,30 @@ namespace Kakudoll.Mmd.Tests;
 /// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
 public sealed class MotionTests
 {
+    /// <summary>通常は MMD 向けの複製を作り、2.1 の保持と専用機能のあるモデルは明示指定を求めます。</summary>
+    [Test]
+    public void NativeMmdByDefault()
+    {
+        using var f = new ShapeFixture();
+        var csv = Path.Combine(f.DirectoryName, "poses.csv");
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,0\n");
+        var path = Path.Combine(f.DirectoryName, "source.pmx");
+        File.WriteAllBytes(path, ExampleModel.Make(ShapeFixture.Points, true));
+        string[] Args(string model, string stem) => ["--document", f.Json, "--mesh", f.Mesh, "--model", model,
+            "--poses", csv, "--scale", "1", "--axes", "x,y,z", "--output", stem];
+        string Model(string stem) => Path.Combine(f.DirectoryName, stem + ".pmx");
+        Program.Run(Args(path, "native"));
+        Assert.That(new PmxModel(File.ReadAllBytes(Model("native"))).MmdHeader, Is.True);
+        Program.Run([..Args(path, "keep"), "--keep-pmx-format"]);
+        Assert.That(new PmxModel(File.ReadAllBytes(Model("keep"))).MmdHeader, Is.False);
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args(Model("keep"), "reject"), "--vmd-only"]));
+        Program.Run([..Args(Model("keep"), "repeat"), "--keep-pmx-format", "--vmd-only"]);
+        File.WriteAllBytes(path, ExampleModel.Make(ShapeFixture.Points, true, extended: true));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args(path, "reject"), "--dry-run"]));
+        Assert.Throws<InvalidDataException>(() => Program.Run(Args(path, "reject")));
+        Assert.That(Directory.GetFiles(f.DirectoryName, "reject.*"), Is.Empty);
+    }
+
     /// <summary>頭部の回転と v0.5 の視点の枠を、指定した順に一度だけ適用します。</summary>
     [Test]
     public void HeadAndViewFrame()

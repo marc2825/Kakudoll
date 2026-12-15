@@ -9,7 +9,8 @@ internal static class Program
         dotnet run --project platforms/mmd -- --document face.vlat.json --mesh source.kdmesh
           --model original.pmx --poses views.csv --axes x,y,z --scale 1 --output result
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv] [--motion base.vmd]
-          [--geometry-only] [--dry-run] [--vmd-only]
+          [--geometry-only] [--dry-run] [--vmd-only] [--keep-pmx-format]
+        MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes と --scale は例です。実際のモデル変換に合わせて明示してください。
         """;
@@ -33,10 +34,10 @@ internal static class Program
         {
             var key = args[i];
             if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--output" or "--axes" or
-                "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--geometry-only" or "--dry-run" or "--vmd-only"))
+                "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format"))
                 throw new ArgumentException("不明な引数です。" + key);
             var value = "";
-            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only"))
+            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format"))
             {
                 if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException(key + " の値が必要です。");
@@ -55,13 +56,18 @@ internal static class Program
         var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"));
         if (source.SkippedTracks) Console.Error.WriteLine("外観トラックまたは法線の差分を省略して位置のみを変換します。");
         var pmx = new PmxModel(BinaryInput.Load(model, 512));
+        var onlyMotion = options.ContainsKey("--vmd-only");
+        var forMmd = !options.ContainsKey("--keep-pmx-format");
+        if (forMmd) pmx.RequireMmdOutput(onlyMotion);
+        if (!pmx.MmdHeader)
+            Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
+                "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
         var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates,
             Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001")), options.GetValueOrDefault("--map"));
         var samples = PoseSample.Load(Required("--poses"), source.ViewFrame);
         var vmd = new VmdMotion(pmx.Name, options.TryGetValue("--motion", out var motion) ? BinaryInput.Load(motion, 256) : null);
-        var onlyMotion = options.ContainsKey("--vmd-only");
         if (onlyMotion) pmx.RequireBaked(shapes);
-        void Model(Stream output) => pmx.Write(output, shapes);
+        void Model(Stream output) => pmx.Write(output, shapes, forMmd);
         void Motion(Stream output) => vmd.Write(output, source, samples);
         if (options.ContainsKey("--dry-run"))
         {

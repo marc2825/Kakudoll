@@ -11,11 +11,16 @@ internal sealed class PmxModel
     private readonly Encoding encoding;
     private readonly int extraUv, vertex, texture, material, bone, morph, rigid;
     private readonly int morphStart, morphCount, displayStart, displayCount, displayEnd;
+    private static readonly Encoding MmdEncoding = new UnicodeEncoding(false, false, true);
+    // UTF-8 の場合だけ既存の文字列の開始位置を保存し、数値やインデックスのバイト列を維持する。
+    private readonly List<int> textStarts = [];
+    private readonly HashSet<string> requires21 = new();
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (int Start, int Count)> generated = new(StringComparer.Ordinal);
 
     internal string Name { get; }
     internal Vector3[] Positions { get; }
+    internal bool MmdHeader => !version21 && encoding.CodePage == MmdEncoding.CodePage;
 
     internal PmxModel(byte[] source)
     {
@@ -31,7 +36,7 @@ internal sealed class PmxModel
         if (r.Byte() != 8) throw new InvalidDataException("PMX の設定サイズが不正です。");
         encoding = r.Byte() switch
         {
-            0 => new UnicodeEncoding(false, false, true),
+            0 => MmdEncoding,
             1 => new UTF8Encoding(false, true),
             _ => throw new InvalidDataException("PMX の文字コードが不正です。")
         };
@@ -48,7 +53,9 @@ internal sealed class PmxModel
         {
             Positions[i] = r.Vector();
             r.Take(20 + 16 * extraUv);
-            var weightBytes = r.Byte() switch
+            var skinning = r.Byte();
+            if (skinning == 4) requires21.Add("QDEF");
+            var weightBytes = skinning switch
             {
                 0 => bone,                     // BDEF1
                 1 => 2 * bone + 4,             // BDEF2
@@ -67,7 +74,9 @@ internal sealed class PmxModel
         for (var n = r.Count(83); n > 0; n--)
         {
             Text(); Text();
-            r.Take(65 + 2 * texture);
+            r.Take(44);
+            if ((r.Byte() & 0xe0) != 0) requires21.Add("材質の頂点カラー、点または線描画");
+            r.Take(20 + 2 * texture);
             r.Byte(); // スフィア
             r.Take(r.Byte() switch { 0 => texture, 1 => 1, _ => throw new InvalidDataException("Toon 指定が不正です。") });
             Text();
@@ -99,7 +108,22 @@ internal sealed class PmxModel
         r.End();
     }
 
-    private string Text() => input.Text(encoding);
+    private string Text()
+    {
+        var offset = input.Position;
+        var value = input.Text(encoding);
+        if (value.Length > 0 && encoding.CodePage != MmdEncoding.CodePage) textStarts.Add(offset);
+        return value;
+    }
+
+    internal void RequireMmdOutput(bool existingFile)
+    {
+        if (requires21.Count > 0)
+            throw new InvalidDataException("PMX 2.0 で保持できないデータがあります。" + string.Join("、", requires21) +
+                "。PMX 2.1 対応ソフトで使う場合は --keep-pmx-format を指定してください。");
+        if (existingFile && !MmdHeader)
+            throw new InvalidDataException("MMD 本体では PMX 2.0 / UTF-16 が必要です。元の PMX から生成し直してください。");
+    }
     private void VertexIndex()
     {
         if ((uint)input.Index(vertex, true) >= Positions.Length)
@@ -133,6 +157,7 @@ internal sealed class PmxModel
         names.Add(name); names.Add(Text());
         r.Byte();
         var kind = r.Byte();
+        if (kind is 9 or 10) requires21.Add(kind == 9 ? "フリップモーフ" : "インパルスモーフ");
         var size = kind switch
         {
             0 => morph + 4,
@@ -180,12 +205,15 @@ internal sealed class PmxModel
         for (var n = r.Count(105 + 2 * rigid); n > 0; n--)
         {
             Text(); Text();
-            if (r.Byte() > (version21 ? 5 : 0)) throw new InvalidDataException("ジョイントの種類が不正です。");
+            var type = r.Byte();
+            if (type > (version21 ? 5 : 0)) throw new InvalidDataException("ジョイントの種類が不正です。");
+            if (type != 0) requires21.Add("拡張ジョイント");
             r.Take(2 * rigid + 96);
         }
         if (!version21) return;
         for (var n = r.Count(141 + material); n > 0; n--)
         {
+            requires21.Add("ソフトボディ");
             Text(); Text();
             r.Take(material + 125);
             r.Records(rigid + vertex + 1);
@@ -193,8 +221,9 @@ internal sealed class PmxModel
         }
     }
 
-    internal void Write(Stream output, IReadOnlyList<VertexMorph> additions)
+    internal void Write(Stream output, IReadOnlyList<VertexMorph> additions, bool forMmd = false)
     {
+        if (forMmd) RequireMmdOutput(false);
         if (additions.Count == 0 || additions.Any(m => names.Contains(m.Name) || m.Offsets.Count == 0) ||
             additions.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != additions.Count)
             throw new InvalidDataException("空のモーフ、または既存の名前と衝突するモーフがあります。元の PMX を指定してください。");
@@ -202,10 +231,26 @@ internal sealed class PmxModel
             throw new InvalidDataException("追加後のモーフ数が番号幅の上限を超えます。先に PMX 側で幅を広げてください。");
 
         using var writer = new BinaryWriter(output, Encoding.UTF8, true);
+        var target = forMmd ? MmdEncoding : encoding;
         void String(string s)
         {
-            var encoded = encoding.GetBytes(s);
+            var encoded = target.GetBytes(s);
+            if (encoded.Length > 8 * 1024 * 1024) throw new InvalidDataException("変換後の PMX 文字列が長すぎます。");
             writer.Write(encoded.Length); writer.Write(encoded);
+        }
+        var nextText = 0;
+        void Copy(int start, int end)
+        {
+            while (forMmd && nextText < textStarts.Count && textStarts[nextText] < end)
+            {
+                var offset = textStarts[nextText++];
+                writer.Write(data, start, offset - start);
+                var original = new BinaryInput(data);
+                original.Take(offset);
+                String(original.Text(encoding));
+                start = original.Position;
+            }
+            writer.Write(data, start, end - start);
         }
         void Index(int i, int size)
         {
@@ -214,9 +259,13 @@ internal sealed class PmxModel
             else writer.Write(i);
         }
 
-        writer.Write(data, 0, morphStart);
+        writer.Write("PMX "u8);
+        writer.Write(!forMmd && version21 ? 2.1f : 2f);
+        writer.Write((byte)8);
+        writer.Write((byte)(target.CodePage == MmdEncoding.CodePage ? 0 : 1));
+        Copy(10, morphStart);
         writer.Write(morphCount + additions.Count);
-        writer.Write(data, morphStart + 4, displayStart - morphStart - 4);
+        Copy(morphStart + 4, displayStart);
         foreach (var shape in additions)
         {
             String(shape.Name); String(shape.Name);
@@ -229,7 +278,7 @@ internal sealed class PmxModel
             }
         }
         writer.Write(displayCount + 1);
-        writer.Write(data, displayStart + 4, displayEnd - displayStart - 4);
+        Copy(displayStart + 4, displayEnd);
         String("Kakudoll"); String("Kakudoll"); writer.Write((byte)0);
         writer.Write(additions.Count);
         for (var i = 0; i < additions.Count; i++)
@@ -237,7 +286,8 @@ internal sealed class PmxModel
             writer.Write((byte)1);
             Index(morphCount + i, morph);
         }
-        writer.Write(data, displayEnd, data.Length - displayEnd);
+        // 2.1 限定の末尾。非空のソフトボディは RequireMmdOutput が拒否する。
+        Copy(displayEnd, data.Length - (forMmd && version21 ? 4 : 0));
     }
 }
 
