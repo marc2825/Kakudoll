@@ -60,6 +60,30 @@ public sealed class MotionTests
             Assert.That(Read("detected" + ext), Is.EqualTo(Read("manual" + ext)));
     }
 
+    /// <summary>別名の VMD の再利用時には全ボーン・表情・IK の名前を照合します。</summary>
+    [Test]
+    public void DifferentModelNameRequiresMatchingTracks()
+    {
+        var model = new PmxModel(ExampleModel.Make(ShapeFixture.Points, withHead: true));
+        var input = ExampleMotion.Model(ExampleMotion.Movement, true);
+        Array.Clear(input, 30, 20);
+        "previous"u8.CopyTo(input.AsSpan(30));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(model, input, false));
+        Assert.DoesNotThrow(() => new VmdMotion(model, input, true));
+        var noFace = new PmxModel(ExampleModel.Make(ShapeFixture.Points, withHead: true, existingName: "other"));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(noFace, input, true));
+        var noHead = new PmxModel(ExampleModel.Make(ShapeFixture.Points));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(noHead, input, true));
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(model, ExampleMotion.Camera(ExampleMotion.Orbit), true));
+        input[^4] = 1;
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write(input);
+        writer.Write(0); writer.Write((byte)1); writer.Write(1); writer.Write("unknown"u8);
+        writer.Write(new byte[13]); writer.Write((byte)1);
+        Assert.Throws<InvalidDataException>(() => new VmdMotion(model, bytes.ToArray(), true));
+    }
+
     /// <summary>頭部の回転と v0.5 の視点の枠を、指定した順に一度だけ適用します。</summary>
     [Test]
     public void HeadAndViewFrame()

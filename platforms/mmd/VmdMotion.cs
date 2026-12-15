@@ -9,13 +9,19 @@ internal sealed class VmdMotion
     private static readonly Encoding ShiftJis = CodePagesEncodingProvider.Instance.GetEncoding(932,
         EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
     private readonly byte[] data;
+    private readonly byte[] newModelField;
     private readonly int morphStart, morphEnd, oldCount;
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> activeMorphs = new(StringComparer.Ordinal);
 
     internal bool UsesMorph(string name) => activeMorphs.Contains(name);
 
-    internal VmdMotion(string name, byte[] existing = null)
+    internal VmdMotion(string name, byte[] existing = null) : this(name, existing, null) { }
+
+    internal VmdMotion(PmxModel model, byte[] existing, bool allowDifferentName)
+        : this(model.Name, existing, allowDifferentName ? model : null) { }
+
+    private VmdMotion(string name, byte[] existing, PmxModel compatible)
     {
         var model = Field(name, 20);
         if (existing == null)
@@ -27,21 +33,40 @@ internal sealed class VmdMotion
         }
         else data = existing;
         var r = new BinaryInput(data);
-        if (ReadHeader(r) != ReadField(model))
-            throw new InvalidDataException("既存 VMD のモデル名が PMX と一致しません。");
-        r.Records(111); // ボーン
+        var inputName = ReadHeader(r);
+        HashSet<string> bones = null;
+        if (inputName != ReadField(model))
+        {
+            if (compatible == null)
+                throw new InvalidDataException("既存 VMD のモデル名が PMX と一致しません。名前だけが異なる場合は --allow-model-name-mismatch を使用できます。");
+            if (inputName == "カメラ・照明") throw new InvalidDataException("カメラ用 VMD は --camera に指定してください。");
+            bones = compatible.Bones.Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+            newModelField = model;
+        }
+        var boneCount = r.Count(111);
+        if (bones == null) r.Take(boneCount * 111);
+        else for (var i = 0; i < boneCount; i++)
+        {
+            if (!bones.Contains(ReadField(r.Take(15))))
+                throw new InvalidDataException("別名の VMD に PMX と一致しないボーンがあります。");
+            r.Take(96);
+        }
         morphStart = r.Position;
         oldCount = r.Count(23);
         for (var i = 0; i < oldCount; i++)
         {
             var morph = ReadField(r.Take(15));
+            if (bones != null && !compatible.HasMorph(morph))
+                throw new InvalidDataException("別名の VMD に PMX と一致しない表情があります。");
             names.Add(morph);
             r.Int32();
             if (r.Floating() != 0) activeMorphs.Add(morph);
         }
         morphEnd = r.Position;
+        if (bones != null && boneCount == 0 && oldCount == 0)
+            throw new InvalidDataException("別名の VMD に対応を確認できるボーン・表情がありません。");
         if (r.Remaining > 0) r.Records(61); // カメラ
-        ReadTail(r);
+        ReadTail(r, bones);
     }
 
     internal static string ReadHeader(BinaryInput r)
@@ -50,7 +75,7 @@ internal sealed class VmdMotion
         return ReadField(r.Take(20));
     }
 
-    internal static void ReadTail(BinaryInput r)
+    internal static void ReadTail(BinaryInput r, HashSet<string> bones = null)
     {
         if (r.Remaining > 0) r.Records(28); // 照明
         if (r.Remaining > 0) r.Records(9);  // セルフシャドウ
@@ -58,7 +83,13 @@ internal sealed class VmdMotion
             for (var n = r.Count(9); n > 0; n--)
             {
                 r.Take(5);
-                r.Records(21); // IK
+                if (bones == null) r.Records(21); // IK
+                else for (var i = r.Count(21); i > 0; i--)
+                {
+                    if (!bones.Contains(ReadField(r.Take(20))))
+                        throw new InvalidDataException("別名の VMD に PMX と一致しない IK があります。");
+                    r.Byte();
+                }
             }
         r.End();
     }
@@ -118,7 +149,13 @@ internal sealed class VmdMotion
         var count = checked(oldCount - replaced + (samples.Count + (pad ? 1 : 0)) * keys.Length);
         if (count > 10_000_000) throw new InvalidDataException("VMD のモーフキーが 1,000 万件を超えます。");
         using var writer = new BinaryWriter(output, Encoding.UTF8, true);
-        writer.Write(data, 0, morphStart);
+        if (newModelField == null) writer.Write(data, 0, morphStart);
+        else
+        {
+            writer.Write(data, 0, 30);
+            writer.Write(newModelField);
+            writer.Write(data, 50, morphStart - 50);
+        }
         writer.Write(count);
         var cursor = morphStart + 4;
         if (skip != null)

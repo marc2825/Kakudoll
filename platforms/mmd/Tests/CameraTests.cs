@@ -146,6 +146,20 @@ public sealed class CameraTests
         Assert.That(camera.Sample(Model(), Motion(), 10, null, options).Count, Is.EqualTo(1));
     }
 
+    /// <summary>頭部に影響しないグループ表情は FK と併用し、頭部のボーンモーフがあれば停止します。</summary>
+    [Test]
+    public void ActiveGroupsOnly([Values] bool flip)
+    {
+        PmxModel Face(int target) => new(ExampleModel.Make(ShapeFixture.Points, flip, morphs: 3,
+            withHead: true, groupTarget: target));
+        var active = new VmdMotion(ExampleModel.Name, ExampleMotion.Model([], expression: true));
+        Assert.DoesNotThrow(() => new HeadMotion(Face(2), "頭", active));
+        Assert.DoesNotThrow(() => new HeadMotion(Face(1), "頭", Motion()));
+        Assert.Throws<InvalidDataException>(() => new HeadMotion(Face(1), "頭", active));
+        Assert.Throws<InvalidDataException>(() => Face(3));
+        Assert.Throws<InvalidDataException>(() => Face(-1));
+    }
+
     /// <summary>範囲外、投影や補間の異常、重複と切断を検出します。</summary>
     [Test]
     public void MalformedInput()
@@ -187,6 +201,7 @@ public sealed class CameraTests
         string[] Args(string file, string stem) => ["--document", f.Json, "--mesh", f.Mesh, "--model", file,
             "--camera", camera, "--motion", model, "--scale", "10", "--axes", "x,y,z", "--output", stem];
         var args = Args(pmx, "result");
+        Assert.Throws<ArgumentException>(() => Program.Run(["--camera", camera, "--allow-model-name-mismatch"]));
         Assert.Throws<ArgumentException>(() => Program.Run([..args, "--poses", "ignored"]));
         Assert.Throws<ArgumentException>(() => Program.Run([..args, "--head-position", "0,0,0", "--head-bone", "頭"]));
         Program.Run(args);
@@ -196,6 +211,15 @@ public sealed class CameraTests
         Assert.That(BitConverter.ToInt32(result, bonesEnd), Is.EqualTo(608));
         Assert.That(result.AsSpan(bonesEnd + 4, 69).ToArray(), Is.EqualTo(existing.AsSpan(bonesEnd + 4, 69).ToArray()));
         var baked = FileName("result.pmx");
+        var legacy = existing.ToArray();
+        Array.Clear(legacy, 30, 20);
+        "earlier"u8.CopyTo(legacy.AsSpan(30));
+        File.WriteAllBytes(model, legacy);
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args(baked, "reuse"), "--vmd-only"]));
+        Program.Run([..Args(baked, "reuse"), "--allow-model-name-mismatch", "--vmd-only"]);
+        Assert.That(File.ReadAllBytes(FileName("reuse.vmd")), Is.EqualTo(result));
+        Assert.That(File.ReadAllBytes(model), Is.EqualTo(legacy));
+        File.WriteAllBytes(model, existing);
         Program.Run([..Args(baked, "again"), "--vmd-only"]);
         Assert.That(File.ReadAllBytes(FileName("again.vmd")), Is.EqualTo(result));
         Program.Run([..Args(baked, "clip"), "--vmd-only", "--first-frame", "30", "--last-frame", "50", "--head-position", "0,10,0"]);

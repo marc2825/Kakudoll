@@ -10,7 +10,7 @@ internal static class ExampleModel
     internal static byte[] Make(Vector3[] positions, bool pmx21 = false, int width = 1, int morphs = 1,
         string existingName = "元の表情", bool extended = false, bool? utf8 = null, byte materialFlags = 1,
         bool withHead = false, bool withPhysics = false, bool fourWeights = false,
-        int? morphWidth = null, bool group = false)
+        int? morphWidth = null, bool group = false, int? groupTarget = null)
     {
         if (withPhysics)
         {
@@ -81,7 +81,17 @@ internal static class ExampleModel
         for (var i = 0; i < morphs; i++)
         {
             Text(i == 0 ? existingName : "Shape" + i); Text("Shape" + i); B(4);
-            if (group && i == morphs - 1)
+            if (groupTarget != null && i == 0)
+            {
+                B(pmx21 ? 9 : 0); w.Write(1);
+                Index(groupTarget.Value, morphBytes); w.Write(.75f);
+            }
+            else if (groupTarget != null && i == 1)
+            {
+                B(2); w.Write(1); Index(1);
+                Point(Vector3.UnitY); Zero(12); w.Write(1f);
+            }
+            else if (group && i == morphs - 1)
             {
                 B(pmx21 ? 9 : 0); w.Write(2);
                 Index(0, morphBytes); w.Write(.5f);

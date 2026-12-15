@@ -49,8 +49,18 @@ const keys = [0, 2, 3, 4, 5];
 for (const stem of stems) {
     const pmx = await PmxReader.ParseAsync(read(stem + ".pmx"));
     const vmd = VmdObject.ParseFromBuffer(read(stem + ".vmd"));
-    assert.equal(pmx.morphs.length, 6);
+    const existing = pmx.morphs[1]?.name === "Shape1" ? 128 : 1;
+    assert.equal(pmx.morphs.length, existing + keys.length);
     assert.equal(pmx.morphs[0].name, "元の表情");
+    if (existing === 128) {
+        assert.equal(pmx.header.morphIndexSize, 2);
+        for (let i = 1; i < existing; i++) assert.equal(pmx.morphs[i].name, "Shape" + i);
+        for (const vertex of pmx.vertices) {
+            assert.equal(vertex.weightType, 2);
+            assert.deepEqual([...vertex.boneWeight.boneIndices], [1, 0, 0, 0]);
+            assert.deepEqual([...vertex.boneWeight.boneWeights], [.75, .25, 0, 0]);
+        }
+    }
     const moving = vmd.boneKeyFrames.length !== 0;
     const original = moving ? 3 : 0;
     if (moving) {
@@ -67,7 +77,7 @@ for (const stem of stems) {
     }
     assert.equal(vmd.morphKeyFrames.length, original + 121 * keys.length);
     for (const [idx, key] of keys.entries()) {
-        const morph = pmx.morphs[idx + 1];
+        const morph = pmx.morphs[idx + existing];
         assert.equal(morph.name, "KD_View_0" + key);
         assert.equal(morph.type, 1);
         assert.deepEqual([...morph.indices], [0, 3]);
@@ -87,5 +97,5 @@ for (const stem of stems) {
             close(sample.weight, wx * (key >= 3 ? up : 1 - up));
         }
     }
-    console.log(`PASS PMX ${pmx.header.version.toFixed(1)} + VMD, 5 morphs and 605 weights`);
+    console.log(`PASS PMX ${pmx.header.version.toFixed(1)} + VMD, ${existing} existing, 5 added morphs and 605 weights`);
 }

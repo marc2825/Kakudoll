@@ -18,10 +18,12 @@ internal sealed class PmxModel
     private readonly List<Rewrite> rewrites = [];
     private readonly HashSet<string> requires21 = new();
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> localMorphs = new(StringComparer.Ordinal);
+    internal bool HasMorph(string name) => localMorphs.Contains(name);
     private readonly List<PmxBone> bones = [];
     private readonly HashSet<int> constrained = [];
-    private readonly List<(string Name, int Start, int Count)> boneMorphs = [];
-    private readonly List<string> groups = [];
+    private readonly List<(int Index, string Name, int Start, int Count)> boneMorphs = [];
+    private readonly Dictionary<int, (string Name, int Start, int Count)> groups = [];
     internal IReadOnlyList<PmxBone> Bones => bones;
     private readonly Dictionary<string, (int Start, int Count)> generated = new(StringComparer.Ordinal);
 
@@ -101,7 +103,7 @@ internal sealed class PmxModel
         for (var n = r.Count(26, 1_000_000); n > 0; n--) Bone();
         morphStart = r.Position;
         morphCount = r.Count(14);
-        for (var n = 0; n < morphCount; n++) Morph();
+        for (var n = 0; n < morphCount; n++) Morph(n);
         displayStart = r.Position;
         displayCount = r.Count(13);
         for (var n = 0; n < displayCount; n++)
@@ -173,10 +175,11 @@ internal sealed class PmxModel
         }
     }
 
-    private void Morph()
+    private void Morph(int index)
     {
         var r = input;
         var name = Text();
+        localMorphs.Add(name);
         names.Add(name); names.Add(Text());
         r.Byte();
         var kind = r.Byte();
@@ -205,10 +208,16 @@ internal sealed class PmxModel
             var count = r.Count(size);
             if (kind is 0 or 9)
             {
-                groups.Add(name);
+                groups.Add(index, (name, r.Position, count));
                 if (count > 0) rewrites.Add(new Rewrite(r.Position, Field.MorphGroup, count));
+                for (var i = 0; i < count; i++)
+                {
+                    if ((uint)r.Index(morph) >= morphCount) throw new InvalidDataException("グループのモーフ参照が範囲外です。");
+                    r.Floating();
+                }
+                return;
             }
-            if (kind == 2) boneMorphs.Add((name, r.Position, count));
+            if (kind == 2) boneMorphs.Add((index, name, r.Position, count));
             r.Take(count * size);
         }
     }
@@ -217,10 +226,28 @@ internal sealed class PmxModel
     {
         if (constrained.Overlaps(chain)) throw new InvalidDataException(
             "頭部の親子関係に IK、付与、固定軸、外部親または物理の影響があります。--head-poses または --poses を使ってください。");
-        var viaGroup = groups.Any(motion.UsesMorph);
-        foreach (var (name, start, count) in boneMorphs)
+        if (boneMorphs.Count == 0) return;
+        // 表情用のグループが使われただけでは頭のボーンは変わらない。
+        // 実際に有効なグループから到達できるモーフだけ検査する。循環しても一度しか訪問しない。
+        var active = new HashSet<int>();
+        var pending = new Queue<int>();
+        foreach (var (index, group) in groups)
+            if (motion.UsesMorph(group.Name) && active.Add(index)) pending.Enqueue(index);
+        while (pending.TryDequeue(out var index))
         {
-            if (!viaGroup && !motion.UsesMorph(name)) continue;
+            var group = groups[index];
+            var r = new BinaryInput(data);
+            r.Take(group.Start);
+            for (var i = 0; i < group.Count; i++)
+            {
+                var next = r.Index(morph);
+                r.Take(4);
+                if (active.Add(next) && groups.ContainsKey(next)) pending.Enqueue(next);
+            }
+        }
+        foreach (var (index, name, start, count) in boneMorphs)
+        {
+            if (!active.Contains(index) && !motion.UsesMorph(name)) continue;
             var r = new BinaryInput(data);
             r.Take(start);
             for (var i = 0; i < count; i++)
