@@ -37,10 +37,12 @@ TEXT_SUFFIXES = {
     ".md", ".txt", ".log", ".json", ".jsonl", ".yaml", ".yml", ".xml", ".trx", ".csv", ".py", ".cs",
     ".shader", ".cginc", ".hlsl", ".uss", ".uxml", ".ps1", ".sh", ".toml", ".asmdef", ".asset", ".meta",
     ".unity", ".prefab", ".mat", ".anim", ".controller", ".csproj", ".gitignore", ".gitattributes", ".cfg",
+    ".cpp", ".h", ".uplugin", ".uproject", ".ini", ".mjs",
 }
 TEXT_NAMES = {"SHA256SUMS", "SOURCE_SHA256SUMS", "ARCHIVED.sha256", "LICENSE", ".gitignore", ".gitattributes"}
 DANGEROUS_SUFFIXES = {
     ".fbx", ".vrm", ".glb", ".gltf", ".blend", ".psd", ".unitypackage", ".zip", ".7z",
+    ".kdmesh", ".kdu", ".pmx", ".vmd", ".uasset", ".uexp", ".ubulk",
     ".p12", ".pfx", ".pem", ".key", ".keystore", ".ulf", ".env",
 }
 # バイナリfileでも検出する認証情報の種類（メール・IPv4等はバイナリ中の偶然の一致が多いため除く）。

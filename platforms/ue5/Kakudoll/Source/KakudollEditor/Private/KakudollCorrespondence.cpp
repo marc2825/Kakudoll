@@ -1,0 +1,95 @@
+#include "KakudollTransfer.h"
+#include "Algo/BinarySearch.h"
+#include "MeshDescription.h"
+#include "SkeletalMeshAttributes.h"
+
+namespace
+{
+FVector3f OffsetAt(const TArray<FKakudollOffset>& Items, int32 Vertex)
+{
+    const int32 Index = Algo::LowerBoundBy(Items, Vertex, &FKakudollOffset::Vertex);
+    return Items.IsValidIndex(Index) && Items[Index].Vertex == Vertex ? Items[Index].Delta : FVector3f::ZeroVector;
+}
+
+bool Cell(const FVector3f& Value, double Scale, FIntVector& Out)
+{
+    const FVector P = FVector(Value) * Scale;
+    if (P.ContainsNaN() || P.GetAbsMax() > 2.e9) return false;
+    Out = FIntVector(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y), FMath::FloorToInt(P.Z));
+    return true;
+}
+}
+
+// 元の頂点番号は UE へのインポート時に変わり得る。全頂点を検査してから複製用の属性を作る。
+bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error) const
+{
+    auto Fail = [&Error](const TCHAR* Message) { Error = Message; return false; };
+    if (!FMath::IsFinite(ToleranceCm) || ToleranceCm <= 0.f || !Grid.IsValid() ||
+        Mesh.Vertices().Num() < 1 || Mesh.Vertices().Num() > 1000000 || Shapes.Num() != Grid.MorphNames.Num())
+        return Fail(TEXT("許容差・メッシュ・プロファイルを確認してください。"));
+
+    FSkeletalMeshAttributes Attributes(Mesh);
+    for (const FName Name : Grid.MorphNames)
+        if (!Name.IsNone() && Attributes.HasMorphTargetPositionsAttribute(Name))
+            return Fail(TEXT("同名の Morph Target があります。元の Skeletal Mesh を選んでください。"));
+
+    TMap<FIntVector, TArray<int32>> Cells;
+    const double Scale = 1.0 / ToleranceCm;
+    for (int32 I = 0; I < Positions.Num(); ++I)
+    {
+        FIntVector Key;
+        if (!Cell(Positions[I], Scale, Key)) return Fail(TEXT("基準メッシュの座標または許容差が範囲外です。"));
+        TArray<int32>& Bucket = Cells.FindOrAdd(Key);
+        if (Bucket.Num() >= 128) return Fail(TEXT("同じ位置に頂点が集中しています。変換の倍率を確認してください。"));
+        Bucket.Add(I);
+    }
+
+    TBitArray<> Matched(false, Positions.Num());
+    TArray<TPair<FVertexID, int32>> Remap;
+    Remap.Reserve(Mesh.Vertices().Num());
+    const auto Target = Mesh.GetVertexPositions();
+    for (FVertexID Id : Mesh.Vertices().GetElementIDs())
+    {
+        FIntVector Key;
+        const FVector3f P = Target[Id];
+        if (!Cell(P, Scale, Key)) return Fail(TEXT("UE の頂点の座標が範囲外です。"));
+        int32 Candidate = INDEX_NONE;
+        for (int32 X = -1; X <= 1; ++X)
+        for (int32 Y = -1; Y <= 1; ++Y)
+        for (int32 Z = -1; Z <= 1; ++Z)
+        {
+            const auto* Bucket = Cells.Find(Key + FIntVector(X, Y, Z));
+            if (!Bucket) continue;
+            for (int32 Source : *Bucket)
+            {
+                if (!P.Equals(Positions[Source], ToleranceCm)) continue;
+                if (Candidate != INDEX_NONE)
+                {
+                    for (const auto& Shape : Shapes)
+                        if (OffsetAt(Shape, Candidate) != OffsetAt(Shape, Source))
+                            return Fail(TEXT("同じ位置に異なる補正があり、頂点を特定できません。"));
+                }
+                Candidate = Source;
+                Matched[Source] = true;
+            }
+        }
+        if (Candidate == INDEX_NONE)
+        {
+            Error = FString::Printf(TEXT("UE 頂点 %d の対応がありません。インポート時の軸・倍率・原点、対象パーツを確認してください。"), Id.GetValue());
+            return false;
+        }
+        Remap.Emplace(Id, Candidate);
+    }
+    if (Matched.Find(false) != INDEX_NONE) return Fail(TEXT("UE 側に対応がない基準頂点があります。"));
+
+    for (int32 K = 0; K < Shapes.Num(); ++K)
+    {
+        const FName Name = Grid.MorphNames[K];
+        if (Name.IsNone()) continue;
+        if (!Attributes.RegisterMorphTargetAttribute(Name, false))
+            return Fail(TEXT("Morph Target の属性を作成できません。"));
+        auto Deltas = Attributes.GetVertexMorphPositionDelta(Name);
+        for (const auto& Pair : Remap) Deltas[Pair.Key] = OffsetAt(Shapes[K], Pair.Value);
+    }
+    return true;
+}

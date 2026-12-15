@@ -13,6 +13,8 @@ Kakudoll は、この「角度ごとの描き分け」を VRM アバターで作
 > 開発中（Pre-beta）です。一般の Unity で編集・再生できます。**製品の VRChat クライアントでの動作は未確認です。**
 > PC 向けの静的経路と Head Chop 対策は `52c6eeb` に含まれます。統合前の `main`（`994db6f`）では VRChat 向けの効果は入りません。[ブランチ別の状況と残作業](docs/product/ROADMAP.md)
 
+[Unreal Engine 5 用の試作](platforms/ue5/README.md)では、複製した Skeletal Mesh に補正用モーフを追加し、カメラの位置に応じて再生できます。
+
 [English](#english)
 
 ## できること

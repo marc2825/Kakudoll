@@ -120,6 +120,13 @@ DOTNET_CHECKS = [
                                        "tests/CoreHarness/SaveCrash/SaveCrash.csproj", "--", "50"]),
 ]
 
+# 他環境への変換は個別のブランチで開発する。取り込んだプロジェクトだけを同じ CI で試す。
+for project in sorted((ROOT / "platforms").glob("*/Tests/*.csproj")):
+    platform = project.parent.parent.name
+    DOTNET_CHECKS.append((f"Platform conversion ({platform})",
+                          ["dotnet", "test", project.relative_to(ROOT).as_posix(), "-c", "Release",
+                           "--logger", "trx;LogFileName=" + platform + ".trx", "--results-directory", "artifacts/core"]))
+
 
 def redact(text: str) -> str:
     """ログ用。リポジトリの場所と個人homeを伏字にする。"""
@@ -190,7 +197,7 @@ def not_run(name: str, reason: str, log, results: list[tuple[str, str]]) -> None
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--skip-dotnet", action="store_true", help=".NET SDKがない環境でCore試験を省略する（省略はPASS扱いしない）")
+    parser.add_argument("--skip-dotnet", action="store_true", help=".NET SDKがない環境でCoreと変換試験を省略する（省略はPASS扱いしない）")
     parser.add_argument("--log", type=Path, default=ROOT / "artifacts" / "license-free-checks.log")
     args = parser.parse_args()
     args.log.parent.mkdir(parents=True, exist_ok=True)
