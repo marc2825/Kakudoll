@@ -13,6 +13,7 @@ class UKakudollCheckGameInstance : public UGameInstance
     virtual void OnStart() override;
     virtual void Shutdown() override;
     void Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+    void InspectLocal();
     void Finish(bool bSuccess, const TCHAR* Detail);
     bool Measure(class USceneCaptureComponent2D* Probe, double& Center);
 
@@ -33,6 +34,10 @@ class UKakudollCheckGameInstance : public UGameInstance
     FName Morph;
     int32 Index = INDEX_NONE;
     int32 Frame = -4;
+    int32 LocalKey = INDEX_NONE;
+    FName LocalExpression;
+    TArray<float> NeutralDepth;
+    TArray<float> ActiveDepth;
     double Baseline[3] = {};
     double SecondBaseline[3] = {};
     bool bMatched = true;

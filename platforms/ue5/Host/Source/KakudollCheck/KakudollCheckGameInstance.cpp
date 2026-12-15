@@ -25,12 +25,16 @@ void UKakudollCheckGameInstance::OnStart()
     if (!FParse::Param(FCommandLine::Get(), TEXT("KakudollCheckRuntime"))) return;
     USkeletalMesh* Asset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/KakudollChecks/KD_Mesh.KD_Mesh"));
     UKakudollProfile* Profile = LoadObject<UKakudollProfile>(nullptr, TEXT("/Game/KakudollChecks/KD_Profile.KD_Profile"));
-    if (!Asset || !Profile || !Profile->Grid.IsValid() || Profile->Grid.MorphNames.Num() != 1)
+    const bool bLocal = FParse::Param(FCommandLine::Get(), TEXT("KakudollCheckLocal"));
+    if (!Asset || !Profile || !Profile->Grid.IsValid() || (!bLocal && Profile->Grid.MorphNames.Num() != 1))
         return Finish(false, TEXT("missing cooked mesh or profile"));
-    Morph = Profile->Grid.MorphNames[0];
+    if (bLocal) LocalKey = Profile->Grid.MorphNames.IndexOfByPredicate([](FName Name) { return !Name.IsNone(); });
+    if (bLocal && (LocalKey == INDEX_NONE || !Asset->GetSkeleton()))
+        return Finish(false, TEXT("missing local morph or skeleton"));
+    Morph = Profile->Grid.MorphNames[bLocal ? LocalKey : 0];
     const UMorphTarget* Target = Asset->FindMorphTargetAndIndex(Morph, Index);
-    if (!Target || Asset->GetLODNum() != 3 || !Target->HasDataForLOD(0) ||
-        !Target->HasDataForLOD(1) || !Target->HasDataForLOD(2))
+    if (!Target || !Target->HasDataForLOD(0) || (!bLocal && (Asset->GetLODNum() != 3 ||
+        !Target->HasDataForLOD(1) || !Target->HasDataForLOD(2))))
         return Finish(false, TEXT("missing cooked morph"));
 
     AActor* Owner = GetWorld()->SpawnActor<AActor>();
@@ -45,32 +49,49 @@ void UKakudollCheckGameInstance::OnStart()
     Driver->TargetMesh = Mesh;
     Driver->Profile = Profile;
     Driver->HeadSocket = Mesh->GetBoneName(0);
-    Driver->ViewCamera = NewObject<UCameraComponent>(Owner);
-    Driver->ViewCamera->RegisterComponent();
-    Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Back));
-    Driver->RegisterComponent();
+    if (bLocal)
+    {
+        Driver->bFollowCamera = false;
+        Driver->RegisterComponent();
+        for (const auto& Existing : Asset->GetMorphTargets())
+        {
+            if (Existing && !Profile->Grid.MorphNames.Contains(Existing->GetFName()) && Existing->HasDataForLOD(0))
+            {
+                LocalExpression = Existing->GetFName();
+                Mesh->SetMorphTarget(LocalExpression, .35f);
+                break;
+            }
+        }
+    }
+    else
+    {
+        Driver->ViewCamera = NewObject<UCameraComponent>(Owner);
+        Driver->ViewCamera->RegisterComponent();
+        Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Back));
+        Driver->RegisterComponent();
 
-    // 同じボーン姿勢を共有する撮影用メッシュ。視点だけを変える。
-    Follower = NewObject<USkeletalMeshComponent>(Owner);
-    Follower->SetupAttachment(Mesh);
-    Follower->SetSkeletalMesh(Asset);
-    Follower->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Follower->SetCastShadow(false);
-    Follower->SetVisibleInSceneCaptureOnly(true);
-    Follower->SetForcedLOD(1);
-    Follower->RegisterComponent();
-    Follower->SetLeaderPoseComponent(Mesh);
-    Secondary = NewObject<UKakudollComponent>(Owner);
-    Secondary->TargetMesh = Follower;
-    Secondary->Profile = Profile;
-    Secondary->HeadSocket = Driver->HeadSocket;
-    Secondary->bIndependentFollowerView = true;
-    Secondary->ViewCapture = NewObject<USceneCaptureComponent2D>(Owner);
-    Secondary->ViewCapture->bCaptureEveryFrame = false;
-    Secondary->ViewCapture->bCaptureOnMovement = false;
-    Secondary->ViewCapture->RegisterComponent();
-    Secondary->ViewCapture->SetWorldLocation(Driver->ViewCamera->GetComponentLocation());
-    Secondary->RegisterComponent();
+        // 同じボーン姿勢を共有する撮影用メッシュ。視点だけを変える。
+        Follower = NewObject<USkeletalMeshComponent>(Owner);
+        Follower->SetupAttachment(Mesh);
+        Follower->SetSkeletalMesh(Asset);
+        Follower->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Follower->SetCastShadow(false);
+        Follower->SetVisibleInSceneCaptureOnly(true);
+        Follower->SetForcedLOD(1);
+        Follower->RegisterComponent();
+        Follower->SetLeaderPoseComponent(Mesh);
+        Secondary = NewObject<UKakudollComponent>(Owner);
+        Secondary->TargetMesh = Follower;
+        Secondary->Profile = Profile;
+        Secondary->HeadSocket = Driver->HeadSocket;
+        Secondary->bIndependentFollowerView = true;
+        Secondary->ViewCapture = NewObject<USceneCaptureComponent2D>(Owner);
+        Secondary->ViewCapture->bCaptureEveryFrame = false;
+        Secondary->ViewCapture->bCaptureOnMovement = false;
+        Secondary->ViewCapture->RegisterComponent();
+        Secondary->ViewCapture->SetWorldLocation(Driver->ViewCamera->GetComponentLocation());
+        Secondary->RegisterComponent();
+    }
 
     // 入力用カメラとは別に同じ位置へ固定した正投影で、各メッシュの移動量を深度から測る。
     auto MakeProbe = [&](USkeletalMeshComponent* Subject)
@@ -84,14 +105,14 @@ void UKakudollCheckGameInstance::OnStart()
         Probe->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
         Probe->ShowOnlyComponent(Subject);
         Probe->TextureTarget = NewObject<UTextureRenderTarget2D>(Probe);
-        Probe->TextureTarget->InitCustomFormat(Side, Side, PF_FloatRGBA, true);
+        Probe->TextureTarget->InitCustomFormat(Side, Side, bLocal ? PF_A32B32G32R32F : PF_FloatRGBA, true);
         Probe->TextureTarget->UpdateResourceImmediate(true);
         Probe->SetWorldLocation(Asset->GetBounds().Origin - FVector(Probe->OrthoWidth * 2, 0, 0));
         Probe->RegisterComponent();
         return Probe;
     };
     Capture = MakeProbe(Mesh);
-    SecondCapture = MakeProbe(Follower);
+    if (!bLocal) SecondCapture = MakeProbe(Follower);
     AfterTick = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UKakudollCheckGameInstance::Inspect);
 }
 
@@ -123,6 +144,7 @@ bool UKakudollCheckGameInstance::Measure(USceneCaptureComponent2D* Probe, double
 void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds)
 {
     if (World != GetWorld() || ++Frame < 0) return;
+    if (LocalKey != INDEX_NONE) return InspectLocal();
     struct FStep { FVector Input; float Weight; int32 LOD; float CaptureWeight; };
     static const FStep Steps[] = {
         {Back, 0, 0, 0}, {Front, 1, 0, 0}, {Oblique, .5f, 0, 1}, {Oblique, .5f, 0, 0}, {Oblique, .5f, 0, 1},
@@ -174,6 +196,55 @@ void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, flo
     const FVector Other = Next.CaptureWeight == 0 ? Back : Next.CaptureWeight == 1 ? Front : Oblique;
     Secondary->ViewCapture->SetWorldLocation(Head.TransformPosition(Other));
     if (Frame == UE_ARRAY_COUNT(Steps) - 2) Driver->Deactivate();
+}
+
+// 操作の直後と次のフレームで、4 方向から見た深度を比較する。画像は出力しない。
+void UKakudollCheckGameInstance::InspectLocal()
+{
+    if (Frame > 3) return;
+    const float Expected = Frame == 1 || Frame == 2 ? 1.f : 0.f;
+    if (!Driver->IsSkinCacheAllowed() || !Mesh->MorphTargetWeights.IsValidIndex(Index) ||
+        !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Expected) ||
+        (!LocalExpression.IsNone() && Mesh->GetMorphTarget(LocalExpression) != .35f))
+        return Finish(false, TEXT("local weight, expression or skin cache"));
+    const FVector Center = Mesh->GetSkeletalMeshAsset()->GetBounds().Origin;
+    TArray<float> Depth;
+    Depth.Reserve(4 * Side * Side);
+    for (FVector Direction : {FVector::ForwardVector, -FVector::ForwardVector, FVector::RightVector, -FVector::RightVector})
+    {
+        Capture->SetWorldLocationAndRotation(Center - Direction * (Capture->OrthoWidth * 2), Direction.Rotation());
+        Capture->CaptureScene();
+        TArray<FLinearColor> Pixels;
+        if (!Capture->TextureTarget->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels,
+            FReadSurfaceDataFlags(RCM_MinMax)) || Pixels.Num() != Side * Side)
+            return Finish(false, TEXT("local depth readback"));
+        int32 Visible = 0;
+        for (const FLinearColor& Pixel : Pixels)
+        {
+            const bool bForeground = Pixel.R > 0 && Pixel.R < Capture->OrthoWidth * 5;
+            Visible += bForeground;
+            Depth.Add(bForeground ? Pixel.R : 0.f);
+        }
+        if (Visible < 100 || Visible > Side * Side * .95) return Finish(false, TEXT("local coverage"));
+    }
+    if (Frame == 0)
+    {
+        NeutralDepth = MoveTemp(Depth);
+        const auto& Grid = Driver->Profile->Grid;
+        const double Pitch = Grid.Pitches.IsEmpty() ? 0 : Grid.Pitches[LocalKey / Grid.Yaws.Num()];
+        if (!Driver->ApplyAngles(Grid.Yaws[LocalKey % Grid.Yaws.Num()], Pitch))
+            return Finish(false, TEXT("local activation"));
+        return;
+    }
+    const auto& Reference = Frame == 2 ? ActiveDepth : NeutralDepth;
+    int32 Changed = 0;
+    for (int32 I = 0; I < Depth.Num(); ++I) Changed += FMath::Abs(Depth[I] - Reference[I]) > .001f;
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll local cooked frame=%d weight=%.1f expression=%d changed_pixels=%d"),
+        Frame, Expected, !LocalExpression.IsNone(), Changed);
+    if ((Frame == 1) != (Changed > 0)) return Finish(false, TEXT("unexpected local depth difference"));
+    if (Frame == 1) ActiveDepth = MoveTemp(Depth);
+    if (Frame == 2) Driver->ReleaseMorphs();
+    if (Frame == 3) Finish(true, TEXT("local correction, hold and release"));
 }
 
 void UKakudollCheckGameInstance::Finish(bool bSuccess, const TCHAR* Detail)

@@ -7,6 +7,7 @@ class FAutomationTestBase;
 
 namespace KakudollLocalInput
 {
+    bool SaveNewAsset(UObject* Asset);
     bool Verify(FAutomationTestBase& Test);
 }
 #endif

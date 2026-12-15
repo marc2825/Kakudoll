@@ -29,23 +29,25 @@
 #include "UObject/SavePackage.h"
 #include "UObject/StrongObjectPtr.h"
 
-namespace
-{
 // 保存と再起動の検証は専用の一時プロジェクト内に限る。
-const FString TestFolder = TEXT("/Game/KakudollChecks");
-const FString ProfileName = TEXT("KD_Profile");
-const FString MeshName = TEXT("KD_Mesh");
-const FString InputName = TEXT("KD_Input");
-
-bool SaveNewAsset(UObject* Asset)
+bool KakudollLocalInput::SaveNewAsset(UObject* Asset)
 {
     UPackage* Package = Asset->GetOutermost();
+    if (!Package->GetName().StartsWith(TEXT("/Game/KakudollChecks/")) &&
+        !Package->GetName().StartsWith(TEXT("/Game/KakudollLocal/"))) return false;
     const FString Path = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
     if (FPaths::FileExists(Path)) return false;
     FSavePackageArgs Args;
     Args.TopLevelFlags = RF_Public | RF_Standalone;
     return UPackage::SavePackage(Package, Asset, *Path, Args);
 }
+
+namespace
+{
+const FString TestFolder = TEXT("/Game/KakudollChecks");
+const FString ProfileName = TEXT("KD_Profile");
+const FString MeshName = TEXT("KD_Mesh");
+const FString InputName = TEXT("KD_Input");
 
 TArray<uint8> OneShape(const TArray<FVector3f>& Points, bool bAll, uint8 Part = 0)
 {
@@ -535,7 +537,8 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     }
     USkinnedAsset* Duplicates[] = {Copy.Get()};
     FSkinnedAssetCompilingManager::Get().FinishCompilation(Duplicates);
-    if (bWrite && !TestTrue(TEXT("Save both packages"), SaveNewAsset(Profile.Get()) && SaveNewAsset(Copy.Get())))
+    if (bWrite && !TestTrue(TEXT("Save both packages"), KakudollLocalInput::SaveNewAsset(Profile.Get()) &&
+        KakudollLocalInput::SaveNewAsset(Copy.Get())))
         return false;
     TestNull(TEXT("Original intact"), Source->FindMorphTarget(Name));
     const UMorphTarget* Target = Copy->FindMorphTarget(Name);

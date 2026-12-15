@@ -5,6 +5,7 @@
 #include "KakudollMeshBake.h"
 #include "KakudollProfileFactory.h"
 #include "Animation/MorphTarget.h"
+#include "Animation/Skeleton.h"
 #include "AssetImportTask.h"
 #include "AssetToolsModule.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -16,15 +17,17 @@
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
 #include "SkeletalRenderPublic.h"
 #include "SkinnedAssetCompiler.h"
+#include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace
 {
-// この試験で使うのは test_ue5.py が一時プロジェクトに置いた 2 ファイルだけ。
+// 自動保存では FBX が新規に作ったスケルトンが残らないため、必要なアセットを後で明示保存する。
 void ImportLocalMesh(UAssetImportTask* Task, const FString& File)
 {
     Task->Filename = File;
@@ -125,28 +128,59 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     const FString File = Folder / TEXT("model.fbx");
     if (!Test.TestTrue(TEXT("Use test_ue5.py with a single skeletal mesh"),
         FCString::Strcmp(FApp::GetProjectName(), TEXT("KakudollCheck")) == 0 && FPaths::FileExists(File))) return false;
-    UE_LOG(LogTemp, Display, TEXT("Kakudoll local check start"));
-
-    TStrongObjectPtr<UKakudollProfileFactory> Factory(NewObject<UKakudollProfileFactory>());
-    bool bCancelled = false;
-    TStrongObjectPtr<UKakudollProfile> Profile(Cast<UKakudollProfile>(Factory->FactoryCreateFile(
-        UKakudollProfile::StaticClass(), GetTransientPackage(), NAME_None, RF_Transient,
-        Folder / TEXT("input.kdu"), nullptr, nullptr, bCancelled)));
-    if (!Test.TestTrue(TEXT("Local KDU"), Profile.IsValid() && !bCancelled)) return false;
-    Profile->bAllowExtraVertices = FParse::Param(FCommandLine::Get(), TEXT("KakudollAllowExtra"));
-    Profile->bDetectMeshAxes = FParse::Param(FCommandLine::Get(), TEXT("KakudollDetectAxes"));
-
-    TStrongObjectPtr<UAssetImportTask> Task(NewObject<UAssetImportTask>());
-    ImportLocalMesh(Task.Get(), File);
-    USkeletalMesh* Source = nullptr;
-    for (UObject* Item : Task->GetObjects())
+    const bool bSave = FParse::Param(FCommandLine::Get(), TEXT("KakudollLocalSave"));
+    const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("KakudollLocalReload"));
+    const bool bExtra = FParse::Param(FCommandLine::Get(), TEXT("KakudollAllowExtra"));
+    const bool bAxes = FParse::Param(FCommandLine::Get(), TEXT("KakudollDetectAxes"));
+    if (bSave || bRead)
     {
-        if (USkeletalMesh* Found = Cast<USkeletalMesh>(Item))
+        if (!Test.TestTrue(TEXT("Disposable package test requested"), bSave != bRead &&
+            FPaths::FileExists(Folder / TEXT("disposable")))) return false;
+        if (bSave && !Test.TestTrue(TEXT("Empty local test project"),
+            !FPaths::DirectoryExists(FPaths::ProjectContentDir() / TEXT("KakudollLocal")) &&
+            !FPaths::DirectoryExists(FPaths::ProjectContentDir() / TEXT("KakudollChecks")))) return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll local check start"));
+    const FString Output = TEXT("/Game/KakudollChecks");
+    const FString ProfilePath = Output / TEXT("KD_Profile");
+    const FString SourcePath = Folder / TEXT("source.txt");
+    const FString Kdu = Folder / TEXT("input.kdu");
+    TStrongObjectPtr<UKakudollProfile> Profile;
+    TStrongObjectPtr<UAssetImportTask> Task(NewObject<UAssetImportTask>());
+    TStrongObjectPtr<USkeletalMesh> Imported;
+    if (bRead)
+    {
+        Profile.Reset(LoadObject<UKakudollProfile>(nullptr, TEXT("/Game/KakudollChecks/KD_Profile.KD_Profile")));
+        TArray<uint8> Input;
+        if (!Test.TestTrue(TEXT("Reopened original local profile"), Profile.IsValid() &&
+            FFileHelper::LoadFileToArray(Input, *Kdu) && Profile->TransferData == Input &&
+            Profile->bAllowExtraVertices == bExtra && Profile->bDetectMeshAxes == bAxes)) return false;
+        FString Path;
+        if (!Test.TestTrue(TEXT("Saved source mesh path"), FFileHelper::LoadFileToString(Path, *SourcePath) &&
+            Path.StartsWith(TEXT("/Game/KakudollLocal/")) && !Path.Contains(TEXT("..")))) return false;
+        Imported.Reset(LoadObject<USkeletalMesh>(nullptr, *Path));
+    }
+    else
+    {
+        TStrongObjectPtr<UKakudollProfileFactory> Factory(NewObject<UKakudollProfileFactory>());
+        bool bCancelled = false;
+        Profile.Reset(Cast<UKakudollProfile>(Factory->FactoryCreateFile(UKakudollProfile::StaticClass(),
+            bSave ? CreatePackage(*ProfilePath) : GetTransientPackage(), bSave ? FName(TEXT("KD_Profile")) : NAME_None,
+            bSave ? RF_Public | RF_Standalone | RF_Transactional : RF_Transient, Kdu, nullptr, nullptr, bCancelled)));
+        if (!Test.TestTrue(TEXT("Local KDU"), Profile.IsValid() && !bCancelled)) return false;
+        Profile->bAllowExtraVertices = bExtra;
+        Profile->bDetectMeshAxes = bAxes;
+        ImportLocalMesh(Task.Get(), File);
+        for (UObject* Item : Task->GetObjects())
         {
-            if (!Test.TestNull(TEXT("Use one skeletal mesh per FBX"), Source)) return false;
-            Source = Found;
+            if (USkeletalMesh* Found = Cast<USkeletalMesh>(Item))
+            {
+                if (!Test.TestNull(TEXT("Use one skeletal mesh per FBX"), Imported.Get())) return false;
+                Imported.Reset(Found);
+            }
         }
     }
+    USkeletalMesh* Source = Imported.Get();
     if (!Test.TestNotNull(TEXT("Imported local FBX"), Source)) return false;
     USkinnedAsset* Assets[] = {Source};
     FSkinnedAssetCompilingManager::Get().FinishCompilation(Assets);
@@ -158,16 +192,34 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
         Test.AddError(Error);
         return false;
     }
-    TStrongObjectPtr<USkeletalMesh> Copy(DuplicateObject<USkeletalMesh>(Source, GetTransientPackage(),
-        MakeUniqueObjectName(GetTransientPackage(), USkeletalMesh::StaticClass())));
+    TStrongObjectPtr<USkeletalMesh> Copy;
+    if (bRead) Copy.Reset(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/KakudollChecks/KD_Mesh.KD_Mesh")));
+    else if (bSave) Copy.Reset(Cast<USkeletalMesh>(
+        FAssetToolsModule::GetModule().Get().DuplicateAsset(TEXT("KD_Mesh"), Output, Source)));
+    else
+    {
+        Copy.Reset(DuplicateObject<USkeletalMesh>(Source, GetTransientPackage(),
+            MakeUniqueObjectName(GetTransientPackage(), USkeletalMesh::StaticClass())));
+        if (Copy.IsValid())
+        {
+            Copy->ClearFlags(RF_Public | RF_Standalone);
+            Copy->SetFlags(RF_Transient);
+        }
+    }
     if (!Test.TestTrue(TEXT("Local duplicate"), Copy.IsValid() && Copy.Get() != Source)) return false;
-    Copy->ClearFlags(RF_Public | RF_Standalone);
-    Copy->SetFlags(RF_Transient);
-    if (!KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
+    if (!bRead && !KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
     {
         Test.AddError(Error);
         return false;
     }
+
+    USkinnedAsset* Duplicates[] = {Copy.Get()};
+    FSkinnedAssetCompilingManager::Get().FinishCompilation(Duplicates);
+    if (!Test.TestTrue(TEXT("Local skeleton retained"), Source->GetSkeleton() &&
+        Copy->GetSkeleton() == Source->GetSkeleton())) return false;
+    if (bSave && !Test.TestTrue(TEXT("Save local packages"), SaveNewAsset(Source->GetSkeleton()) &&
+        SaveNewAsset(Source) && SaveNewAsset(Profile.Get()) && SaveNewAsset(Copy.Get()) &&
+        FFileHelper::SaveStringToFile(Source->GetPathName(), *SourcePath))) return false;
 
     int32 Added = 0;
     for (FName Name : Profile->Grid.MorphNames)
@@ -209,7 +261,8 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifySkin")) &&
         !VerifyLocalSkin(Copy.Get(), Profile.Get(), Expression, Test)) return false;
-    UE_LOG(LogTemp, Display, TEXT("Kakudoll local check PASS existing=%d added=%d compared=%lld"), Before, Added, Compared);
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll local check PASS existing=%d added=%d compared=%lld mode=%s"),
+        Before, Added, Compared, bRead ? TEXT("reload") : bSave ? TEXT("save") : TEXT("memory"));
     return true;
 }
 #endif
