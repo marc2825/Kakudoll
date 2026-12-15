@@ -1,0 +1,5 @@
+!**/*.csproj
+bin/
+obj/
+*.vlat.json
+*.vlat.bin

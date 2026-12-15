@@ -55,6 +55,10 @@ _local_reference/
 
 # Third-party avatar data (never commit models, textures or source files of avatars)
 *.vrm
+*.kdmesh
+*.kdu
+*.pmx
+*.vmd
 *.fbx
 *.glb
 *.blend
