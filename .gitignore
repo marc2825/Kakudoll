@@ -57,6 +57,9 @@ _local_reference/
 *.vrm
 *.kdmesh
 *.kdu
+*.uasset
+*.uexp
+*.ubulk
 *.pmx
 *.vmd
 *.fbx
