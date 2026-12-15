@@ -263,9 +263,16 @@ namespace VLat.Editor.Authoring
             {
                 if (_autoAdjust != null) _autoAdjust.Close();
                 _preview.RenderIfNeeded();
-                _autoAdjust = VlatAutoAdjustWindow.Open(_preview, RefreshAll);
+                _autoAdjust = VlatAutoAdjustWindow.Open(_preview, RefreshAll, UseManualAdjustment);
             }
             catch (Exception ex) { ShowNotification(new GUIContent(ex.Message)); }
+        }
+
+        private void UseManualAdjustment()
+        {
+            if (_autoAdjust != null) _autoAdjust.Close();
+            SetTool(VlatEditorTool.Move);
+            Focus();
         }
 
         private void BuildKeySection(int g, VlatAuthoringKeyformGroup group, int k)
@@ -307,12 +314,24 @@ namespace VLat.Editor.Authoring
 
             _buildTarget.Add(cameraRow);
 
-            _buildTarget.Add(new Button(OpenAutoAdjustment)
+            var adjust = new VisualElement();
+            adjust.AddToClassList("vlat-row");
+            adjust.AddToClassList("vlat-wrap");
+            var available = CanUseTool(VlatEditorTool.Move, out var reason);
+            adjust.Add(new Button(UseManualAdjustment)
+            {
+                name = "keyform-manual-adjust",
+                text = "手動で動かす",
+                tooltip = available ? "「動かす」（3）に切り替えて、編集ビューでドラッグします。" : reason,
+            });
+            adjust.Add(new Button(OpenAutoAdjustment)
             {
                 name = "keyform-auto-adjust",
                 text = "選んだ頂点を自動調整…",
-                tooltip = "「選ぶ」で頂点を選んでください。プリセット・輪郭 PNG・文章から候補を作り、確認して適用します。",
+                tooltip = available ? "「選ぶ」で頂点を選んでください。プリセット・輪郭 PNG・文章から候補を作り、確認して適用します。" : reason,
             });
+            adjust.SetEnabled(available);
+            _buildTarget.Add(adjust);
 
             var import = new Foldout { name = "keyform-import-section", text = "BlendShape から形を取り込む" };
             import.AddToClassList("vlat-inspector-foldout");

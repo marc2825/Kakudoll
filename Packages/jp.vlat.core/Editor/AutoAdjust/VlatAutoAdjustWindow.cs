@@ -24,6 +24,7 @@ namespace VLat.Editor.Authoring
 
         [NonSerialized] private VlatAutoAdjustment _edit;
         [NonSerialized] private Action _refresh;
+        [NonSerialized] private Action _manual;
         [NonSerialized] private Texture2D _mask;
         [NonSerialized] private RenderTexture _render;
         [NonSerialized] private VlatContour _reference;
@@ -37,7 +38,7 @@ namespace VLat.Editor.Authoring
         [NonSerialized] private float _strength = 100;
         [NonSerialized] private Vector2 _scroll;
 
-        internal static VlatAutoAdjustWindow Open(VlatPreviewController preview, Action refresh)
+        internal static VlatAutoAdjustWindow Open(VlatPreviewController preview, Action refresh, Action manual)
         {
             var window = CreateInstance<VlatAutoAdjustWindow>();
             try
@@ -46,6 +47,7 @@ namespace VLat.Editor.Authoring
                 window.minSize = new Vector2(390, 500);
                 window._edit = preview.BeginAutoAdjustment();
                 window._refresh = refresh;
+                window._manual = manual;
                 var camera = preview.GetCamera(VlatPreviewView.Main);
                 window._render = new RenderTexture(camera.pixelWidth, camera.pixelHeight, 24)
                     { hideFlags = HideFlags.HideAndDontSave };
@@ -103,7 +105,7 @@ namespace VLat.Editor.Authoring
             EditorGUILayout.EndScrollView();
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("閉じて手動に戻る")) { Close(); GUIUtility.ExitGUI(); }
+                if (GUILayout.Button("閉じて手動に戻る")) { _manual(); GUIUtility.ExitGUI(); }
                 using (new EditorGUI.DisabledScope(!_edit.CanApply || _pending != null))
                     if (GUILayout.Button("この候補を適用"))
                     {
@@ -228,6 +230,9 @@ namespace VLat.Editor.Authoring
 
         private void Cancel()
         {
+            // 閉じた後に失敗した要求も観測する。応答や文章はログに残さない。
+            _pending?.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             _cancel?.Cancel();
             _cancel?.Dispose();
             _cancel = null;

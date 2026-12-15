@@ -83,6 +83,30 @@ namespace VLat.Tests.Edit
             Assert.That(_window.DocumentController.ContentFingerprint, Is.Not.EqualTo(before));
         }
 
+        /// <summary>選択ツールから自動を試し、同じ欄の手動ボタンで編集ビューへ戻ります。</summary>
+        [UnityTest]
+        public IEnumerator AutoAdjustment_ChooseManualFromInspector()
+        {
+            yield return Open();
+            _window.SetTool(VlatEditorTool.Select);
+            yield return null;
+            var before = _window.DocumentController.ContentFingerprint;
+            Assert.That(_window.CurrentTool, Is.EqualTo(VlatEditorTool.Select));
+            var root = _window.rootVisualElement;
+            Click(root.Q<Button>("keyform-auto-adjust"));
+            yield return null;
+            Assert.That(Resources.FindObjectsOfTypeAll<VlatAutoAdjustWindow>().Length, Is.EqualTo(1));
+            var manual = root.Q<Button>("keyform-manual-adjust");
+            Assert.That(manual.enabledInHierarchy, Is.True);
+            Click(manual);
+            yield return null;
+            Assert.That(Resources.FindObjectsOfTypeAll<VlatAutoAdjustWindow>(), Is.Empty);
+            Assert.That(_window.CurrentTool, Is.EqualTo(VlatEditorTool.Move));
+            Assert.That(root.Q<Toggle>("keyform-drag-toggle").value, Is.True);
+            Assert.That(_window.PreviewController.VertexSelection.SelectedCount, Is.EqualTo(1));
+            Assert.That(_window.DocumentController.ContentFingerprint, Is.EqualTo(before));
+        }
+
         /// <summary>実pointer down/move/upが一括commitとUnity Undo/Redo、保存・再読込へ接続します。</summary>
         [UnityTest]
         public IEnumerator WindowPointerDrag_CommitsOnceAndPersists()
