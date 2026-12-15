@@ -6,5 +6,6 @@ public class KakudollCheck : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+        PrivateDependencyModuleNames.AddRange(new[] { "Kakudoll", "RenderCore", "RHI" });
     }
 }

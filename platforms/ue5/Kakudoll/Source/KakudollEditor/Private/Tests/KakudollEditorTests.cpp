@@ -4,14 +4,17 @@
 #include "KakudollComponent.h"
 #include "KakudollMeshBake.h"
 #include "KakudollProfileFactory.h"
+#include "AssetToolsModule.h"
 #include "Animation/MorphTarget.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "MeshDescription.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
 #include "Serialization/MemoryReader.h"
@@ -19,11 +22,27 @@
 #include "SkeletalRenderPublic.h"
 #include "SkeletalMeshAttributes.h"
 #include "SkinnedAssetCompiler.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace
 {
-// エンジンに付属するテスト用メッシュの座標はファイルに残さない。
+// 保存と再起動の検証は専用の一時プロジェクト内に限る。
+const FString TestFolder = TEXT("/Game/KakudollChecks");
+const FString ProfileName = TEXT("KD_Profile");
+const FString MeshName = TEXT("KD_Mesh");
+
+bool SaveNewAsset(UObject* Asset)
+{
+    UPackage* Package = Asset->GetOutermost();
+    const FString Path = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
+    if (FPaths::FileExists(Path)) return false;
+    FSavePackageArgs Args;
+    Args.TopLevelFlags = RF_Public | RF_Standalone;
+    return UPackage::SavePackage(Package, Asset, *Path, Args);
+}
+
 TArray<uint8> OneShape(const TArray<FVector3f>& Points, bool bAll)
 {
     TArray<uint8> Bytes;
@@ -97,9 +116,17 @@ bool FKakudollTransferTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Second copy"), Delta[FVertexID(3)].Equals(Delta[FVertexID(1)]));
     TestTrue(TEXT("Sparse neutral"), Delta[FVertexID(0)].IsZero() && Delta[FVertexID(2)].IsZero());
     TestFalse(TEXT("Do not replace a morph"), Transfer.AddMorphs(Reordered, .001f, Error));
+    FMeshDescription Combined;
+    AddPoints(Combined, {C, A, B, FVector3f(0, 8, 0)});
+    TestFalse(TEXT("Extra part requires opt in"), Transfer.AddMorphs(Combined, .001f, Error));
+    if (!TestTrue(TEXT("Keep the extra part"), Transfer.AddMorphs(Combined, .001f, Error, true))) return false;
+    const auto CombinedDelta = FSkeletalMeshAttributes(Combined).GetVertexMorphPositionDelta(Name);
+    TestTrue(TEXT("Combined target"), CombinedDelta[FVertexID(1)].Equals(FVector3f(0, 0, .5f)));
+    TestTrue(TEXT("Other part stays put"), CombinedDelta[FVertexID(3)].IsZero());
     FMeshDescription Wrong;
     AddPoints(Wrong, {B, C});
     TestFalse(TEXT("Unmatched source"), Transfer.AddMorphs(Wrong, .001f, Error));
+    TestFalse(TEXT("All source points required even with extra parts"), Transfer.AddMorphs(Wrong, .001f, Error, true));
     TestFalse(TEXT("Nothing added on failure"), FSkeletalMeshAttributes(Wrong).HasMorphTargetPositionsAttribute(Name));
     TestTrue(TEXT("Duplicate source"), Transfer.Read(OneShape({B, B, C}, false)));
     TestFalse(TEXT("Ambiguous offsets"), Transfer.AddMorphs(Wrong, .001f, Error));
@@ -178,11 +205,50 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     TArray<FVector3f> Points;
     const auto Positions = Description.GetVertexPositions();
     for (FVertexID Id : Description.Vertices().GetElementIDs()) Points.Add(Positions[Id]);
-    TStrongObjectPtr<UKakudollProfile> Profile(NewObject<UKakudollProfile>());
-    Profile->TransferData = OneShape(Points, true);
+    const bool bWrite = FParse::Param(FCommandLine::Get(), TEXT("KakudollSaveCheck"));
+    const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("KakudollReloadCheck"));
+    const FString ProfilePath = TestFolder / ProfileName;
+    const FString MeshPath = TestFolder / MeshName;
+    if ((bWrite || bRead) && (FCString::Strcmp(FApp::GetProjectName(), TEXT("KakudollCheck")) != 0 ||
+        !FPaths::FileExists(FPaths::ProjectDir() / TEXT("KakudollFixture/Fixture0.kdu")) || (bWrite && bRead)))
+    {
+        AddError(TEXT("Use test_ue5.py with a disposable host for persistence tests."));
+        return false;
+    }
+    if (bWrite && (FPackageName::DoesPackageExist(ProfilePath) || FPackageName::DoesPackageExist(MeshPath)))
+    {
+        AddError(TEXT("Refusing to replace an existing test asset."));
+        return false;
+    }
+    const TArray<uint8> Input = OneShape(Points, true);
+    TStrongObjectPtr<UKakudollProfile> Profile;
+    if (bRead)
+    {
+        Profile.Reset(LoadObject<UKakudollProfile>(nullptr, *(ProfilePath + TEXT(".") + ProfileName)));
+        if (!TestTrue(TEXT("Reload editor-only input"), Profile.IsValid() && Profile->TransferData == Input)) return false;
+    }
+    else if (bWrite)
+    {
+        const FString Filename = FPaths::ProjectDir() / TEXT("KakudollFixture/Mesh.kdu");
+        if (!TestTrue(TEXT("Write local input"), !FPaths::FileExists(Filename) &&
+            FFileHelper::SaveArrayToFile(Input, *Filename))) return false;
+        TStrongObjectPtr<UKakudollProfileFactory> Factory(NewObject<UKakudollProfileFactory>());
+        bool bCancelled = false;
+        Profile.Reset(Cast<UKakudollProfile>(Factory->FactoryCreateFile(UKakudollProfile::StaticClass(),
+            CreatePackage(*ProfilePath), FName(*ProfileName), RF_Public | RF_Standalone | RF_Transactional,
+            Filename, nullptr, nullptr, bCancelled)));
+        if (!TestTrue(TEXT("Import mesh profile"), Profile.IsValid() && !bCancelled)) return false;
+    }
+    else
+    {
+        Profile.Reset(NewObject<UKakudollProfile>());
+        Profile->TransferData = Input;
+    }
     FKakudollTransfer Transfer;
     if (!TestTrue(TEXT("Make local profile"), Transfer.Read(Profile->TransferData))) return false;
-    Profile->Grid = Transfer.Grid;
+    if (!bWrite && !bRead) Profile->Grid = Transfer.Grid;
+    if (!TestTrue(TEXT("Profile grid"), Profile->Grid.IsValid() && Profile->Grid.MorphNames == Transfer.Grid.MorphNames))
+        return false;
     const FName Name = Profile->Grid.MorphNames[0];
     FMeshDescription Scratch;
     FString Error;
@@ -191,17 +257,36 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    UObject* Outer = GetTransientPackage();
-    TStrongObjectPtr<USkeletalMesh> Copy(DuplicateObject<USkeletalMesh>(Source.Get(), Outer,
-        MakeUniqueObjectName(Outer, USkeletalMesh::StaticClass(), TEXT("KakudollTestMesh"))));
+    TStrongObjectPtr<USkeletalMesh> Copy;
+    if (bRead)
+    {
+        Copy.Reset(LoadObject<USkeletalMesh>(nullptr, *(MeshPath + TEXT(".") + MeshName)));
+    }
+    else if (bWrite)
+    {
+        Copy.Reset(Cast<USkeletalMesh>(FAssetToolsModule::GetModule().Get().DuplicateAsset(MeshName, TestFolder, Source.Get())));
+    }
+    else
+    {
+        UObject* Outer = GetTransientPackage();
+        Copy.Reset(DuplicateObject<USkeletalMesh>(Source.Get(), Outer,
+            MakeUniqueObjectName(Outer, USkeletalMesh::StaticClass(), TEXT("KakudollTestMesh"))));
+    }
     if (!TestTrue(TEXT("Separate copy"), Copy.IsValid() && Copy.Get() != Source.Get())) return false;
-    Copy->ClearFlags(RF_Public | RF_Standalone);
-    Copy->SetFlags(RF_Transient);
-    if (!KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
+    if (!bRead && !bWrite)
+    {
+        Copy->ClearFlags(RF_Public | RF_Standalone);
+        Copy->SetFlags(RF_Transient);
+    }
+    if (!bRead && !KakudollMeshBake::CommitToCopy(Copy.Get(), MoveTemp(Scratch), Profile.Get(), Error))
     {
         AddError(Error);
         return false;
     }
+    USkinnedAsset* Duplicates[] = {Copy.Get()};
+    FSkinnedAssetCompilingManager::Get().FinishCompilation(Duplicates);
+    if (bWrite && !TestTrue(TEXT("Save both packages"), SaveNewAsset(Profile.Get()) && SaveNewAsset(Copy.Get())))
+        return false;
     TestNull(TEXT("Original intact"), Source->FindMorphTarget(Name));
     const UMorphTarget* Target = Copy->FindMorphTarget(Name);
     if (!TestTrue(TEXT("LOD0 built"), Target && Target->HasDataForLOD(0))) return false;
@@ -268,8 +353,7 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
         Camera->SetWorldLocation(Head.TransformPosition(Local));
         Driver->TickComponent(1.f / 60, LEVELTICK_All, &Driver->PrimaryComponentTick);
         TestTrue(TEXT("Camera override"), FMath::IsNearlyEqual(Mesh->GetMorphTarget(Name), Weight));
-        Mesh->RefreshBoneTransforms();
-        TestTrue(TEXT("Evaluated mesh weight"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
+        TestTrue(TEXT("Visible in current frame before next bone refresh"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
             FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Weight));
         if (bSkin)
         {
@@ -280,6 +364,9 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Skinned displacement"), (Result[I].Position - Neutral[I].Position)
                     .Equals(FVector3f(0, 0, Weight * .5f), .0001f));
         }
+        Mesh->RefreshBoneTransforms();
+        TestTrue(TEXT("Evaluated mesh weight"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
+            FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Weight));
     };
     CheckCamera(FVector(100, 0, 0), 1.f);
     CheckCamera(FVector(50, 50 * FMath::Sqrt(3.), 0), .5f);
@@ -287,6 +374,8 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     CheckCamera(FVector(100, 0, 0), 1.f);
     Scene.RemoveComponent(Driver.Get());
     TestFalse(TEXT("Unregister releases override"), Mesh->GetMorphTargetCurves().Contains(Name));
+    TestTrue(TEXT("Unregister removes the visible weight"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&
+        FMath::IsNearlyZero(Mesh->MorphTargetWeights[Index]));
     Scene.RemoveComponent(Camera.Get());
     Scene.RemoveComponent(Mesh.Get());
     return true;

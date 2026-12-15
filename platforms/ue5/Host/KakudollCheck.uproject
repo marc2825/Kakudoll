@@ -3,5 +3,8 @@
   "EngineAssociation": "5.8",
   "DisableEnginePluginsByDefault": true,
   "Modules": [ { "Name": "KakudollCheck", "Type": "Runtime", "LoadingPhase": "Default" } ],
-  "Plugins": [ { "Name": "Kakudoll", "Enabled": true } ]
+  "Plugins": [
+    { "Name": "Kakudoll", "Enabled": true },
+    { "Name": "ACLPlugin", "Enabled": true }
+  ]
 }

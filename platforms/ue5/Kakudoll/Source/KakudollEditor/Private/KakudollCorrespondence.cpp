@@ -21,7 +21,7 @@ bool Cell(const FVector3f& Value, double Scale, FIntVector& Out)
 }
 
 // 元の頂点番号は UE へのインポート時に変わり得る。全頂点を検査してから複製用の属性を作る。
-bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error) const
+bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FString& Error, bool bAllowExtraVertices) const
 {
     auto Fail = [&Error](const TCHAR* Message) { Error = Message; return false; };
     if (!FMath::IsFinite(ToleranceCm) || ToleranceCm <= 0.f || !Grid.IsValid() ||
@@ -75,6 +75,7 @@ bool FKakudollTransfer::AddMorphs(FMeshDescription& Mesh, float ToleranceCm, FSt
         }
         if (Candidate == INDEX_NONE)
         {
+            if (bAllowExtraVertices) continue;
             Error = FString::Printf(TEXT("UE 頂点 %d の対応がありません。インポート時の軸・倍率・原点、対象パーツを確認してください。"), Id.GetValue());
             return false;
         }

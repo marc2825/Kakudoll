@@ -72,6 +72,10 @@ public:
     bool EvaluateAngles(double Yaw, double Pitch, TArray<float>& Weights) const;
 
 #if WITH_EDITORONLY_DATA
+    /** 顔と体が結合された場合などに限り、基準データにない UE 頂点をそのまま残します。 */
+    UPROPERTY(EditAnywhere, Category="Kakudoll|Mesh")
+    bool bAllowExtraVertices = false;
+
     /** エディターで再度複製を作るための入力。パッケージ化したゲームには含めません。 */
     UPROPERTY()
     TArray<uint8> TransferData;

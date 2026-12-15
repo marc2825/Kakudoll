@@ -1,10 +1,14 @@
 #include "KakudollComponent.h"
+#include "AnimationRuntime.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogKakudoll, Log, All);
 
 UKakudollComponent::UKakudollComponent()
 {
@@ -17,6 +21,13 @@ USkeletalMeshComponent* UKakudollComponent::ResolveTarget() const
 {
     if (TargetMesh) return TargetMesh.Get();
     return GetOwner() ? GetOwner()->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+}
+
+bool UKakudollComponent::IsSkinCacheAllowed() const
+{
+    const USkeletalMeshComponent* Mesh = ResolveTarget();
+    return IsValid(Mesh) && Mesh->GetSkeletalMeshAsset() &&
+        Mesh->IsSkinCacheAllowed(FMath::Max(0, Mesh->GetPredictedLODLevel()));
 }
 
 void UKakudollComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
@@ -85,9 +96,39 @@ bool UKakudollComponent::ApplyTo(USkeletalMeshComponent* Mesh, double Yaw, doubl
             Slot.Previous = Current ? *Current : 0.f;
         }
         Slot.Last = static_cast<float>(Weights[I]);
-        if (!Current || *Current != Slot.Last) Mesh->SetMorphTarget(Slot.Name, Slot.Last, false);
+        if (!Current || *Current != Slot.Last)
+        {
+            Mesh->SetMorphTarget(Slot.Name, Slot.Last, false);
+            PendingWeights.Add(Slot.Name, Slot.Last);
+        }
     }
+    UpdateVisibleWeights();
     return true;
+}
+
+void UKakudollComponent::UpdateVisibleWeights()
+{
+    if (PendingWeights.IsEmpty()) return;
+    USkeletalMeshComponent* Mesh = Driven.Get();
+    USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
+    // PostUpdateWork では通常のアニメーション評価が完了している。SetMorphTarget のみだと
+    // 次の評価まで古い値が残るので、同じ UE の合成処理で変更分だけを現在の描画へ反映する。
+    // 並列評価中の手動呼び出しは、エンジン側が完了時に適用する上書きだけに留める。
+    if (IsValid(Asset) && Mesh->IsRegistered() && !Mesh->IsRunningParallelEvaluation() && !Asset->IsCompiling())
+    {
+        FAnimationRuntime::AppendActiveMorphTargets(Asset, PendingWeights,
+            Mesh->ActiveMorphTargets, Mesh->MorphTargetWeights);
+        Mesh->MarkRenderDynamicDataDirty();
+#if !UE_BUILD_SHIPPING
+        if (!bReportedSkinCache && GetWorld() && GetWorld()->IsGameWorld() && !IsSkinCacheAllowed())
+        {
+            bReportedSkinCache = true;
+            UE_LOG(LogKakudoll, Warning, TEXT("%s: Compute Skin Cache が無効です。UE 5.8 / D3D11 では初回のモーフ変化が 1 フレーム遅れることがあります。Project Settings の Support Compute Skin Cache と LOD の Skin Cache Usage を確認してください。"),
+                *GetNameSafe(Mesh));
+        }
+#endif
+    }
+    PendingWeights.Reset();
 }
 
 void UKakudollComponent::ReleaseSlot(FOwnedMorph& Slot)
@@ -96,7 +137,11 @@ void UKakudollComponent::ReleaseSlot(FOwnedMorph& Slot)
     if (USkeletalMeshComponent* Mesh = Driven.Get())
     {
         const float* Current = Mesh->GetMorphTargetCurves().Find(Slot.Name);
-        if (Current && *Current == Slot.Last) Mesh->SetMorphTarget(Slot.Name, Slot.Previous, !Slot.bHadValue);
+        if (Current && *Current == Slot.Last)
+        {
+            Mesh->SetMorphTarget(Slot.Name, Slot.Previous, !Slot.bHadValue);
+            PendingWeights.Add(Slot.Name, Slot.Previous);
+        }
     }
     Slot = {};
 }
@@ -104,6 +149,7 @@ void UKakudollComponent::ReleaseSlot(FOwnedMorph& Slot)
 void UKakudollComponent::ReleaseMorphs()
 {
     for (FOwnedMorph& Slot : Slots) ReleaseSlot(Slot);
+    UpdateVisibleWeights();
     Driven.Reset();
 }
 

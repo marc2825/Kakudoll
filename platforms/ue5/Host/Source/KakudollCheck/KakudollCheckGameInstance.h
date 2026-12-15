@@ -1,0 +1,32 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
+#include "KakudollCheckGameInstance.generated.h"
+
+/** 隔離したゲームでのみ、保存した補正を実際の描画から照合します。 */
+UCLASS()
+class UKakudollCheckGameInstance : public UGameInstance
+{
+    GENERATED_BODY()
+
+    virtual void OnStart() override;
+    virtual void Shutdown() override;
+    void Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+    void Finish(bool bSuccess, const TCHAR* Detail);
+    bool Measure(double& Center);
+
+    UPROPERTY()
+    TObjectPtr<class USkeletalMeshComponent> Mesh;
+    UPROPERTY()
+    TObjectPtr<class UKakudollComponent> Driver;
+    UPROPERTY()
+    TObjectPtr<class USceneCaptureComponent2D> Capture;
+
+    FDelegateHandle AfterTick;
+    FName Morph;
+    int32 Index = INDEX_NONE;
+    int32 Frame = -4;
+    double Baseline = 0;
+    bool bMatched = true;
+};

@@ -38,7 +38,7 @@ bool KakudollMeshBake::Prepare(USkeletalMesh* Source, const UKakudollProfile* Pr
         Error = TEXT("LOD 0 のインポート時のデータを取得できません。");
         return false;
     }
-    return Transfer.AddMorphs(Scratch, .001f, Error);
+    return Transfer.AddMorphs(Scratch, .001f, Error, Profile->bAllowExtraVertices);
 }
 
 bool KakudollMeshBake::CommitToCopy(USkeletalMesh* Copy, FMeshDescription&& Scratch,

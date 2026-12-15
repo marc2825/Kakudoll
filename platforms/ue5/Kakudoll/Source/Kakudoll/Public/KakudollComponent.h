@@ -48,6 +48,10 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kakudoll")
     void ReleaseMorphs();
 
+    /** 選択中のメッシュと LOD に対し、プロジェクト設定が Compute Skin Cache を許可しているか返します。 */
+    UFUNCTION(BlueprintPure, Category="Kakudoll")
+    bool IsSkinCacheAllowed() const;
+
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
     virtual void Deactivate() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -64,8 +68,12 @@ private:
 
     TWeakObjectPtr<USkeletalMeshComponent> Driven;
     FOwnedMorph Slots[FKakudollGrid::MaxKeys];
+    // このコンポーネントで変えた値だけをまとめ、フレーム間で領域を再利用する。
+    TMap<FName, float> PendingWeights;
+    bool bReportedSkinCache = false;
 
     USkeletalMeshComponent* ResolveTarget() const;
     bool ApplyTo(USkeletalMeshComponent* Mesh, double Yaw, double Pitch);
     void ReleaseSlot(FOwnedMorph& Slot);
+    void UpdateVisibleWeights();
 };
