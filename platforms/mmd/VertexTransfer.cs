@@ -4,46 +4,6 @@ using Kakudoll.Transfer;
 
 namespace Kakudoll.Mmd;
 
-// 各出力軸に Unity の符号付き 1 軸を指定。原点の移動は位置だけに適用する。
-internal sealed class Coordinates
-{
-    private readonly int[] axes;
-    private readonly float scale;
-    private readonly Vector3 offset;
-
-    internal Coordinates(string directions, string units, string translation)
-    {
-        axes = directions.Split(',').Select(x => x switch
-        {
-            "x" => 1, "y" => 2, "z" => 3, "-x" => -1, "-y" => -2, "-z" => -3,
-            _ => throw new ArgumentException("--axes は x,y,-z のように指定してください。")
-        }).ToArray();
-        if (axes.Length != 3 || axes.Select(i => Math.Abs(i)).Distinct().Count() != 3)
-            throw new ArgumentException("各軸を 1 回ずつ使用してください。");
-        scale = Number(units);
-        if (scale <= 0) throw new ArgumentException("--scale は正の有限値が必要です。");
-        var xyz = translation.Split(',').Select(Number).ToArray();
-        if (xyz.Length != 3) throw new ArgumentException("--offset は PMX 座標の x,y,z を指定してください。");
-        offset = new Vector3(xyz[0], xyz[1], xyz[2]);
-    }
-
-    internal static float Number(string text)
-    {
-        if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value))
-            throw new ArgumentException("小数点にピリオドを使った有限の数値を指定してください。");
-        return value;
-    }
-
-    internal Vector3 Transform(Vector3 p, bool point)
-    {
-        float Axis(int i) => p[Math.Abs(axes[i]) - 1] * Math.Sign(axes[i]) * scale;
-        var result = new Vector3(Axis(0), Axis(1), Axis(2)) + (point ? offset : Vector3.Zero);
-        if (!float.IsFinite(result.X) || !float.IsFinite(result.Y) || !float.IsFinite(result.Z))
-            throw new InvalidDataException("座標変換の範囲を超えました。");
-        return result;
-    }
-}
-
 internal static class VertexTransfer
 {
     internal static List<VertexMorph> Map(ShapeSource source, Vector3[] pmx, Coordinates coordinates, float tolerance,

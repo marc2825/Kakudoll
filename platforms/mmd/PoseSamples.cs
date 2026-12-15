@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using Kakudoll.Transfer;
 using VLat.Core.Evaluation;
 using VLat.Core.Model;
 
