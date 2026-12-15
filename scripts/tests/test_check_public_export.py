@@ -139,6 +139,12 @@ class HistoryAuditTests(unittest.TestCase):
     def test_forbidden_files_added_then_deleted_are_detected(self) -> None:
         planted = {
             "Assets/Avatar/model.vrm": (b"glTF\x00binary", "公開しない種類のfile（.vrm）"),
+            "Local/mesh.kdmesh": (b"KDMESH01\x00", "公開しない種類のfile（.kdmesh）"),
+            "Local/profile.KDU": (b"KDUE0001\x00", "公開しない種類のfile（.kdu）"),
+            "Local/model.pmx": (b"PMX \x00", "公開しない種類のfile（.pmx）"),
+            "Local/motion.vmd": (b"\x00", "公開しない種類のfile（.vmd）"),
+            "Local/mesh.uasset": (b"\x00", "公開しない種類のfile（.uasset）"),
+            "Editor/Profile.cpp": (f"// {MODEL_WORD}\n", "商用アバター名"),
             "experiments/VRCRealAvatars/results/run-1/surface.json": ("{}\n", "商用アバター由来データの置き場"),
             LEDGER_EXCLUDED: ("internal\n", "除外台帳で非配布"),
             "config/.env.local": ("MODE=dev\n", "公開しない種類のfile"),
