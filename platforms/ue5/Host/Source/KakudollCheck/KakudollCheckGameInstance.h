@@ -14,7 +14,7 @@ class UKakudollCheckGameInstance : public UGameInstance
     virtual void Shutdown() override;
     void Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds);
     void Finish(bool bSuccess, const TCHAR* Detail);
-    bool Measure(double& Center);
+    bool Measure(class USceneCaptureComponent2D* Probe, double& Center);
 
     UPROPERTY()
     TObjectPtr<class USkeletalMeshComponent> Mesh;
@@ -22,11 +22,18 @@ class UKakudollCheckGameInstance : public UGameInstance
     TObjectPtr<class UKakudollComponent> Driver;
     UPROPERTY()
     TObjectPtr<class USceneCaptureComponent2D> Capture;
+    UPROPERTY()
+    TObjectPtr<class USkeletalMeshComponent> Follower;
+    UPROPERTY()
+    TObjectPtr<class UKakudollComponent> Secondary;
+    UPROPERTY()
+    TObjectPtr<class USceneCaptureComponent2D> SecondCapture;
 
     FDelegateHandle AfterTick;
     FName Morph;
     int32 Index = INDEX_NONE;
     int32 Frame = -4;
     double Baseline[3] = {};
+    double SecondBaseline[3] = {};
     bool bMatched = true;
 };

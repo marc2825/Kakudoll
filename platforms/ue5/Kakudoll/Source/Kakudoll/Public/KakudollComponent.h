@@ -7,6 +7,7 @@
 
 class USkeletalMeshComponent;
 class UCameraComponent;
+class USceneCaptureComponent2D;
 
 /** 1 台のカメラに対する視点依存の補正を、専用の Morph Target に適用します。 */
 UCLASS(ClassGroup=(Animation), meta=(BlueprintSpawnableComponent))
@@ -28,9 +29,17 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kakudoll")
     FName HeadSocket = TEXT("head");
 
-    /** 未指定の場合はローカル プレイヤー 0 の最終カメラ位置を使います。 */
+    /** カメラと Scene Capture が両方未指定の場合は、ローカル プレイヤー 0 のカメラを使います。 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kakudoll")
     TObjectPtr<UCameraComponent> ViewCamera;
+
+    /** View Camera が未指定のときに、この撮影用カメラの位置を使います。 */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kakudoll")
+    TObjectPtr<USceneCaptureComponent2D> ViewCapture;
+
+    /** Leader Pose でボーンを共有する撮影用メッシュでも、視点の補正だけは独立に評価します。 */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kakudoll")
+    bool bIndependentFollowerView = false;
 
     /** 手動更新するときは無効にし、Apply Camera Position を呼びます。 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kakudoll")

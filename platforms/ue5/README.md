@@ -1,6 +1,6 @@
 # Kakudoll から Unreal Engine 5 へ
 
-Unity で作った角度ごとの形状を、同じモデルの Skeletal Mesh に移すための試作です。**元アセットの複製の各 LOD** に [Morph Target](https://dev.epicgames.com/documentation/unreal-engine/morph-target-previewer?lang=en-US) を作り、Actor ごとに 1 台のカメラを基準に再生します。すでに同じ頂点差分の Morph Target がある場合は、再生だけでも使えます。
+Unity で作った角度ごとの形状を、同じモデルの Skeletal Mesh に移すための試作です。**元アセットの複製の各 LOD** に [Morph Target](https://dev.epicgames.com/documentation/unreal-engine/morph-target-previewer?lang=en-US) を作り、メッシュコンポーネントごとに 1 台のカメラを基準に再生します。すでに同じ頂点差分の Morph Target がある場合は、再生だけでも使えます。
 
 ## 導入と変換
 
@@ -38,12 +38,20 @@ dotnet run --project platforms/ue5/Compiler -- face.vlat.json source.kdmesh face
 
 1. Actor の Skeletal Mesh に複製を設定して、**Kakudoll Component** を追加します。`Profile` にプロファイル、`Target Mesh` に対象を指定します。未指定時は同じ Actor で最初に見つかった Skeletal Mesh Component を使います。
 2. `Head Socket` に頭部のボーンまたはソケットを設定します。UE ローカルの +X を正面、+Y を右、+Z を上とします。ボーンの軸が違うときは、元の頭部と同じ基準になるようソケットを用意します。頭部の座標に文書の `viewFrame` を適用します。視点の軸と原点にはメッシュ変換の引数を流用しません。
-3. `Follow Camera` が有効だと、`View Camera` に指定した Camera Component の位置を使います。空欄ならローカルプレイヤー 0 のカメラマネージャーを使います。再生中にカメラを正面、側面、補正範囲外へ移し、元の形に戻ることを確認します。
+3. `Follow Camera` が有効だと、`View Camera` に指定した Camera Component の位置を使います。空欄なら `View Capture` に指定した Scene Capture Component 2D、どちらも空欄ならローカルプレイヤー 0 のカメラマネージャーを使います。再生中にカメラを正面、側面、補正範囲外へ移し、元の形に戻ることを確認します。
 4. 手動で更新する場合は `Follow Camera` をオフにし、Blueprint から `Apply Camera Position`（ワールド位置）または `Apply Angles`（視点の枠を反映済みの Yaw / Pitch、度）を呼びます。`Release Morphs` で解除します。
 
 自動更新は `PostUpdateWork` で実行します。`SetMorphTarget` に加え、変わった重みをそのフレームの描画にも反映します。範囲外・無効化・対象の変更・参照切れでは、自分が書いた値が残っているモーフだけ以前の値に戻します。並列アニメーション評価中に手動更新した場合は UE の通常の評価に任せます。ほかのシステムで同じ名前を同時に動かすことは避けてください。
 
 **UE 5.8.4 / D3D11 での推奨設定**　Project Settings の **Support Compute Skin Cache** を有効にし、対象の LOD で Skin Cache Usage を許可してください。必要に応じて再起動とシェーダー再コンパイルを行います。無効だと、初めて補正を有効にした次のフレームで重みを変えたときに直前の形状が 1 フレーム残る現象を確認しました。プラグインはプロジェクト設定を変更しません。Blueprint の `Is Skin Cache Allowed` で設定を確認できます。開発用のゲームでは無効時にログに一度案内します。実行時の GPU メモリ確保までは保証しません。
+
+### ゲーム画面と別の撮影カメラで同時に補正する
+
+1. Actor に撮影用の Skeletal Mesh Component を 1 つ追加し、本体と同じメッシュを指定します。本体に相対位置・回転ゼロ、倍率 1 で取り付けて `Set Leader Pose Component` の共有元を本体にします。
+2. 撮影用メッシュの **Visible in Scene Capture Only** をオンにし、衝突と影をオフにします。Scene Capture 2D の **Hidden Components** に本体を追加するか、**Show Only** に撮影用メッシュと写したい物だけを追加します。ほかの Scene Capture からも余分なメッシュを隠します。
+3. 2 つ目の Kakudoll Component に同じプロファイルと頭部ソケット、撮影用の `Target Mesh` と `View Capture` を設定します。`View Camera` は空欄にし、**Independent Follower View** をオンにします。補正のない角度でも本体側の重みが混ざりません。無効化すると、本来のモーフの共有に戻ります。
+
+ボーン姿勢を共有し、カメラごとに描画対象を分ける方法です。視点が増えると描画とモーフ処理も増えます。1 つのメッシュの両眼表示や自動生成される鏡で、視点ごとに補正を切り替える機能はありません。
 
 ### 既存のモーフを使う場合
 
@@ -76,7 +84,7 @@ UE 5.8.4 で 5 件のテストを実行します。合成した 4 プロファ�
 
 テストではプロファイルとメッシュを一時保存し、別のエディタープロセスで開き直して同じ検査を繰り返します。ローカライズされたログと英語の固定文を比較する UE の起動テストで 19 件のエラーが出たため、テストプロセスだけ `-language=en` を指定します。テストを無効化せず、起動中の自動テストエラーも失敗として検出します。
 
-`--package` は保存済みの 2 アセットを Cook し、Win64 Development の実行ファイルを起動します。視点入力とは別の固定カメラから 1024×1024 の深度を取得します。3 段階の LOD を切り替えながら 21 フレームで変位を照合し、誤差は最大 0.31 px 未満でした。被写体が画面端で切れた場合も試験を失敗とします。
+`--package` は保存済みの 2 アセットを Cook し、Win64 Development の実行ファイルを起動します。本体と撮影用の 2 視点を同じフレームで動かし、入力とは別の固定した正投影で各メッシュの 1024×1024 の深度を取得します。3 段階の LOD を切り替えながら 21 フレーム、計 42 回の変位を照合し、誤差は最大 0.31 px 未満でした。被写体が画面端で切れた場合も試験を失敗とします。
 
 ### 手元のモデルでも検証する
 

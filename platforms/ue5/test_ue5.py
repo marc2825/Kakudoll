@@ -91,7 +91,8 @@ def run_game(engine, project):
                     "-windowed", "-ResX=480", "-ResY=360", "-d3d11", "-RenderOffscreen", "-nosound",
                     "-nosplash", "-unattended", "-stdout"], cwd=game.parent, check=True, timeout=180)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
-    if "Kakudoll cooked check PASS" not in text or text.count("Kakudoll frame=") != 21:
+    if ("Kakudoll cooked check PASS" not in text or text.count("Kakudoll frame=") != 21
+            or text.count("Kakudoll capture frame=") != 21):
         raise SystemExit(f"Missing rendered checks. See {log}")
     print("PASS Win64 staged game", flush=True)
 

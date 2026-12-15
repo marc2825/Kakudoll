@@ -8,6 +8,7 @@
 #include "AssetToolsModule.h"
 #include "Animation/MorphTarget.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "MeshDescription.h"
@@ -541,6 +542,55 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     CheckCamera(FVector(50, 50 * FMath::Sqrt(3.), 0), .5f);
     CheckCamera(FVector(-100, 0, 0), 0.f);
     CheckCamera(FVector(100, 0, 0), 1.f);
+
+    // 別カメラ用のメッシュが本体のボーンを共有しても、視点の補正を混ぜない。
+    TStrongObjectPtr<USkeletalMeshComponent> Follower(NewObject<USkeletalMeshComponent>());
+    Follower->SetSkeletalMesh(Copy.Get());
+    Scene.AddComponent(Follower.Get(), Mesh->GetComponentTransform());
+    Follower->SetLeaderPoseComponent(Mesh.Get());
+    TStrongObjectPtr<UKakudollComponent> Secondary(NewObject<UKakudollComponent>());
+    Secondary->TargetMesh = Follower.Get();
+    Secondary->Profile = Profile.Get();
+    Secondary->bIndependentFollowerView = true;
+    Secondary->HeadSocket = Driver->HeadSocket;
+    Secondary->ViewCapture = NewObject<USceneCaptureComponent2D>();
+    Secondary->ViewCapture->bCaptureEveryFrame = false;
+    Secondary->ViewCapture->bCaptureOnMovement = false;
+    Scene.AddComponent(Secondary->ViewCapture.Get(), FTransform::Identity);
+    Scene.AddComponent(Secondary.Get(), FTransform::Identity);
+    auto CheckFollower = [&](float Weight)
+    {
+        TestTrue(TEXT("Independent capture weight"), Follower->MorphTargetWeights.IsValidIndex(Index) &&
+            FMath::IsNearlyEqual(Follower->MorphTargetWeights[Index], Weight));
+        TestEqual(TEXT("Main view unchanged"), Mesh->GetMorphTarget(Name), 1.f);
+    };
+    Follower->UpdateFollowerComponent();
+    CheckFollower(1.f);
+    for (double Angle : {160., 60., 160.})
+    {
+        const float Weight = Angle == 60. ? .5f : 0.f;
+        Secondary->ViewCapture->SetWorldLocation(Head.TransformPosition(FRotator(0, Angle, 0).Vector() * 100.));
+        Secondary->TickComponent(1.f / 60, LEVELTICK_All, &Secondary->PrimaryComponentTick);
+        CheckFollower(Weight);
+        Follower->UpdateFollowerComponent();
+        CheckFollower(Weight);
+    }
+    Secondary->ReleaseMorphs();
+    TestFalse(TEXT("Follower released"), Follower->GetMorphTargetCurves().Contains(Name));
+    CheckFollower(1.f);
+    Follower->UpdateFollowerComponent();
+    CheckFollower(1.f);
+    Follower->SetMorphTarget(Name, .25f);
+    Secondary->ApplyAngles(160., 0.);
+    CheckFollower(0.f);
+    Secondary->ReleaseMorphs();
+    CheckFollower(.25f);
+    TestEqual(TEXT("Prior follower curve restored"), Follower->GetMorphTarget(Name), .25f);
+    Scene.RemoveComponent(Secondary.Get());
+    Scene.RemoveComponent(Secondary->ViewCapture.Get());
+    Follower->SetLeaderPoseComponent(nullptr);
+    Scene.RemoveComponent(Follower.Get());
+
     Scene.RemoveComponent(Driver.Get());
     TestFalse(TEXT("Unregister releases override"), Mesh->GetMorphTargetCurves().Contains(Name));
     TestTrue(TEXT("Unregister removes the visible weight"), Mesh->MorphTargetWeights.IsValidIndex(Index) &&

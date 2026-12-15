@@ -50,36 +50,63 @@ void UKakudollCheckGameInstance::OnStart()
     Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Back));
     Driver->RegisterComponent();
 
-    // 視点入力用カメラとは別に固定した正投影で撮影し、移動した量を深度画像から読み取る。
-    Capture = NewObject<USceneCaptureComponent2D>(Owner);
-    Capture->bCaptureEveryFrame = false;
-    Capture->bCaptureOnMovement = false;
-    Capture->ProjectionType = ECameraProjectionMode::Orthographic;
-    // 削減で頂点が LOD 0 の境界の外へ動く場合がある。全 LOD と補正分を収める。
-    Capture->OrthoWidth = FMath::Max(10.f, static_cast<float>(Asset->GetBounds().BoxExtent.GetMax()) * 2.6f);
-    Capture->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
-    Capture->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-    Capture->ShowOnlyComponent(Mesh);
-    Capture->TextureTarget = NewObject<UTextureRenderTarget2D>(Capture);
-    Capture->TextureTarget->InitCustomFormat(Side, Side, PF_FloatRGBA, true);
-    Capture->TextureTarget->UpdateResourceImmediate(true);
-    Capture->SetWorldLocation(Asset->GetBounds().Origin - FVector(Capture->OrthoWidth * 2, 0, 0));
-    Capture->RegisterComponent();
+    // 同じボーン姿勢を共有する撮影用メッシュ。視点だけを変える。
+    Follower = NewObject<USkeletalMeshComponent>(Owner);
+    Follower->SetupAttachment(Mesh);
+    Follower->SetSkeletalMesh(Asset);
+    Follower->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Follower->SetCastShadow(false);
+    Follower->SetVisibleInSceneCaptureOnly(true);
+    Follower->SetForcedLOD(1);
+    Follower->RegisterComponent();
+    Follower->SetLeaderPoseComponent(Mesh);
+    Secondary = NewObject<UKakudollComponent>(Owner);
+    Secondary->TargetMesh = Follower;
+    Secondary->Profile = Profile;
+    Secondary->HeadSocket = Driver->HeadSocket;
+    Secondary->bIndependentFollowerView = true;
+    Secondary->ViewCapture = NewObject<USceneCaptureComponent2D>(Owner);
+    Secondary->ViewCapture->bCaptureEveryFrame = false;
+    Secondary->ViewCapture->bCaptureOnMovement = false;
+    Secondary->ViewCapture->RegisterComponent();
+    Secondary->ViewCapture->SetWorldLocation(Driver->ViewCamera->GetComponentLocation());
+    Secondary->RegisterComponent();
+
+    // 入力用カメラとは別に同じ位置へ固定した正投影で、各メッシュの移動量を深度から測る。
+    auto MakeProbe = [&](USkeletalMeshComponent* Subject)
+    {
+        USceneCaptureComponent2D* Probe = NewObject<USceneCaptureComponent2D>(Owner);
+        Probe->bCaptureEveryFrame = false;
+        Probe->bCaptureOnMovement = false;
+        Probe->ProjectionType = ECameraProjectionMode::Orthographic;
+        Probe->OrthoWidth = FMath::Max(10.f, static_cast<float>(Asset->GetBounds().BoxExtent.GetMax()) * 2.6f);
+        Probe->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
+        Probe->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+        Probe->ShowOnlyComponent(Subject);
+        Probe->TextureTarget = NewObject<UTextureRenderTarget2D>(Probe);
+        Probe->TextureTarget->InitCustomFormat(Side, Side, PF_FloatRGBA, true);
+        Probe->TextureTarget->UpdateResourceImmediate(true);
+        Probe->SetWorldLocation(Asset->GetBounds().Origin - FVector(Probe->OrthoWidth * 2, 0, 0));
+        Probe->RegisterComponent();
+        return Probe;
+    };
+    Capture = MakeProbe(Mesh);
+    SecondCapture = MakeProbe(Follower);
     AfterTick = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UKakudollCheckGameInstance::Inspect);
 }
 
-bool UKakudollCheckGameInstance::Measure(double& Center)
+bool UKakudollCheckGameInstance::Measure(USceneCaptureComponent2D* Probe, double& Center)
 {
-    Capture->CaptureScene();
+    Probe->CaptureScene();
     TArray<FFloat16Color> Depth;
-    if (!Capture->TextureTarget->GameThread_GetRenderTargetResource()->ReadFloat16Pixels(Depth) ||
+    if (!Probe->TextureTarget->GameThread_GetRenderTargetResource()->ReadFloat16Pixels(Depth) ||
         Depth.Num() != Side * Side) return false;
     int32 Count = 0;
     double Sum = 0;
     for (int32 I = 0; I < Depth.Num(); ++I)
     {
         const float Z = Depth[I].R.GetFloat();
-        if (Z > 0 && Z < Capture->OrthoWidth * 5)
+        if (Z > 0 && Z < Probe->OrthoWidth * 5)
         {
             const int32 Row = I / Side;
             const int32 Col = I % Side;
@@ -96,36 +123,56 @@ bool UKakudollCheckGameInstance::Measure(double& Center)
 void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds)
 {
     if (World != GetWorld() || ++Frame < 0) return;
-    struct FStep { FVector Input; float Weight; int32 LOD; };
+    struct FStep { FVector Input; float Weight; int32 LOD; float CaptureWeight; };
     static const FStep Steps[] = {
-        {Back, 0, 0}, {Front, 1, 0}, {Oblique, .5f, 0}, {Oblique, .5f, 0}, {Oblique, .5f, 0},
-        {Front, 1, 0}, {Front, 1, 0}, {Back, 0, 0}, {Oblique, .5f, 0}, {Front, 1, 0},
-        {Back, 0, 1}, {Front, 1, 1}, {Oblique, .5f, 1},
-        {Back, 0, 2}, {Front, 1, 2}, {Oblique, .5f, 2},
-        // 補正を有効にしたまま切り替え、最終フレームは正面のまま解除。
-        {Front, 1, 0}, {Front, 1, 1}, {Front, 1, 2}, {Front, 1, 0}, {Front, 0, 0}
+        {Back, 0, 0, 0}, {Front, 1, 0, 0}, {Oblique, .5f, 0, 1}, {Oblique, .5f, 0, 0}, {Oblique, .5f, 0, 1},
+        {Front, 1, 0, .5f}, {Front, 1, 0, 0}, {Back, 0, 0, 1}, {Oblique, .5f, 0, 1}, {Front, 1, 0, 0},
+        {Back, 0, 1, 0}, {Front, 1, 1, .5f}, {Oblique, .5f, 1, 1},
+        {Back, 0, 2, 0}, {Front, 1, 2, .5f}, {Oblique, .5f, 2, 1},
+        // 補正を有効にしたまま切り替え、最終フレームは正面のまま本体だけ解除。
+        {Front, 1, 0, 0}, {Front, 1, 1, .5f}, {Front, 1, 2, 0}, {Front, 1, 0, .5f}, {Front, 0, 0, 1}
     };
     if (Frame >= UE_ARRAY_COUNT(Steps)) return;
     const FStep& Step = Steps[Frame];
-    if (Mesh->GetPredictedLODLevel() != Step.LOD) return Finish(false, TEXT("incorrect render LOD"));
-    if (!Driver->IsSkinCacheAllowed()) return Finish(false, TEXT("Compute Skin Cache unavailable"));
-    if (!Mesh->MorphTargetWeights.IsValidIndex(Index) ||
-        !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Step.Weight))
-        return Finish(false, TEXT("unexpected evaluated weight"));
-    double Center = 0;
-    if (!Measure(Center)) return Finish(false, TEXT("could not read depth"));
-    if (Baseline[Step.LOD] == 0 && Step.Weight == 0) Baseline[Step.LOD] = Center;
-    const double Pixels = Baseline[Step.LOD] - Center;
-    const double Target = Side * .5 * Step.Weight / Capture->OrthoWidth;
-    UE_LOG(LogTemp, Display, TEXT("Kakudoll frame=%d LOD=%d weight=%.3f displacement=%.3fpx target=%.3fpx"),
-        Frame, Step.LOD, Step.Weight, Pixels, Target);
-    if (FMath::Abs(Pixels - Target) > 1.0 || (Target > 0 && Pixels <= 0))
-        bMatched = false;
+    if (!Driver->IsSkinCacheAllowed() || !Secondary->IsSkinCacheAllowed())
+        return Finish(false, TEXT("Compute Skin Cache unavailable"));
+    auto Check = [&](const TCHAR* View, USkeletalMeshComponent* Subject, USceneCaptureComponent2D* Probe,
+        float Expected, double& Neutral)
+    {
+        if (Subject->GetPredictedLODLevel() != Step.LOD || !Subject->MorphTargetWeights.IsValidIndex(Index) ||
+            !FMath::IsNearlyEqual(Subject->MorphTargetWeights[Index], Expected))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Kakudoll %sframe=%d LOD=%d expected LOD=%d weight=%.3f expected=%.3f"),
+                View, Frame, Subject->GetPredictedLODLevel(), Step.LOD,
+                Subject->MorphTargetWeights.IsValidIndex(Index) ? Subject->MorphTargetWeights[Index] : -1.f, Expected);
+            return false;
+        }
+        double Center = 0;
+        if (!Measure(Probe, Center)) return false;
+        if (Neutral == 0 && Expected == 0) Neutral = Center;
+        const double Pixels = Neutral - Center;
+        const double Target = Side * .5 * Expected / Probe->OrthoWidth;
+        UE_LOG(LogTemp, Display, TEXT("Kakudoll %sframe=%d LOD=%d weight=%.3f displacement=%.3fpx target=%.3fpx"),
+            View, Frame, Step.LOD, Expected, Pixels, Target);
+        if (FMath::Abs(Pixels - Target) > 1.0 || (Target > 0 && Pixels <= 0)) bMatched = false;
+        return true;
+    };
+    if (!Check(TEXT(""), Mesh, Capture, Step.Weight, Baseline[Step.LOD]))
+        return Finish(false, TEXT("main view weight, LOD or depth"));
+    if (!Check(TEXT("capture "), Follower, SecondCapture, Step.CaptureWeight, SecondBaseline[Step.LOD]))
+        return Finish(false, TEXT("second view weight, LOD or depth"));
     if (Frame == UE_ARRAY_COUNT(Steps) - 1)
         return Finish(bMatched, bMatched ? TEXT("all rendered frames") : TEXT("unexpected rendered displacement"));
     const FStep& Next = Steps[Frame + 1];
-    if (Next.LOD != Step.LOD) Mesh->SetForcedLOD(Next.LOD + 1);
-    Driver->ViewCamera->SetWorldLocation(Mesh->GetSocketTransform(Driver->HeadSocket).TransformPosition(Next.Input));
+    if (Next.LOD != Step.LOD)
+    {
+        Mesh->SetForcedLOD(Next.LOD + 1);
+        Follower->SetForcedLOD(Next.LOD + 1);
+    }
+    const FTransform Head = Mesh->GetSocketTransform(Driver->HeadSocket);
+    Driver->ViewCamera->SetWorldLocation(Head.TransformPosition(Next.Input));
+    const FVector Other = Next.CaptureWeight == 0 ? Back : Next.CaptureWeight == 1 ? Front : Oblique;
+    Secondary->ViewCapture->SetWorldLocation(Head.TransformPosition(Other));
     if (Frame == UE_ARRAY_COUNT(Steps) - 2) Driver->Deactivate();
 }
 

@@ -2,6 +2,7 @@
 #include "AnimationRuntime.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -35,6 +36,7 @@ void UKakudollComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
     Super::TickComponent(DeltaTime, TickType, TickFunction);
     if (!bFollowCamera) return;
     if (IsValid(ViewCamera)) ApplyCameraPosition(ViewCamera->GetComponentLocation());
+    else if (IsValid(ViewCapture)) ApplyCameraPosition(ViewCapture->GetComponentLocation());
     else if (const APlayerCameraManager* Manager = UGameplayStatics::GetPlayerCameraManager(this, 0))
         ApplyCameraPosition(Manager->GetCameraLocation());
     else ReleaseMorphs();
@@ -79,14 +81,16 @@ bool UKakudollComponent::ApplyTo(USkeletalMeshComponent* Mesh, double Yaw, doubl
 
     if (Driven.Get() != Mesh) ReleaseMorphs();
     Driven = Mesh;
+    // Leader Pose は本体のモーフも転送する。撮影側で無効なキーは明示的な 0 で覆う。
+    const bool bOwnZero = bIndependentFollowerView && Mesh->LeaderPoseComponent.IsValid();
     // プロファイル交換で順番が変わっても、新しい値を書く前に古い割り当てを解く。
     for (int32 I = 0; I < FKakudollGrid::MaxKeys; ++I)
     {
-        if (I >= Names.Num() || Slots[I].Name != Names[I] || Weights[I] <= 0.0) ReleaseSlot(Slots[I]);
+        if (I >= Names.Num() || Slots[I].Name != Names[I] || (!bOwnZero && Weights[I] <= 0.0)) ReleaseSlot(Slots[I]);
     }
     for (int32 I = 0; I < Names.Num(); ++I)
     {
-        if (Names[I].IsNone() || Weights[I] <= 0.0) continue;
+        if (Names[I].IsNone() || (!bOwnZero && Weights[I] <= 0.0)) continue;
         FOwnedMorph& Slot = Slots[I];
         const float* Current = Mesh->GetMorphTargetCurves().Find(Names[I]);
         if (Slot.Name.IsNone() || !Current || *Current != Slot.Last)
@@ -140,7 +144,13 @@ void UKakudollComponent::ReleaseSlot(FOwnedMorph& Slot)
         if (Current && *Current == Slot.Last)
         {
             Mesh->SetMorphTarget(Slot.Name, Slot.Previous, !Slot.bHadValue);
-            PendingWeights.Add(Slot.Name, Slot.Previous);
+            float Weight = Slot.Previous;
+            if (!Slot.bHadValue)
+            {
+                if (const auto* Leader = Cast<USkeletalMeshComponent>(Mesh->LeaderPoseComponent.Get()))
+                    Weight = Leader->GetMorphTarget(Slot.Name);
+            }
+            PendingWeights.Add(Slot.Name, Weight);
         }
     }
     Slot = {};
