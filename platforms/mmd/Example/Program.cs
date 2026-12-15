@@ -20,6 +20,7 @@ File.WriteAllBytes(Path.Combine(directory, "parts.pmx"), ExampleModel.Make(point
 File.WriteAllBytes(Path.Combine(directory, "many21.pmx"), ExampleModel.Make(points, true, morphs: 128, withHead: true, fourWeights: true));
 File.WriteAllBytes(Path.Combine(directory, "physics.pmx"), ExampleModel.Make(points, withPhysics: true));
 File.WriteAllText(Path.Combine(directory, "physics.csv"), "source,target\n0,0\n1,1\n2,2\n3,3\n");
+File.WriteAllText(Path.Combine(directory, "anchors.csv"), "source,target\n0,0\n1,1\n2,2\n");
 File.WriteAllBytes(Path.Combine(directory, "camera.vmd"), ExampleMotion.Camera(ExampleMotion.Orbit));
 var follow = ExampleMotion.Orbit.Select(key => key with { Rotation = Vector3.Zero }).ToArray();
 File.WriteAllBytes(Path.Combine(directory, "camera-front.vmd"), ExampleMotion.Camera(follow));

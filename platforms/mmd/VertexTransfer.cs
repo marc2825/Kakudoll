@@ -6,28 +6,43 @@ namespace Kakudoll.Mmd;
 
 internal static class VertexTransfer
 {
-    internal static string DetectAxes(IReadOnlyList<Vector3> source, Vector3[] pmx, string scale, string offset,
-        float tolerance, string table = null)
+    private static IEnumerable<string> Directions()
     {
-        if (!(tolerance > 0) || !float.IsFinite(tolerance)) throw new ArgumentException("--tolerance は正の有限値です。");
-        var candidates = new List<(string Axes, Coordinates Mapping)>();
         foreach (var order in new[] { "xyz", "xzy", "yxz", "yzx", "zxy", "zyx" })
         for (var signs = 0; signs < 8; signs++)
         {
             string Axis(int i) => ((signs & (1 << i)) == 0 ? "" : "-") + order[i];
-            var axes = $"{Axis(0)},{Axis(1)},{Axis(2)}";
-            candidates.Add((axes, new Coordinates(axes, scale, offset)));
+            yield return $"{Axis(0)},{Axis(1)},{Axis(2)}";
         }
+    }
 
+    private sealed record Candidate(string Axes, string Scale, string Offset)
+    {
+        public Coordinates Mapping { get; } = new(Axes, Scale, Offset);
+    }
+
+    private static IEnumerable<(Vector3 Source, Vector3 Target)> Pairs(string table,
+        IReadOnlyList<Vector3> source, Vector3[] pmx)
+    {
+        foreach (var (i, j) in Explicit(table))
+        {
+            if ((uint)i >= source.Count || (uint)j >= pmx.Length)
+                throw new InvalidDataException($"頂点表に範囲外の番号があります（{i}, {j}）。");
+            yield return (source[i], pmx[j]);
+        }
+    }
+
+    private static Candidate Unique(List<Candidate> candidates, IReadOnlyList<Vector3> source, Vector3[] pmx,
+        float tolerance, string table)
+    {
+        if (!(tolerance > 0) || !float.IsFinite(tolerance)) throw new ArgumentException("--tolerance は正の有限値です。");
         // 別パーツ・分割頂点のあるモデルでは出力側の全体の境界から軸を推定できない。
         // 表があれば指定された組、なければ入力側の全頂点が含まれることを確認する。
         if (table != null)
         {
-            foreach (var (i, j) in Explicit(table))
+            foreach (var (a, b) in Pairs(table, source, pmx))
             {
-                if ((uint)i >= source.Count || (uint)j >= pmx.Length)
-                    throw new InvalidDataException($"頂点表に範囲外の番号があります（{i}, {j}）。");
-                candidates.RemoveAll(c => VertexIndex.Distance(c.Mapping.Transform(source[i], true), pmx[j]) > tolerance);
+                candidates.RemoveAll(c => VertexIndex.Distance(c.Mapping.Transform(a, true), b) > tolerance);
                 if (candidates.Count == 0) break;
             }
         }
@@ -38,10 +53,79 @@ internal static class VertexTransfer
         }
         return candidates.Count switch
         {
-            1 => candidates[0].Axes,
+            1 => candidates[0],
             0 => throw new InvalidDataException("一致する軸がありません。--scale、--offset と基準メッシュを確認してください。"),
             _ => throw new InvalidDataException("複数の軸で頂点が一致します。--axes で軸を指定するか --map で頂点を特定してください。")
         };
+    }
+
+    internal static string DetectAxes(IReadOnlyList<Vector3> source, Vector3[] pmx, string scale, string offset,
+        float tolerance, string table = null) =>
+        Unique(Directions().Select(a => new Candidate(a, scale, offset)).ToList(), source, pmx, tolerance, table).Axes;
+
+    // 軸交換・反転では最長辺の長さは変わらない。境界から得た候補は必ず頂点で検証する。
+    private sealed class Extent
+    {
+        private Vector3 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity);
+        public Vector3 Center => min * .5f + max * .5f;
+        public double Width => VertexIndex.Distance(min, max);
+        public void Include(Vector3 v)
+        {
+            min = Vector3.Min(min, v);
+            max = Vector3.Max(max, v);
+        }
+
+        // 原点が共通なら、原点から離れた小さなパーツの両端を引くよりも安定する。
+        // 6 個の境界値の二乗誤差を最小にし、全てが丸め後に完全一致するときだけ採用する。
+        public float? SharedOriginScale(string axes, Extent target)
+        {
+            var direction = new Coordinates(axes, "1", "0,0,0");
+            var a = direction.Transform(min, true);
+            var b = direction.Transform(max, true);
+            var lo = Vector3.Min(a, b);
+            var hi = Vector3.Max(a, b);
+            double Dot(Vector3 p, Vector3 q) => (double)p.X * q.X + (double)p.Y * q.Y + (double)p.Z * q.Z;
+            var scale = (float)((Dot(lo, target.min) + Dot(hi, target.max)) / (Dot(lo, lo) + Dot(hi, hi)));
+            return scale > 0 && lo * scale == target.min && hi * scale == target.max ? scale : null;
+        }
+    }
+
+    internal static (string Axes, string Scale, string Offset) Fit(IReadOnlyList<Vector3> source, Vector3[] pmx,
+        string axes, float tolerance, string pairs = null)
+    {
+        var from = new Extent();
+        var to = new Extent();
+        if (pairs != null)
+        {
+            foreach (var (a, b) in Pairs(pairs, source, pmx))
+            {
+                from.Include(a);
+                to.Include(b);
+            }
+        }
+        else
+        {
+            foreach (var v in source) from.Include(v);
+            foreach (var v in pmx) to.Include(v);
+        }
+        if (!(from.Width > 0 && to.Width > 8.0 * tolerance && double.IsFinite(from.Width) && double.IsFinite(to.Width)))
+            throw new InvalidDataException("倍率と原点を決められません。離れた複数の頂点を使ってください。");
+        var scale = ((float)(to.Width / from.Width)).ToString("R", CultureInfo.InvariantCulture);
+        var candidates = new List<Candidate>();
+        foreach (var direction in axes == "auto" ? Directions() : [axes])
+        {
+            if (from.SharedOriginScale(direction, to) is float same)
+            {
+                candidates.Add(new Candidate(direction, same.ToString("R", CultureInfo.InvariantCulture), "0,0,0"));
+                continue;
+            }
+            var mapped = new Coordinates(direction, scale, "0,0,0").Transform(from.Center, true);
+            var d = to.Center - mapped;
+            var offset = FormattableString.Invariant($"{d.X:R},{d.Y:R},{d.Z:R}");
+            candidates.Add(new Candidate(direction, scale, offset));
+        }
+        var best = Unique(candidates, source, pmx, tolerance, pairs);
+        return (best.Axes, best.Scale, best.Offset);
     }
 
     internal static List<VertexMorph> Map(ShapeSource source, Vector3[] pmx, Coordinates coordinates, float tolerance,

@@ -9,6 +9,37 @@ namespace Kakudoll.Mmd.Tests;
 /// <summary>VMD の重み、既存データと入力ファイルの保護を確認します。</summary>
 public sealed class MotionTests
 {
+    /// <summary>対応点による推定でも表にない頂点を照合し、カメラ距離には推定倍率を使います。</summary>
+    [Test]
+    public void PartialCalibrationAndCamera()
+    {
+        using var f = new ShapeFixture();
+        string PathOf(string name) => Path.Combine(f.DirectoryName, name);
+        var manual = new Coordinates("x,y,-z", "10", "0,10,0");
+        var points = ShapeFixture.Points.Select(p => manual.Transform(p, true)).ToArray();
+        var input = PathOf("input.pmx");
+        File.WriteAllBytes(input, ExampleModel.Make(points, withPhysics: true));
+        File.WriteAllBytes(PathOf("camera.vmd"), ExampleMotion.Camera(ExampleMotion.Orbit));
+        var anchors = PathOf("anchors.csv");
+        File.WriteAllText(anchors, "source,target\n0,0\n1,1\n2,2\n");
+        string[] Args(string name) => ["--document", f.Json, "--mesh", f.Mesh, "--model", input,
+            "--camera", PathOf("camera.vmd"), "--output", name, "--allow-extra-vertices"];
+        string[] fit = ["--fit", "--anchors", anchors];
+        Program.Run([..Args("manual"), "--scale", "10", "--offset", "0,10,0", "--axes", "x,y,-z"]);
+        Program.Run([..Args("automatic"), ..fit]);
+        foreach (var ext in new[] { ".pmx", ".vmd" })
+            Assert.That(File.ReadAllBytes(PathOf("automatic" + ext)), Is.EqualTo(File.ReadAllBytes(PathOf("manual" + ext))));
+        Assert.Throws<ArgumentException>(() => Program.Run([..Args("bad"), "--fit"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..Args("bad"), ..fit, "--scale", "1"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..Args("bad"), ..fit, "--offset", "0,0,0"]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..Args("bad"), ..fit, "--map", anchors]));
+        Assert.Throws<ArgumentException>(() => Program.Run([..Args("bad"), "--anchors", anchors]));
+        points[3].X -= .01f;
+        File.WriteAllBytes(input, ExampleModel.Make(points, withPhysics: true));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..Args("bad"), ..fit]));
+        Assert.That(Directory.GetFiles(f.DirectoryName, "bad.*"), Is.Empty);
+    }
+
     /// <summary>異なるパーツの同じ番号のキーを 1 組の PMX/VMD に追加し、片方だけを撮り直します。</summary>
     [Test]
     public void TwoPartsAndSelectiveRetake()

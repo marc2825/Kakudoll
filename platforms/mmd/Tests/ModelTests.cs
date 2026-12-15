@@ -11,6 +11,50 @@ public sealed class ModelTests
 {
     private static readonly Coordinates Identity = new("x,y,z", "1", "0,0,0");
 
+    /// <summary>並びが違っても全 48 通りで軸、倍率、原点を区別します。</summary>
+    [Test]
+    public void FitScaleAndOrigin()
+    {
+        Vector3[] input = [new(1, 3, 5), new(0, 2, 0), Vector3.Zero, new(-1, 0, .25f)];
+        foreach (var order in new[] { "xyz", "xzy", "yxz", "yzx", "zxy", "zyx" })
+        for (var mask = 0; mask < 8; mask++)
+        {
+            var axes = string.Join(",", order.Select((c, i) => ((mask & (1 << i)) == 0 ? "" : "-") + c));
+            var manual = new Coordinates(axes, "7.25", "-11.25,0.5,1");
+            var target = input.Reverse().Select(p => manual.Transform(p, true)).ToArray();
+            var fit = VertexTransfer.Fit(input, target, "auto", .0001f);
+            Assert.That(fit, Is.EqualTo((axes, "7.25", "-11.25,0.5,1")));
+            target[0].X += .003f;
+            Assert.Throws<InvalidDataException>(() => VertexTransfer.Fit(input, target, "auto", .0001f));
+        }
+    }
+
+    /// <summary>小さなパーツで境界の差をとるときの丸め誤差を補い、共通の原点を保ちます。</summary>
+    [Test]
+    public void FitDistantPartAtSharedOrigin()
+    {
+        Vector3[] input = [new(-.06f, 1.542f, .039f), new(.05f, 1.557f, -.041f), new(.004f, 1.391f, .049f)];
+        var manual = new Coordinates("x,z,-y", "10", "0,0,0");
+        var pmx = input.Reverse().Select(v => manual.Transform(v, true)).ToArray();
+        Assert.That(VertexTransfer.Fit(input, pmx, "auto", .0001f), Is.EqualTo(("x,z,-y", "10", "0,0,0")));
+    }
+
+    /// <summary>形状が対称の場合や、基準になる点が足りない場合は出力しません。</summary>
+    [Test]
+    public void AmbiguousFitAndInvalidAnchors()
+    {
+        using var f = new ShapeFixture();
+        var input = ShapeFixture.Points;
+        var anchors = Path.Combine(f.DirectoryName, "anchors.csv");
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Fit(input, input, "auto", .0001f));
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Fit(input, [Vector3.Zero], "x,y,z", .0001f));
+        foreach (var rows in new[] { "", "1,1\n", "0,0\n0,0\n", "0,0\n1,4\n", "0,1\n1,1\n", "0,2\n1,1\n" })
+        {
+            File.WriteAllText(anchors, "source,target\n" + rows);
+            Assert.Throws<InvalidDataException>(() => VertexTransfer.Fit(input, input, "x,y,z", .0001f, anchors));
+        }
+    }
+
     /// <summary>平行移動と倍率を指定し、並べ替え・分割・別パーツがあっても全 48 通りを区別します。</summary>
     [Test]
     public void DetectMeshAxes()

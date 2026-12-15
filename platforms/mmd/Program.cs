@@ -7,10 +7,10 @@ internal static class Program
     private const string Help = """
         Kakudoll MMD  |  PMX 2.0 / 2.1 + VMD 0002
         dotnet run --project platforms/mmd -- --document face.vlat.json --mesh source.kdmesh
-          --model original.pmx (--poses views.csv | --camera camera.vmd) --axes x,y,z --scale 1 --output result
+          --model original.pmx (--poses views.csv | --camera camera.vmd) (--axes x,y,z --scale 1 | --fit) --output result
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
-          [--allow-model-name-mismatch] [--part 1]
+          [--allow-model-name-mismatch] [--part 1] [--anchors pairs.csv]
           [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
@@ -20,6 +20,8 @@ internal static class Program
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
+        --fit は軸、倍率、原点を推定します。必要なら --axes で向きを指定できます。
+        別パーツを含むモデルの --fit には対応する少数の点を --anchors で指定します。見出しは source,target です。
         """;
 
     private static int Main(string[] args)
@@ -44,10 +46,10 @@ internal static class Program
             var key = args[i];
             var value = "";
             if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or
-                "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--allow-model-name-mismatch"))
+                "--allow-extra-vertices" or "--qdef-as-bdef4" or "--replace-corrections" or "--allow-model-name-mismatch" or "--fit"))
             {
                 if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
-                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part") &&
+                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--part" or "--anchors") &&
                     !cameraOptions.Contains(key))
                     throw new ArgumentException("不明な引数です。" + key);
                 if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
@@ -75,13 +77,21 @@ internal static class Program
         if (stem.IndexOfAny(['/', '\\', ':']) >= 0 || stem is "." or ".." || stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("--output はフォルダーを含まないファイル名で指定してください。");
         var file = Path.Combine(Path.GetDirectoryName(model)!, stem);
-        var axes = Required("--axes");
-        var scale = Required("--scale");
+        var fit = options.ContainsKey("--fit");
+        var anchors = options.GetValueOrDefault("--anchors");
+        if (fit && (options.ContainsKey("--scale") || options.ContainsKey("--offset")))
+            throw new ArgumentException("--fit の使用時は --scale と --offset を外してください。");
+        if (anchors != null && (!fit || options.ContainsKey("--map")))
+            throw new ArgumentException("--anchors は --fit と一緒に指定し、--map と併用しないでください。");
+        var axes = fit ? options.GetValueOrDefault("--axes", "auto") : Required("--axes");
+        var scale = fit ? null : Required("--scale");
         var offset = options.GetValueOrDefault("--offset", "0,0,0");
         var tolerance = Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001"));
         var table = options.GetValueOrDefault("--map");
         var extra = options.ContainsKey("--allow-extra-vertices");
         if (table != null && extra) throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
+        if (fit && extra && anchors == null)
+            throw new ArgumentException("別パーツを含む --fit では --anchors に対応点の CSV を指定してください。");
         var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"),
             options.GetValueOrDefault("--part"));
         if (source.SkippedTracks) Console.Error.WriteLine("外観トラックまたは法線の差分を省略して位置のみを変換します。");
@@ -97,7 +107,12 @@ internal static class Program
         if (!pmx.MmdHeader)
             Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
                 "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
-        if (axes == "auto")
+        if (fit)
+        {
+            (axes, scale, offset) = VertexTransfer.Fit(source.Positions, pmx.Positions, axes, tolerance, anchors ?? table);
+            Console.WriteLine($"頂点から推定しました。--axes {axes} --scale {scale} --offset {offset}");
+        }
+        else if (axes == "auto")
         {
             axes = VertexTransfer.DetectAxes(source.Positions, pmx.Positions, scale, offset, tolerance, table);
             Console.WriteLine($"頂点位置から軸を判定しました。--axes {axes}");
