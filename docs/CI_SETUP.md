@@ -5,6 +5,12 @@ CI は `.github/workflows/ci.yml` にあり、`main` への push、Pull Request�
 
 ライセンスファイルや認証情報は、リポジトリにコミットしないでください。
 
+## 当面の運用
+
+通常の開発では GitHub Actions が Unity 不要の検査と履歴監査を担当し、マージ候補の Unity 試験は
+[手元での一括検証](TESTING.md#手元での-unity-一括検証)で行います。PR には手元で実行したこと、対象 SHA、結果と未実施項目を記載します。
+ローカルの PASS で Actions の NOT RUN や公開判定を上書きしません。
+
 ## ジョブ
 
 | ジョブ | 内容 |

@@ -13,6 +13,32 @@
 
 ## 実行のしかた
 
+### 手元での Unity 一括検証
+
+マージ前など、必要なときに PC を起動して実行します。常駐プロセスや GitHub への Unity 認証情報の登録は不要です。
+Windows で Unity Hub にサインインし、Unity 2022.3.62f3 が使える状態にします。Git と Python 3.10 以上を用意し、
+対象のブランチに切り替えて変更をコミットしてから、リポジトリのルートで実行します。
+
+```bash
+python3 scripts/run_local_unity.py
+```
+
+上は WSL の例です。Windows 上のクローンで PowerShell を使う場合は `py -3 scripts/run_local_unity.py` を実行します。
+Unity を別の場所に入れた場合は `--unity` に実行環境から見た Unity.exe のパスを渡します。
+初回の依存パッケージ取得には Windows 側の Git とインターネット接続が必要です。
+
+- `HEAD` を開始時に固定し、標準プロジェクト、パッケージ、スキーマと判定スクリプトを Windows の一時フォルダに展開します。
+  未コミットの編集、手元にだけあるアバター、追加の SDK は含みません。信頼できるコードのコミットで実行してください。
+- EditMode、Core 行カバレッジ、PlayMode と CPU・GC の性能試験を [CI と同じ基準](CI_SETUP.md)で確認します。
+  すべて合格したときだけ終了コード 0 になります。Unity の実行時間の上限は各モード 30 分です。
+- `artifacts/unity-local/<UTC日時>-<コミット先頭10文字>/` に `report.md` と `report.json` を保存します。
+  対象コミットの全文と各項目の PASS、FAIL、NOT RUN を確認します。失敗の詳細は `private/` のログと XML に残ります。
+  これらの生データにはローカルのパスなどが含まれるため、公開しないでください。
+- 一時プロジェクトは通常終了時に削除します。起動エラーなどで残った場合はコンソールに場所を表示します。
+  実行後は PC を停止できます。結果は手元の検証記録で、GitHub Actions や VRChat 実機の判定は別に扱います。
+
+### 個別の検査
+
 Unity 不要のテスト（Python 3.10 以降と .NET SDK 10 が必要）:
 
 ```bash
@@ -56,6 +82,12 @@ dotnet run -c Release --project tests/CoreHarness/SaveCrash/SaveCrash.csproj -- 
 ```
 
 ## 最新の結果
+
+### 手元での一括実行
+
+2026-12-15、WSL から Windows 11 の Unity 2022.3.62f3（D3D11）を起動し、`b928186` から標準プロジェクトを新規展開した。
+EditMode 620/620、Core 行カバレッジ 91.65%、PlayMode 6/6、評価時間の中央値 12.13 µs/frame、GC.Alloc 0 回。
+Markdown と JSON の出力、検証用プロジェクトの自動削除を確認した。
 
 ### lilToon の同梱文書と Unity の CI 判定
 

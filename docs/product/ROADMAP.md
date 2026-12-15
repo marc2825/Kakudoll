@@ -124,7 +124,7 @@
 | ユーザビリティ評価 | [#11](https://github.com/marc2825/Kakudoll/issues/11) の移動中の選択表示を修正 | 中 | 文言、操作範囲、両テーマでの試用 | 実際の VRM での操作感は未確認 | Unity | 選択から変形・保存まで操作できる | 実操作と画像比較 |
 | ドキュメント・チュートリアル | 文書は機能ごと。チュートリアルなし | 中 | 画像つきの手順 | — | — | — | — |
 | パッケージ配布・リリース準備 | Git URL で導入。VPM・タグ・リリースなし | 中 | VPM リポジトリ、ライセンスの見直し | ライセンス方針 | — | タグとリリース | [RELEASING.md](RELEASING.md) |
-| CI の Unity 試験 | 通常の CI で skipped、公開判定の集計は実装済み | 高 | ライセンス設定、公開候補での再実行 | 所有者の設定 | [#1](https://github.com/marc2825/Kakudoll/issues/1) | EditMode・カバレッジ・PlayMode・性能が PASS | GitHub Actions の `release_check` |
+| CI の Unity 試験 | 当面は [PC での一括検証](../TESTING.md#手元での-unity-一括検証)をマージ前に実行。Actions 上は未実施 | 高 | CI で利用できるライセンスの確認、公開候補での再実行 | 所有者の設定 | [#1](https://github.com/marc2825/Kakudoll/issues/1) | EditMode・カバレッジ・PlayMode・性能が PASS | GitHub Actions の `release_check` |
 
 ## 4. 他プラットフォームへの展開
 

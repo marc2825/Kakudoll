@@ -119,6 +119,10 @@ python3 -m pip install "jsonschema>=4.10,<5" numpy
 python3 scripts/run_license_free_checks.py
 ```
 
+Windows 版 Unity が使える PC では、[手元での Unity 一括検証](docs/TESTING.md#手元での-unity-一括検証)を必要なときに実行できます。
+WSL では `python3 scripts/run_local_unity.py`、Windows の PowerShell では `py -3 scripts/run_local_unity.py` を使います。
+対象は実行開始時のコミットです。未コミットの変更は含みません。
+
 2026-12-15 に手元の Windows 11 / Unity 2022.3.62f3 / D3D11 で、`576503d` の標準構成の EditMode 620 件と PlayMode 6 件が合格しました。Core の行カバレッジは 91.65% です。
 [`main` の CI（`994db6f`）](https://github.com/marc2825/Kakudoll/actions/runs/47324183996) では Unity の両ジョブがスキップされています。
 テストの詳しい内容と結果は [docs/TESTING.md](docs/TESTING.md) にあります。
