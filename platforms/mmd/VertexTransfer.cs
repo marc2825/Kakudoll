@@ -6,6 +6,44 @@ namespace Kakudoll.Mmd;
 
 internal static class VertexTransfer
 {
+    internal static string DetectAxes(IReadOnlyList<Vector3> source, Vector3[] pmx, string scale, string offset,
+        float tolerance, string table = null)
+    {
+        if (!(tolerance > 0) || !float.IsFinite(tolerance)) throw new ArgumentException("--tolerance は正の有限値です。");
+        var candidates = new List<(string Axes, Coordinates Mapping)>();
+        foreach (var order in new[] { "xyz", "xzy", "yxz", "yzx", "zxy", "zyx" })
+        for (var signs = 0; signs < 8; signs++)
+        {
+            string Axis(int i) => ((signs & (1 << i)) == 0 ? "" : "-") + order[i];
+            var axes = $"{Axis(0)},{Axis(1)},{Axis(2)}";
+            candidates.Add((axes, new Coordinates(axes, scale, offset)));
+        }
+
+        // 別パーツ・分割頂点のあるモデルでは出力側の全体の境界から軸を推定できない。
+        // 表があれば指定された組、なければ入力側の全頂点が含まれることを確認する。
+        if (table != null)
+        {
+            foreach (var (i, j) in Explicit(table))
+            {
+                if ((uint)i >= source.Count || (uint)j >= pmx.Length)
+                    throw new InvalidDataException($"頂点表に範囲外の番号があります（{i}, {j}）。");
+                candidates.RemoveAll(c => VertexIndex.Distance(c.Mapping.Transform(source[i], true), pmx[j]) > tolerance);
+                if (candidates.Count == 0) break;
+            }
+        }
+        else
+        {
+            var lookup = new VertexIndex(pmx, tolerance);
+            candidates.RemoveAll(c => source.Any(p => !lookup.Find(c.Mapping.Transform(p, true))));
+        }
+        return candidates.Count switch
+        {
+            1 => candidates[0].Axes,
+            0 => throw new InvalidDataException("一致する軸がありません。--scale、--offset と基準メッシュを確認してください。"),
+            _ => throw new InvalidDataException("複数の軸で頂点が一致します。--axes で軸を指定するか --map で頂点を特定してください。")
+        };
+    }
+
     internal static List<VertexMorph> Map(ShapeSource source, Vector3[] pmx, Coordinates coordinates, float tolerance,
         string table = null, bool allowExtraVertices = false)
     {
@@ -17,8 +55,7 @@ internal static class VertexTransfer
         var offsets = keys.Select(key => new VertexMorph(source.MorphName(key), new())).ToList();
         var used = new bool[expected.Length];
         var assigned = new bool[pmx.Length];
-        double Distance(int i, int j) => Math.Max(Math.Abs((double)expected[i].X - pmx[j].X),
-            Math.Max(Math.Abs((double)expected[i].Y - pmx[j].Y), Math.Abs((double)expected[i].Z - pmx[j].Z)));
+        double Distance(int i, int j) => VertexIndex.Distance(expected[i], pmx[j]);
 
         foreach (var (i, j) in table == null ? Automatic() : Explicit(table))
         {
@@ -46,41 +83,17 @@ internal static class VertexTransfer
         {
             if (!allowExtraVertices && expected.Length != pmx.Length)
                 throw new InvalidDataException("頂点数が異なります。分割や別パーツを含む場合は --allow-extra-vertices または --map を指定してください。");
-            long Cell(float x)
-            {
-                var c = Math.Floor((double)x / tolerance);
-                if (Math.Abs(c) > 1e14) throw new InvalidDataException("座標値と許容差を確認してください。");
-                return (long)c;
-            }
-            var lookup = new Dictionary<(long, long, long), List<int>>();
-            for (var i = 0; i < expected.Length; i++)
-            {
-                var p = expected[i];
-                var cell = (Cell(p.X), Cell(p.Y), Cell(p.Z));
-                if (!lookup.TryGetValue(cell, out var indices)) lookup[cell] = indices = new List<int>();
-                if (indices.Count >= 128) throw new InvalidDataException("近接頂点が多いため --map が必要です。");
-                indices.Add(i);
-            }
+            var lookup = new VertexIndex(expected, tolerance, limitDensity: true);
             var nearby = new List<int>();
             for (var target = 0; target < pmx.Length; target++)
             {
-                var p = pmx[target];
-                long x = Cell(p.X), y = Cell(p.Y), z = Cell(p.Z);
-                nearby.Clear();
+                lookup.Find(pmx[target], nearby);
                 var nearest = -1;
                 var min = double.MaxValue;
-                for (var a = x - 1; a <= x + 1; a++)
-                for (var b = y - 1; b <= y + 1; b++)
-                for (var c = z - 1; c <= z + 1; c++)
+                foreach (var i in nearby)
                 {
-                    if (!lookup.TryGetValue((a, b, c), out var indices)) continue;
-                    foreach (var i in indices)
-                    {
-                        var distance = Distance(i, target);
-                        if (distance > tolerance) continue;
-                        nearby.Add(i);
-                        if (distance < min) (min, nearest) = (distance, i);
-                    }
+                    var distance = Distance(i, target);
+                    if (distance < min) (min, nearest) = (distance, i);
                 }
                 var available = -1;
                 foreach (var i in nearby)

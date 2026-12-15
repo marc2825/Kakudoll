@@ -15,7 +15,7 @@ internal static class Program
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
-        --axes と --scale は例です。実際のモデル変換に合わせて明示してください。
+        --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
         """;
 
     private static int Main(string[] args)
@@ -64,7 +64,13 @@ internal static class Program
         if (stem.IndexOfAny(['/', '\\', ':']) >= 0 || stem is "." or ".." || stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("--output はフォルダーを含まないファイル名で指定してください。");
         var file = Path.Combine(Path.GetDirectoryName(model)!, stem);
-        var coordinates = new Coordinates(Required("--axes"), Required("--scale"), options.GetValueOrDefault("--offset", "0,0,0"));
+        var axes = Required("--axes");
+        var scale = Required("--scale");
+        var offset = options.GetValueOrDefault("--offset", "0,0,0");
+        var tolerance = Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001"));
+        var table = options.GetValueOrDefault("--map");
+        var extra = options.ContainsKey("--allow-extra-vertices");
+        if (table != null && extra) throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
         var source = ShapeSource.Load(Required("--document"), Required("--mesh"), options.ContainsKey("--geometry-only"));
         if (source.SkippedTracks) Console.Error.WriteLine("外観トラックまたは法線の差分を省略して位置のみを変換します。");
         var pmx = new PmxModel(BinaryInput.Load(model, 512));
@@ -79,12 +85,16 @@ internal static class Program
         if (!pmx.MmdHeader)
             Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
                 "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
-        var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates,
-            Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001")), options.GetValueOrDefault("--map"),
-            options.ContainsKey("--allow-extra-vertices"));
+        if (axes == "auto")
+        {
+            axes = VertexTransfer.DetectAxes(source.Positions, pmx.Positions, scale, offset, tolerance, table);
+            Console.WriteLine($"頂点位置から軸を判定しました。--axes {axes}");
+        }
+        var coordinates = new Coordinates(axes, scale, offset);
+        var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates, tolerance, table, extra);
         var vmd = new VmdMotion(pmx.Name, options.TryGetValue("--motion", out var motion) ? BinaryInput.Load(motion, 256) : null);
         var samples = options.TryGetValue("--camera", out var camera)
-            ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(Required("--scale")), source.ViewFrame, options)
+            ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(scale), source.ViewFrame, options)
             : PoseSample.Load(Required("--poses"), source.ViewFrame);
         if (onlyMotion) pmx.RequireBaked(shapes);
         void Model(Stream output) => pmx.Write(output, shapes, forMmd, qdef);

@@ -11,6 +11,39 @@ public sealed class ModelTests
 {
     private static readonly Coordinates Identity = new("x,y,z", "1", "0,0,0");
 
+    /// <summary>平行移動と倍率を指定し、並べ替え・分割・別パーツがあっても全 48 通りを区別します。</summary>
+    [Test]
+    public void DetectMeshAxes()
+    {
+        Vector3[] input = [new(1, 3, 5), new(0, 2, 0), Vector3.Zero];
+        foreach (var choices in new[] { "xyz", "xzy", "yxz", "yzx", "zxy", "zyx" })
+        for (var mask = 0; mask < 8; mask++)
+        {
+            var axes = string.Join(",", choices.Select((c, i) => ((mask & (1 << i)) == 0 ? "" : "-") + c));
+            var manual = new Coordinates(axes, "10", "-3,5,1");
+            var pmx = input.Reverse().Select(p => manual.Transform(p, true) - new Vector3(.00001f))
+                .Append(Vector3.One).Append(manual.Transform(input[1], true)).ToArray();
+            Assert.That(VertexTransfer.DetectAxes(input, pmx, "10", "-3,5,1", .0001f), Is.EqualTo(axes));
+        }
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.DetectAxes(input, input[..2], "1", "0,0,0", .0001f));
+        Assert.Throws<ArgumentException>(() => VertexTransfer.DetectAxes(input, input, "1", "0,0,0", 0));
+    }
+
+    /// <summary>対称形では推測を避けます。対応表が軸を一意に決めるなら、その組を使えます。</summary>
+    [Test]
+    public void AxisDetectionWithExplicitPairs()
+    {
+        using var f = new ShapeFixture();
+        var pmx = ShapeFixture.Points.Reverse().Select(p => new Vector3(-p.Z, p.X, p.Y)).ToArray();
+        var map = Path.Combine(f.DirectoryName, "map.csv");
+        string Detect(string file) => VertexTransfer.DetectAxes(ShapeFixture.Points, pmx, "1", "0,0,0", .0001f, file);
+        Assert.That(Assert.Throws<InvalidDataException>(() => Detect(null)).Message, Does.Contain("複数"));
+        File.WriteAllText(map, "source,target\n0,3\n1,2\n2,1\n3,0\n");
+        Assert.That(Detect(map), Is.EqualTo("-z,x,y"));
+        File.WriteAllText(map, "source,target\n0,99\n");
+        Assert.Throws<InvalidDataException>(() => Detect(map));
+    }
+
     /// <summary>UTF-8 の全テキストを変換し、2.1 専用機能のないモデルを元から 2.0 の場合とバイト単位で比較します。</summary>
     [Test]
     public void MmdCompatibleCopy([Values] bool version21, [Values] bool utf8, [Values(1, 2, 4)] int width)

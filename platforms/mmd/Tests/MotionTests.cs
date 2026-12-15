@@ -30,7 +30,34 @@ public sealed class MotionTests
         File.WriteAllBytes(path, ExampleModel.Make(ShapeFixture.Points, true, extended: true));
         Assert.Throws<InvalidDataException>(() => Program.Run([..Args(path, "reject"), "--dry-run"]));
         Assert.Throws<InvalidDataException>(() => Program.Run(Args(path, "reject")));
+        foreach (var flag in new[] { "--keep-pmx-format", "--vmd-only" })
+            Assert.Throws<ArgumentException>(() => Program.Run([..Args(path, "reject"), "--qdef-as-bdef4", flag]));
         Assert.That(Directory.GetFiles(f.DirectoryName, "reject.*"), Is.Empty);
+    }
+
+    /// <summary>自動判定の曖昧な入力は出力しません。対応表で指定すると手動とバイト単位で同じになります。</summary>
+    [Test]
+    public void AxisSelectionAndDryRun()
+    {
+        using var f = new ShapeFixture();
+        var csv = Path.Combine(f.DirectoryName, "poses.csv");
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,0\n1,1,0\n");
+        var model = Path.Combine(f.DirectoryName, "input.pmx");
+        File.WriteAllBytes(model, ExampleModel.Make(ShapeFixture.Points));
+        var map = Path.Combine(f.DirectoryName, "map.csv");
+        File.WriteAllText(map, "source,target\n0,0\n1,1\n2,2\n3,3\n");
+        string[] Args(string axes, string stem) => ["--document", f.Json, "--mesh", f.Mesh, "--model", model,
+            "--poses", csv, "--scale", "1", "--axes", axes, "--output", stem];
+        var auto = Args("auto", "detected");
+        Assert.Throws<InvalidDataException>(() => Program.Run(auto));
+        Assert.Throws<ArgumentException>(() => Program.Run([..auto, "--map", map, "--allow-extra-vertices"]));
+        Program.Run([..auto, "--map", map, "--dry-run"]);
+        Assert.That(Directory.GetFiles(f.DirectoryName, "detected.*"), Is.Empty);
+        Program.Run([..auto, "--map", map]);
+        Program.Run(Args("x,y,z", "manual"));
+        byte[] Read(string name) => File.ReadAllBytes(Path.Combine(f.DirectoryName, name));
+        foreach (var ext in new[] { ".pmx", ".vmd" })
+            Assert.That(Read("detected" + ext), Is.EqualTo(Read("manual" + ext)));
     }
 
     /// <summary>頭部の回転と v0.5 の視点の枠を、指定した順に一度だけ適用します。</summary>
