@@ -21,13 +21,51 @@ const { PmxReader } = await import(new URL("pmxReader.js", base));
 const { VmdObject } = await import(new URL("vmdObject.js", base));
 const read = path => Uint8Array.from(readFileSync(path)).buffer;
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+// Independent analytic solution for ExampleMotion.Orbit + Movement. The root translates
+// with the camera target, so only head yaw, camera rotation and distance remain.
+function orbit(frame) {
+    const t = (60 - Math.abs(60 - frame)) / 60;
+    let u = t;
+    if (frame < 60) {
+        const bezier = (s, a, b) => 3 * s * (1 - s) * (a * (1 - s) + b * s) / 127 + s ** 3;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 48; i++) {
+            const s = (lo + hi) / 2;
+            if (bezier(s, 40, 87) < t) lo = s;
+            else hi = s;
+        }
+        u = bezier(lo, 0, 35);
+    }
+    const distance = 35 - 5 * t;
+    const azimuth = -.8 + 1.3 * u + (-.1 + .55 * t);
+    const elevation = -.20 + .40 * u;
+    const x = distance * Math.sin(azimuth) * Math.cos(elevation) - .1;
+    const y = distance * Math.sin(elevation) - .2;
+    const z = distance * Math.cos(azimuth) * Math.cos(elevation) - .3;
+    return [30 + Math.atan2(x, z) * 180 / Math.PI, Math.atan2(y, Math.hypot(x, z)) * 180 / Math.PI];
+}
+
 const keys = [0, 2, 3, 4, 5];
 for (const stem of stems) {
     const pmx = await PmxReader.ParseAsync(read(stem + ".pmx"));
     const vmd = VmdObject.ParseFromBuffer(read(stem + ".vmd"));
     assert.equal(pmx.morphs.length, 6);
     assert.equal(pmx.morphs[0].name, "元の表情");
-    assert.equal(vmd.morphKeyFrames.length, 121 * keys.length);
+    const moving = vmd.boneKeyFrames.length !== 0;
+    const original = moving ? 3 : 0;
+    if (moving) {
+        assert.equal(vmd.boneKeyFrames.length, 6);
+        assert.equal(vmd.boneKeyFrames.get(3).boneName, "頭");
+        assert.equal(pmx.bones[1].name, "頭");
+        assert.equal(pmx.rigidBodies.length, pmx.vertices.length === 7 ? 1 : 0);
+        for (let i = 0; i < original; i++) {
+            const sample = vmd.morphKeyFrames.get(i);
+            assert.equal(sample.morphName, "元の表情");
+            assert.equal(sample.frameNumber, 60 * i);
+            close(sample.weight, i === 1 ? .88 : .15);
+        }
+    }
+    assert.equal(vmd.morphKeyFrames.length, original + 121 * keys.length);
     for (const [idx, key] of keys.entries()) {
         const morph = pmx.morphs[idx + 1];
         assert.equal(morph.name, "KD_View_0" + key);
@@ -35,17 +73,17 @@ for (const stem of stems) {
         assert.deepEqual([...morph.indices], [0, 3]);
         [0.1 * (key + 1), 0.2, 0.3, -0.2, 0.4, 0].forEach((v, i) => close(morph.positions[i], v));
         for (let i = 0; i <= 120; i++) {
-            const sample = vmd.morphKeyFrames.get(i * keys.length + idx);
+            const sample = vmd.morphKeyFrames.get(original + i * keys.length + idx);
             assert.equal(sample.frameNumber, i);
             assert.equal(sample.morphName, morph.name);
-            const yaw = i * 3 - 180;
+            const [yaw, pitch] = moving ? orbit(i) : [i * 3 - 180, 30 * Math.sin(i * Math.PI / 60)];
             const col = key % 3;
             let wx = Math.max(0, 1 - Math.abs((col - 1) * 90 - yaw) / 90);
             if (Math.abs(yaw) > 90) {
                 const t = Math.max(0, (150 - Math.abs(yaw)) / 60);
                 wx = (col === (yaw > 0 ? 2 : 0)) ? t * t * (3 - 2 * t) : 0;
             }
-            const up = (1 + Math.sin(i * Math.PI / 60)) / 2;
+            const up = (1 + pitch / 30) / 2;
             close(sample.weight, wx * (key >= 3 ? up : 1 - up));
         }
     }

@@ -16,6 +16,11 @@ internal sealed class PmxModel
     private readonly List<int> textStarts = [];
     private readonly HashSet<string> requires21 = new();
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<PmxBone> bones = [];
+    private readonly HashSet<int> constrained = [];
+    private readonly List<(string Name, int Start, int Count)> boneMorphs = [];
+    private readonly List<string> groups = [];
+    internal IReadOnlyList<PmxBone> Bones => bones;
     private readonly Dictionary<string, (int Start, int Count)> generated = new(StringComparer.Ordinal);
 
     internal string Name { get; }
@@ -86,7 +91,7 @@ internal sealed class PmxModel
         }
         if (faces != 0) throw new InvalidDataException("材質ごとの三角形数が一致しません。");
 
-        for (var n = r.Count(26); n > 0; n--) Bone();
+        for (var n = r.Count(26, 1_000_000); n > 0; n--) Bone();
         morphStart = r.Position;
         morphCount = r.Count(14);
         for (var n = 0; n < morphCount; n++) Morph();
@@ -133,9 +138,14 @@ internal sealed class PmxModel
     private void Bone()
     {
         var r = input;
-        Text(); Text();
-        r.Take(16 + bone);
+        var name = Text(); Text();
+        var position = r.Vector();
+        var parent = r.Index(bone);
+        r.Take(4); // 変形階層
         var flags = r.UInt16();
+        bones.Add(new PmxBone(name, position, parent));
+        // 付与、固定軸、物理後、外部親。IK は実際に影響を受けるリンクを記録する。
+        if ((flags & 0x3700) != 0) constrained.Add(bones.Count - 1);
         r.Take((flags & 1) != 0 ? bone : 12);
         if ((flags & 0x300) != 0) r.Take(bone + 4);
         if ((flags & 0x400) != 0) r.Take(12);
@@ -145,7 +155,7 @@ internal sealed class PmxModel
         r.Take(bone + 8);
         for (var n = r.Count(bone + 1); n > 0; n--)
         {
-            r.Take(bone);
+            constrained.Add(r.Index(bone));
             r.Take(r.Byte() switch { 0 => 0, 1 => 24, _ => throw new InvalidDataException("IK の角度制限が不正です。") });
         }
     }
@@ -177,7 +187,32 @@ internal sealed class PmxModel
                 throw new InvalidDataException("Kakudoll のモーフが重複しています。");
             for (var k = count; k > 0; k--) { VertexIndex(); r.Take(size - vertex); }
         }
-        else r.Records(size);
+        else
+        {
+            var count = r.Count(size);
+            if (kind is 0 or 9) groups.Add(name);
+            if (kind == 2) boneMorphs.Add((name, r.Position, count));
+            r.Take(count * size);
+        }
+    }
+
+    internal void CheckHeadChain(HashSet<int> chain, VmdMotion motion)
+    {
+        if (constrained.Overlaps(chain)) throw new InvalidDataException(
+            "頭部の親子関係に IK、付与、固定軸、外部親または物理の影響があります。--head-poses または --poses を使ってください。");
+        var viaGroup = groups.Any(motion.UsesMorph);
+        foreach (var (name, start, count) in boneMorphs)
+        {
+            if (!viaGroup && !motion.UsesMorph(name)) continue;
+            var r = new BinaryInput(data);
+            r.Take(start);
+            for (var i = 0; i < count; i++)
+            {
+                if (chain.Contains(r.Index(bone))) throw new InvalidDataException(
+                    "頭部にボーンモーフが影響する可能性があります。--head-poses または --poses を使ってください。");
+                r.Take(28);
+            }
+        }
     }
 
     // 再ベイクではモーフの名前だけで判断せず、全頂点の対応と位置差分も確かめる。
@@ -200,7 +235,10 @@ internal sealed class PmxModel
         var r = input;
         for (var n = r.Count(69 + bone); n > 0; n--)
         {
-            Text(); Text(); r.Take(bone + 61);
+            Text(); Text();
+            var target = r.Index(bone);
+            r.Take(60);
+            if (r.Byte() != 0) constrained.Add(target);
         }
         for (var n = r.Count(105 + 2 * rigid); n > 0; n--)
         {

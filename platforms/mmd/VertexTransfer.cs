@@ -7,8 +7,10 @@ namespace Kakudoll.Mmd;
 internal static class VertexTransfer
 {
     internal static List<VertexMorph> Map(ShapeSource source, Vector3[] pmx, Coordinates coordinates, float tolerance,
-        string table = null)
+        string table = null, bool allowExtraVertices = false)
     {
+        if (table != null && allowExtraVertices)
+            throw new ArgumentException("--map と --allow-extra-vertices は同時に指定できません。");
         if (!(tolerance > 0) || !float.IsFinite(tolerance)) throw new ArgumentException("--tolerance は正の有限値です。");
         var expected = source.Positions.Select(p => coordinates.Transform(p, true)).ToArray();
         var keys = source.MorphKeys.ToArray();
@@ -35,15 +37,15 @@ internal static class VertexTransfer
             }
         }
         for (var i = 0; i < expected.Length; i++)
-            if (!used[i] && keys.Any(k => source.Deltas(k)[i] != Vector3.Zero))
-                throw new InvalidDataException($"補正対象の頂点 {i} が頂点表にありません。");
+            if (!used[i] && (allowExtraVertices || keys.Any(k => source.Deltas(k)[i] != Vector3.Zero)))
+                throw new InvalidDataException($"基準頂点 {i} に対応する PMX 頂点がありません。");
         foreach (var shape in offsets) shape.Offsets.Sort((a, b) => a.Index.CompareTo(b.Index));
         return offsets;
 
         IEnumerable<(int, int)> Automatic()
         {
-            if (expected.Length != pmx.Length)
-                throw new InvalidDataException("頂点数が異なります。分割や別パーツを含む場合は --map を指定してください。");
+            if (!allowExtraVertices && expected.Length != pmx.Length)
+                throw new InvalidDataException("頂点数が異なります。分割や別パーツを含む場合は --allow-extra-vertices または --map を指定してください。");
             long Cell(float x)
             {
                 var c = Math.Floor((double)x / tolerance);
@@ -75,8 +77,15 @@ internal static class VertexTransfer
                         if (first < 0) first = i;
                         else if (keys.Any(k => source.Deltas(k)[first] != source.Deltas(k)[i]))
                             throw new InvalidDataException($"PMX 頂点 {target} の候補によって差分が異なります。--map が必要です。");
+                        // 同じ位置で全キーの差分が等しい基準頂点は、結合されていても同じ結果になる。
+                        if (allowExtraVertices) used[i] = true;
                         if (!used[i] && available < 0) available = i;
                     }
+                }
+                if (allowExtraVertices)
+                {
+                    if (first >= 0) yield return (first, target);
+                    continue;
                 }
                 if (available < 0)
                     throw new InvalidDataException($"PMX 頂点 {target} を特定できません。軸・倍率・原点または --map を確認してください。");

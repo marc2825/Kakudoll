@@ -12,5 +12,6 @@
     <ProjectReference Include="../Kakudoll.Mmd.csproj" />
     <Compile Include="../../shared/TestShapes/ShapeFixture.cs" />
     <Compile Include="../Example/ExampleModel.cs" />
+    <Compile Include="../Example/ExampleMotion.cs" />
   </ItemGroup>
 </Project>

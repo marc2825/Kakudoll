@@ -15,11 +15,29 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 
 `artifacts/mmd-example/result.pmx` と `result.vmd` ができます。PMX は四隅を動かすための小さな合成モデルです。元の表情が 1 つ、追加モーフが 5 つあります。空のキーは補間にだけ参加します。MMD で出力 PMX を開き、そのモデルを選んで VMD を読み込みます。0～120 フレームで、補正範囲の外で元の形に戻ることを確認します。例ではカメラそのものは動かさず、視点を変えた場合のモーフの変化を確認できます。
 
+### カメラ VMD から自動で計算する
+
+上の Example で作成した `tracking.pmx` には「センター」と「頭」があります。モデルのモーションとカメラから毎フレームの視点を計算できます。
+
+```sh
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/tracking.pmx --camera artifacts/mmd-example/camera.vmd --motion artifacts/mmd-example/motion.vmd --axes x,y,-z --scale 10 --offset 0,10,0 --output tracking-new
+```
+
+1. MMD で `tracking-new.pmx` を開き、モデルを選んで **0 フレーム** で `tracking-new.vmd` を読み込みます。元の表情とボーンのキーもこのファイルに入っています。
+2. カメラ・照明・アクセサリに切り替えて **もう一度 0 フレーム** に合わせ、入力に使った `camera.vmd` を読み込みます。途中のフレームで読み込むと、その位置から動きが始まります。
+3. 0～120 フレームを再生します。60 フレームでは元の表情が 0.8800、カメラの距離が 30.00 になります。物理演算も試す場合は入力を `physics.pmx` に変更し、`--allow-extra-vertices --output physics-new` を指定します。右側の三角形だけに剛体が付いています。
+
+撮り直すときは生成済み PMX を使えます。次の例ではカメラの回転をなくし、モデル用の `retake-new.vmd` だけを作ります。新しいシーンに同じ `tracking-new.pmx` を開き、`retake-new.vmd` と `camera-front.vmd` を上の順序で読み込んでください。
+
+```sh
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/tracking-new.pmx --camera artifacts/mmd-example/camera-front.vmd --motion artifacts/mmd-example/motion.vmd --axes x,y,-z --scale 10 --offset 0,10,0 --vmd-only --output retake-new
+```
+
 ## 自分のモデルで使う
 
 1. [Unity から基準メッシュを書き出す](../shared/README.md)手順で `.kdmesh`、`.vlat.json`、対応する `.vlat.bin` を用意します。変換を許可された同じモデルの PMX も必要です。
 2. 座標と頂点対応を指定し、最初は `--dry-run` で検査します。単位倍率・軸の向きは変換に使用したツールの設定で変わります。例の値は合成データ専用です。
-3. 頭部に対する視点を、映像のフレームごとに CSV で用意します。既存の表情などを一緒に使う場合は `--motion 元のモーション.vmd` を付けます。
+3. 視点入力を `--camera` と `--poses` から 1 つ選びます。既存の表情やボーンの動きには `--motion 元のモーション.vmd` を付けます。
 4. `--dry-run` を外し、`--output` に未使用の名前を指定します。テクスチャの相対パスを保つため元 PMX と同じ場所に出力します。既存の PMX、VMD、素材は上書きしません。
 5. カメラや頭の動きだけを変えた場合は `--model` に **変換済み** PMX を指定し、`--vmd-only` を追加します。頂点モーフの差分まで照合して新しい VMD だけを作ります。既存モーションを併用するときは、追加モーフを含まない元の VMD を使います。
 
@@ -29,18 +47,30 @@ dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vla
 | `--model` | PMX。2.0 と 2.1、UTF-16LE と UTF-8、1・2・4 バイトの番号に対応 |
 | `--keep-pmx-format` | ほかのソフト用に PMX バージョンと文字コードを維持する。2.1 や UTF-8 のまま出力したファイルで `--vmd-only` を使う場合も指定する |
 | `--poses` | 下記の視点 CSV へのパス |
+| `--camera` | MMD で保存したカメラ VMD 0002。モデルの VMD とは別ファイル |
+| `--head-bone` | 自動で姿勢を求める PMX のボーン名。既定は `頭`。日本語名を指定する |
+| `--head-position` | 頭を固定するときの MMD ワールド座標 `x,y,z`。回転は恒等。ボーンの動きは計算に使わない |
+| `--head-poses` | 物理や IK の計算後の頭部姿勢を記録した CSV |
+| `--first-frame` / `--last-frame` | カメラ入力時にベイクする区間。両端を含む。既定は 0 からカメラと頭部の親子関係の最終キーのうち遅い方まで |
 | `--axes` | PMX の X,Y,Z の順に Unity の元の軸を符号付きで指定。例の `x,y,-z` は Z だけ反転 |
 | `--scale` | メッシュの座標と差分に掛ける正の倍率 |
 | `--offset` | 軸と倍率を反映した位置に足す PMX 座標。既定は `0,0,0`。差分には足さない |
 | `--tolerance` | 照合する PMX 座標の許容差。各軸で既定 0.0001。大きくすると誤対応の可能性がある |
 | `--map` | 任意の頂点対応 CSV。見出しは `source,target`。両方とも 0 起点の番号 |
+| `--allow-extra-vertices` | 対象パーツの全頂点を照合し、同じ位置の分割先も自動で補正。PMX 側だけにある位置の頂点を動かさない。`--map` とは併用不可 |
 | `--motion` | 同じモデル名の VMD 0002。既存のボーン・モーフ・カメラ・照明・影・表示／IK のバイト列を保持 |
 | `--geometry-only` | 文書に外観や法線差分が含まれるとき、位置だけを扱うことを明示 |
 | `--output` | 拡張子とフォルダーを含まない新しい名前 |
 
 QDEF、頂点カラー・点・線描画、フリップ・インパルスモーフ、拡張ジョイント、ソフトボディがあるときは、2.0 で表現できない項目を報告して中止します。元の機能を保つ必要がある場合は 2.1 対応のソフトと `--keep-pmx-format` を組み合わせてください。
 
-頂点数が等しく、差分が一意に決まる場合は、入力と PMX の並びが違っても近接する座標を照合します。別パーツを含むモデル、分割頂点、同じ位置で差分が異なる頂点には `--map` を使います。1 つの元頂点を複数行に指定すると分割先すべてに差分を配ります。複数の元頂点を 1 つの出力に割り当てたり、補正対象を省略したりすることはできません。表の各組の座標も照合します。縮尺の不一致や、符号付きの軸入れ替えで表せない回転はモデル側で解決してください。
+頂点数が等しく、差分が一意に決まる場合は、入力と PMX の並びが違っても近接する座標を照合します。顔と体を結合したモデルや UV 分割には `--allow-extra-vertices` を使えます。位置が重なる別パーツも動くため、同じ位置の頂点を区別するときは `--map` を使ってください。1 つの元頂点を複数行に指定すると分割先すべてに差分を配ります。複数の元頂点を 1 つの出力に割り当てたり、補正対象を省略したりすることはできません。表の各組の座標も照合します。縮尺の不一致や、符号付きの軸入れ替えで表せない回転はモデル側で解決してください。
+
+## カメラと頭の位置
+
+`--camera` ではカメラの注視点 XYZ、回転、距離を到着キーの Bézier 曲線ごとに補間します。回転は複数回転を保持し、平行投影では視線の向きを使います。モデルは頭と祖先ボーンの移動・回転から順運動学でワールド姿勢を求めます。モーションがない場合は初期姿勢です。MMD の頭部の正面を −Z、上を +Y として、視点を `--scale` で割って Unity のメートルに戻し、文書の `viewFrame` を適用します。`--axes` と `--offset` はメッシュ変換専用です。
+
+頭または親に IK リンク・付与・固定軸・外部親・物理後変形・動的剛体がある場合や、ボーンモーフの影響が考えられる場合は推定を中止します。`--head-poses` に `frame,headX,headY,headZ,qx,qy,qz,qw` の見出しと、MMD ワールド座標の頭部原点・ローカルからワールドへの単位クォータニオンを指定できます。指定区間の全フレームが必要です。姿勢の実測値を使う場合や `--head-position` で固定する場合も、モデルの `--motion` は出力に保持します。頭部の指定方法は 1 つだけ選んでください。カメラの外部親やモデルの配置変更がある場合は、下記の最終角度を指定する方法が確実です。
 
 ## 視点 CSV
 
@@ -52,7 +82,7 @@ QDEF、頂点カラー・点・線描画、フリップ・インパルスモー�
 | `frame,x,y,z` | 頭部ローカルのカメラ位置。Unity の軸・メートルで指定 |
 | `frame,cameraX,cameraY,cameraZ,headX,headY,headZ,qx,qy,qz,qw` | 共通ワールドのカメラ位置、頭の原点、頭部ローカルからワールドへの単位クォータニオン。Unity の軸・メートルで指定 |
 
-位置を使う場合は文書の `viewFrame` も適用します。メッシュの `--axes` や `--scale` は CSV に適用しません。VMD のモーフ補間は直線なので、毎フレーム、ゼロを含めて VLat.Core で求めた値を書きます。元のモーションから IK や物理の効いた頭の姿勢を推定する処理は含みません。
+位置を使う場合は文書の `viewFrame` も適用します。メッシュの `--axes` や `--scale` は `--poses` には適用しません。VMD のモーフ補間は直線なので、毎フレーム、ゼロを含めて VLat.Core で求めた値を書きます。
 
 ## 制限と検証
 
@@ -65,11 +95,20 @@ dotnet test platforms/mmd/Tests
 
 2026-12-16、MikuMikuDance 9.32 x64 で合成モデルの PMX 2.0・UTF-16LE と PMX 2.1・UTF-8 を入力にした両方の変換結果を検証しました。0～120 フレームの 5 モーフ、各 605 件が VMD と一致しました（表示は小数 4 桁、最大絶対差 0.000050 未満）。0・30・60・90・120 フレームで本体から出力した画像も、入力形式の違う 2 組で一致しました。実モデル全般の互換性は未確認です。
 
+同じ本体でカメラ・頭と親の動き・既存表情を合わせ、次の結果を確認しました。
+
+| 試験 | 結果 |
+|---|---|
+| カメラの補間 | 121 フレームで本体の表示と比較。位置と距離の差は 0.005 MMD 単位以内、角度は 0.064° 以内。0・15・30・60・90・120 フレームの 640×360 画像で、別計算の投影位置とプレート四隅の画素の距離は 2.27 px 以内 |
+| 既存表情と別パーツの物理演算 | 右側の三角形が落下することを確認。剛体の有無で補正と元の表情の表示値が全 726 件一致。頭部自体に物理がかかる場合は実測値が必要 |
+| PMM 保存と再読込 | 別プロセスでカメラ 121 フレーム、表情と補正 726 件、カメラ画像 6 枚が一致 |
+| `--vmd-only` の撮り直し | 同じ PMX を使ってカメラの回転を変更。補正 605 件中 435 件の表示値が変わり、元の表情は全 121 フレームで同じ値を保持 |
+
 追加の独立検証には Node.js 24 と別の一時フォルダーを使えます。例で作った PMX と VMD の頂点差分と全 605 キーを読み直します。2.1 の入力では `demo21.pmx` を指定し、出力名も変えます。
 
 ```sh
 npm install --prefix artifacts/mmd-reader --ignore-scripts --no-audit --no-fund babylon-mmd@1.3.0 @babylonjs/core
-node platforms/mmd/Tests/verify_example.mjs artifacts/mmd-reader/node_modules artifacts/mmd-example/result
+node platforms/mmd/Tests/verify_example.mjs artifacts/mmd-reader/node_modules artifacts/mmd-example/result artifacts/mmd-example/tracking-new
 ```
 
 形式は [PMX のフィールド構成](https://gist.github.com/felixjones/f8a06bd48f9da9a4539f)、[VMD のフィールド構成](https://github.com/dskjal/OpenMMD/blob/main/docs/specification/vmd-specification.md)を参照しました。独立検証に使用する [babylon-mmd](https://github.com/noname0310/babylon-mmd) は変換ツールには同梱していません。

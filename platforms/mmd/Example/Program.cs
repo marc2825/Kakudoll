@@ -15,6 +15,13 @@ foreach (var path in Directory.GetFiles(source.DirectoryName))
 var points = ShapeFixture.Points.Select(p => new Vector3(p.X * 10, 10 + p.Y * 10, -p.Z * 10)).ToArray();
 File.WriteAllBytes(Path.Combine(directory, "demo.pmx"), ExampleModel.Make(points));
 File.WriteAllBytes(Path.Combine(directory, "demo21.pmx"), ExampleModel.Make(points, true, 2));
+File.WriteAllBytes(Path.Combine(directory, "tracking.pmx"), ExampleModel.Make(points, withHead: true));
+File.WriteAllBytes(Path.Combine(directory, "physics.pmx"), ExampleModel.Make(points, withPhysics: true));
+File.WriteAllText(Path.Combine(directory, "physics.csv"), "source,target\n0,0\n1,1\n2,2\n3,3\n");
+File.WriteAllBytes(Path.Combine(directory, "camera.vmd"), ExampleMotion.Camera(ExampleMotion.Orbit));
+var follow = ExampleMotion.Orbit.Select(key => key with { Rotation = Vector3.Zero }).ToArray();
+File.WriteAllBytes(Path.Combine(directory, "camera-front.vmd"), ExampleMotion.Camera(follow));
+File.WriteAllBytes(Path.Combine(directory, "motion.vmd"), ExampleMotion.Model(ExampleMotion.Movement, true));
 using var poses = new StreamWriter(Path.Combine(directory, "views.csv"));
 poses.WriteLine("frame,yaw,pitch");
 for (var i = 0; i <= 120; i++)

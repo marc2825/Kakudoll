@@ -109,6 +109,23 @@ public sealed class ModelTests
         Assert.Throws<ArgumentException>(() => new Coordinates("y,x,y", "10", "0,0,0"));
     }
 
+    /// <summary>別パーツはそのまま残し、同じ座標の分割先に同じ差分を配ります。</summary>
+    [Test]
+    public void CombinedTargetRequiresOptIn()
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        Vector3[] pmx = [Vector3.One, ..ShapeFixture.Points, ShapeFixture.Points[0]];
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f));
+        var result = VertexTransfer.Map(source, pmx, Identity, .0001f, allowExtraVertices: true);
+        Assert.That(result[0].Offsets.Select(x => x.Index), Is.EqualTo(new[] { 1, 4, 5 }));
+        Assert.That(result[0].Offsets[0].Offset, Is.EqualTo(result[0].Offsets[2].Offset));
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, 10, allowExtraVertices: true));
+        Assert.Throws<ArgumentException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, "map", true));
+        pmx[2] = new Vector3(5);
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, allowExtraVertices: true));
+    }
+
     /// <summary>UV 分割は明示し、重複した出力、誤った位置、未対応の補正頂点を拒否します。</summary>
     [Test]
     public void SplitAndInvalidMapping()

@@ -11,6 +11,9 @@ internal sealed class VmdMotion
     private readonly byte[] data;
     private readonly int morphStart, morphEnd, oldCount;
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> activeMorphs = new(StringComparer.Ordinal);
+
+    internal bool UsesMorph(string name) => activeMorphs.Contains(name);
 
     internal VmdMotion(string name, byte[] existing = null)
     {
@@ -24,19 +27,31 @@ internal sealed class VmdMotion
         }
         else data = existing;
         var r = new BinaryInput(data);
-        if (ReadField(r.Take(30)) != Magic) throw new InvalidDataException("VMD 0002 のみ対応します。");
-        if (ReadField(r.Take(20)) != ReadField(model))
+        if (ReadHeader(r) != ReadField(model))
             throw new InvalidDataException("既存 VMD のモデル名が PMX と一致しません。");
         r.Records(111); // ボーン
         morphStart = r.Position;
         oldCount = r.Count(23);
         for (var i = 0; i < oldCount; i++)
         {
-            names.Add(ReadField(r.Take(15)));
-            r.Int32(); r.Floating();
+            var morph = ReadField(r.Take(15));
+            names.Add(morph);
+            r.Int32();
+            if (r.Floating() != 0) activeMorphs.Add(morph);
         }
         morphEnd = r.Position;
         if (r.Remaining > 0) r.Records(61); // カメラ
+        ReadTail(r);
+    }
+
+    internal static string ReadHeader(BinaryInput r)
+    {
+        if (ReadField(r.Take(30)) != Magic) throw new InvalidDataException("VMD 0002 のみ対応します。");
+        return ReadField(r.Take(20));
+    }
+
+    internal static void ReadTail(BinaryInput r)
+    {
         if (r.Remaining > 0) r.Records(28); // 照明
         if (r.Remaining > 0) r.Records(9);  // セルフシャドウ
         if (r.Remaining > 0)
@@ -47,6 +62,16 @@ internal sealed class VmdMotion
             }
         r.End();
     }
+
+    // 関係するボーンのキーだけを展開するため、元データへの読み取り専用カーソルを返す。
+    internal BinaryInput OpenBones()
+    {
+        var r = new BinaryInput(data);
+        r.Take(50);
+        return r;
+    }
+
+    internal static string BoneName(string name) => ReadField(Field(name, 15));
 
     internal static string ReadField(ReadOnlySpan<byte> bytes)
     {

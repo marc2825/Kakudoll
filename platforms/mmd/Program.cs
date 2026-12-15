@@ -7,10 +7,12 @@ internal static class Program
     private const string Help = """
         Kakudoll MMD  |  PMX 2.0 / 2.1 + VMD 0002
         dotnet run --project platforms/mmd -- --document face.vlat.json --mesh source.kdmesh
-          --model original.pmx --poses views.csv --axes x,y,z --scale 1 --output result
-          [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv] [--motion base.vmd]
+          --model original.pmx (--poses views.csv | --camera camera.vmd) --axes x,y,z --scale 1 --output result
+          [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
+          [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
           [--geometry-only] [--dry-run] [--vmd-only] [--keep-pmx-format]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
+        --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
         --axes と --scale は例です。実際のモデル変換に合わせて明示してください。
         """;
@@ -30,21 +32,29 @@ internal static class Program
     internal static void Run(string[] args)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        string[] headOptions = ["--head-bone", "--head-position", "--head-poses"];
+        string[] cameraOptions = [..headOptions, "--first-frame", "--last-frame"];
         for (var i = 0; i < args.Length; i++)
         {
             var key = args[i];
-            if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--output" or "--axes" or
-                "--scale" or "--offset" or "--map" or "--motion" or "--tolerance" or "--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format"))
-                throw new ArgumentException("不明な引数です。" + key);
             var value = "";
-            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format"))
+            if (key is not ("--geometry-only" or "--dry-run" or "--vmd-only" or "--keep-pmx-format" or "--allow-extra-vertices"))
             {
+                if (key is not ("--document" or "--mesh" or "--model" or "--poses" or "--camera" or "--output" or
+                    "--axes" or "--scale" or "--offset" or "--map" or "--motion" or "--tolerance") && !cameraOptions.Contains(key))
+                    throw new ArgumentException("不明な引数です。" + key);
                 if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
                     throw new ArgumentException(key + " の値が必要です。");
                 value = args[i];
             }
             if (!options.TryAdd(key, value)) throw new ArgumentException("引数が重複しています。" + key);
         }
+        if (options.ContainsKey("--poses") == options.ContainsKey("--camera"))
+            throw new ArgumentException("--poses と --camera のいずれか 1 つを指定してください。");
+        if (options.ContainsKey("--poses") && cameraOptions.Any(options.ContainsKey))
+            throw new ArgumentException("頭部・フレーム範囲の指定には --camera が必要です。");
+        if (headOptions.Count(options.ContainsKey) > 1)
+            throw new ArgumentException("--head-bone、--head-position、--head-poses は同時に指定できません。");
         string Required(string key) => options.TryGetValue(key, out var value) ? value :
             throw new ArgumentException(key + " が必要です。--help で指定方法を確認してください。");
         var model = Path.GetFullPath(Required("--model"));
@@ -63,9 +73,12 @@ internal static class Program
             Console.WriteLine(forMmd ? "複製は PMX 2.0 / UTF-16 で出力します。" :
                 "入力形式を保ちます。この形式は MikuMikuDance 9.32 では開けません。");
         var shapes = VertexTransfer.Map(source, pmx.Positions, coordinates,
-            Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001")), options.GetValueOrDefault("--map"));
-        var samples = PoseSample.Load(Required("--poses"), source.ViewFrame);
+            Coordinates.Number(options.GetValueOrDefault("--tolerance", "0.0001")), options.GetValueOrDefault("--map"),
+            options.ContainsKey("--allow-extra-vertices"));
         var vmd = new VmdMotion(pmx.Name, options.TryGetValue("--motion", out var motion) ? BinaryInput.Load(motion, 256) : null);
+        var samples = options.TryGetValue("--camera", out var camera)
+            ? new CameraMotion(BinaryInput.Load(camera, 256)).Sample(pmx, vmd, Coordinates.Number(Required("--scale")), source.ViewFrame, options)
+            : PoseSample.Load(Required("--poses"), source.ViewFrame);
         if (onlyMotion) pmx.RequireBaked(shapes);
         void Model(Stream output) => pmx.Write(output, shapes, forMmd);
         void Motion(Stream output) => vmd.Write(output, source, samples);
