@@ -621,7 +621,12 @@ bool FKakudollMeshTest::RunTest(const FString& Parameters)
     Mesh->SetForcedLOD(1);
     TStrongObjectPtr<UKakudollComponent> Driver(NewObject<UKakudollComponent>());
     Driver->Profile = Profile.Get();
+    TestFalse(TEXT("No GPU morph settings without a target"), Driver->IsGpuMorphRenderingConfigured());
+    TestFalse(TEXT("No skin cache override without a target"), Driver->TryEnableSkinCacheForTarget());
     Driver->TargetMesh = Mesh.Get();
+    const auto InitialUsage = Mesh->SkinCacheUsage;
+    TestFalse(TEXT("No override on an unregistered mesh"), Driver->TryEnableSkinCacheForTarget());
+    TestTrue(TEXT("Preserve unregistered mesh settings"), Mesh->SkinCacheUsage == InitialUsage);
     const FName Expression(TEXT("UnrelatedExpression"));
     Mesh->SetMorphTarget(Expression, .4f);
     Mesh->SetMorphTarget(Name, .2f);

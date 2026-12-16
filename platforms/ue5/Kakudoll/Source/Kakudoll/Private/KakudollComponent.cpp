@@ -5,8 +5,10 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkinnedAssetCommon.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogKakudoll, Log, All);
@@ -29,6 +31,48 @@ bool UKakudollComponent::IsSkinCacheAllowed() const
     const USkeletalMeshComponent* Mesh = ResolveTarget();
     return IsValid(Mesh) && Mesh->GetSkeletalMeshAsset() &&
         Mesh->IsSkinCacheAllowed(FMath::Max(0, Mesh->GetPredictedLODLevel()));
+}
+
+static bool HasGpuMorphSettings(const USkeletalMeshComponent* Mesh)
+{
+    if (!IsValid(Mesh) || !IsValid(Mesh->GetSkeletalMeshAsset()) || Mesh->bDisableMorphTarget ||
+        Mesh->ShouldCPUSkin() || !IsValid(Mesh->GetWorld()) || Mesh->GetWorld()->GetFeatureLevel() < ERHIFeatureLevel::SM5)
+        return false;
+
+    static const IConsoleVariable* Enable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MorphTarget.Enable"));
+    static const IConsoleVariable* Mode = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MorphTarget.Mode"));
+    return Enable && Enable->GetInt() != 0 && Mode && Mode->GetInt() != 0;
+}
+
+bool UKakudollComponent::IsGpuMorphRenderingConfigured() const
+{
+    return HasGpuMorphSettings(ResolveTarget());
+}
+
+bool UKakudollComponent::TryEnableSkinCacheForTarget()
+{
+    USkeletalMeshComponent* Mesh = ResolveTarget();
+    if (!HasGpuMorphSettings(Mesh) || !Mesh->IsRegistered() || !Mesh->GetWorld()->IsGameWorld() ||
+        Mesh->IsRunningParallelEvaluation() || Mesh->GetSkeletalMeshAsset()->IsCompiling())
+        return false;
+
+    const int32 NumLODs = Mesh->GetSkeletalMeshAsset()->GetLODNum();
+    if (NumLODs <= 0) return false;
+    const TArray<ESkinCacheUsage> Previous = Mesh->SkinCacheUsage;
+    for (int32 LODIndex = 0; LODIndex < NumLODs; ++LODIndex)
+    {
+        if (Mesh->IsSkinCacheAllowed(LODIndex)) continue;
+        while (Mesh->SkinCacheUsage.Num() <= LODIndex) Mesh->SkinCacheUsage.Add(ESkinCacheUsage::Auto);
+        Mesh->SkinCacheUsage[LODIndex] = ESkinCacheUsage::Enabled;
+        // プロジェクトで無効、または Mesh Deformer が使用中の LOD は上書きできない。
+        if (!Mesh->IsSkinCacheAllowed(LODIndex))
+        {
+            Mesh->SkinCacheUsage = Previous;
+            return false;
+        }
+    }
+    if (Previous != Mesh->SkinCacheUsage) Mesh->MarkRenderStateDirty();
+    return true;
 }
 
 void UKakudollComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
@@ -124,11 +168,20 @@ void UKakudollComponent::UpdateVisibleWeights()
             Mesh->ActiveMorphTargets, Mesh->MorphTargetWeights);
         Mesh->MarkRenderDynamicDataDirty();
 #if !UE_BUILD_SHIPPING
-        if (!bReportedSkinCache && GetWorld() && GetWorld()->IsGameWorld() && !IsSkinCacheAllowed())
+        if (WarnedMesh.Get() != Mesh && GetWorld() && GetWorld()->IsGameWorld())
         {
-            bReportedSkinCache = true;
-            UE_LOG(LogKakudoll, Warning, TEXT("%s: Compute Skin Cache が無効です。UE 5.8 / D3D11 では初回のモーフ変化が 1 フレーム遅れることがあります。Project Settings の Support Compute Skin Cache と LOD の Skin Cache Usage を確認してください。"),
-                *GetNameSafe(Mesh));
+            if (!HasGpuMorphSettings(Mesh))
+            {
+                WarnedMesh = Mesh;
+                UE_LOG(LogKakudoll, Warning, TEXT("%s で GPU モーフが無効です。Win64 のパッケージでは補正が表示されない場合があります。Disable Morph Target、CPU Skinning、r.MorphTarget.Enable と r.MorphTarget.Mode を確認してください。"),
+                    *GetNameSafe(Mesh));
+            }
+            else if (!Mesh->IsSkinCacheAllowed(FMath::Max(0, Mesh->GetPredictedLODLevel())))
+            {
+                WarnedMesh = Mesh;
+                UE_LOG(LogKakudoll, Warning, TEXT("%s で Compute Skin Cache が無効です。UE 5.8 / D3D11 では各 LOD で初回のモーフ変化が 1 フレーム遅れることがあります。Support Compute Skin Cache と Skin Cache Usage を確認してください。"),
+                    *GetNameSafe(Mesh));
+            }
         }
 #endif
     }

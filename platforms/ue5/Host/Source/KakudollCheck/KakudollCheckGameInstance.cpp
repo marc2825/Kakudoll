@@ -5,6 +5,7 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkinnedAssetCommon.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -23,6 +24,8 @@ void UKakudollCheckGameInstance::OnStart()
 {
     Super::OnStart();
     if (!FParse::Param(FCommandLine::Get(), TEXT("KakudollCheckRuntime"))) return;
+    FParse::Value(FCommandLine::Get(), TEXT("KakudollCycles="), Cycles);
+    if (Cycles < 1 || Cycles > 1000) return Finish(false, TEXT("invalid cycle count"));
     USkeletalMesh* Asset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/KakudollChecks/KD_Mesh.KD_Mesh"));
     UKakudollProfile* Profile = LoadObject<UKakudollProfile>(nullptr, TEXT("/Game/KakudollChecks/KD_Profile.KD_Profile"));
     const bool bLocal = FParse::Param(FCommandLine::Get(), TEXT("KakudollCheckLocal"));
@@ -79,6 +82,7 @@ void UKakudollCheckGameInstance::OnStart()
         Follower->SetCastShadow(false);
         Follower->SetVisibleInSceneCaptureOnly(true);
         Follower->SetForcedLOD(1);
+        Follower->SkinCacheUsage = {ESkinCacheUsage::Disabled, ESkinCacheUsage::Auto, ESkinCacheUsage::Disabled};
         Follower->RegisterComponent();
         Follower->SetLeaderPoseComponent(Mesh);
         Secondary = NewObject<UKakudollComponent>(Owner);
@@ -92,6 +96,30 @@ void UKakudollCheckGameInstance::OnStart()
         Secondary->ViewCapture->RegisterComponent();
         Secondary->ViewCapture->SetWorldLocation(Driver->ViewCamera->GetComponentLocation());
         Secondary->RegisterComponent();
+
+        // 撮影用だけ無効な LOD を作り、明示的な有効化で本体やアセットが変わらないことを確認する。
+        const TArray<ESkinCacheUsage> MainUsage = Mesh->SkinCacheUsage;
+        const TArray<ESkinCacheUsage> Before = Follower->SkinCacheUsage;
+        Follower->bDisableMorphTarget = true;
+        if (Secondary->IsGpuMorphRenderingConfigured() || Secondary->TryEnableSkinCacheForTarget() ||
+            Follower->SkinCacheUsage != Before)
+            return Finish(false, TEXT("disabled morph rendering guard"));
+        Follower->bDisableMorphTarget = false;
+        if (!Secondary->IsGpuMorphRenderingConfigured() || !Driver->IsSkinCacheAllowed())
+        {
+            if (Secondary->TryEnableSkinCacheForTarget() || Follower->SkinCacheUsage != Before ||
+                Mesh->SkinCacheUsage != MainUsage)
+                return Finish(false, TEXT("unsupported settings were modified"));
+            return Finish(false, TEXT("GPU morph or Compute Skin Cache unavailable, settings preserved"));
+        }
+        if (Follower->IsSkinCacheAllowed(0) || !Follower->IsSkinCacheAllowed(1) || Follower->IsSkinCacheAllowed(2))
+            return Finish(false, TEXT("skin cache test setup"));
+        if (!Secondary->TryEnableSkinCacheForTarget() || !Secondary->TryEnableSkinCacheForTarget() ||
+            Follower->SkinCacheUsage.Num() != 3 || Follower->SkinCacheUsage[0] != ESkinCacheUsage::Enabled ||
+            Follower->SkinCacheUsage[1] != ESkinCacheUsage::Auto || Follower->SkinCacheUsage[2] != ESkinCacheUsage::Enabled ||
+            Mesh->SkinCacheUsage != MainUsage)
+            return Finish(false, TEXT("component skin cache override"));
+        UE_LOG(LogTemp, Display, TEXT("Kakudoll skin cache override PASS"));
     }
 
     // 入力用カメラとは別に同じ位置へ固定した正投影で、各メッシュの移動量を深度から測る。
@@ -122,7 +150,11 @@ bool UKakudollCheckGameInstance::Measure(USceneCaptureComponent2D* Probe, double
     Probe->CaptureScene();
     TArray<FFloat16Color> Depth;
     if (!Probe->TextureTarget->GameThread_GetRenderTargetResource()->ReadFloat16Pixels(Depth) ||
-        Depth.Num() != Side * Side) return false;
+        Depth.Num() != Side * Side)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Kakudoll depth readback failed (%d pixels)"), Depth.Num());
+        return false;
+    }
     int32 Count = 0;
     double Sum = 0;
     for (int32 I = 0; I < Depth.Num(); ++I)
@@ -132,19 +164,53 @@ bool UKakudollCheckGameInstance::Measure(USceneCaptureComponent2D* Probe, double
         {
             const int32 Row = I / Side;
             const int32 Col = I % Side;
-            if (!Row || !Col || Row == Side - 1 || Col == Side - 1) return false;
+            if (!Row || !Col || Row == Side - 1 || Col == Side - 1)
+            {
+                UE_LOG(LogTemp, Error, TEXT("Kakudoll subject clipped at (%d, %d)"), Col, Row);
+                return false;
+            }
             ++Count;
             Sum += Row;
         }
     }
-    if (Count < 100 || Count > Side * Side * .95) return false;
+    if (Count < 100 || Count > Side * Side * .95)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Kakudoll invalid depth coverage (%d pixels)"), Count);
+        return false;
+    }
     Center = Sum / Count;
     return true;
 }
 
 void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, float DeltaSeconds)
 {
-    if (World != GetWorld() || ++Frame < 0) return;
+    if (World != GetWorld()) return;
+    // Vulkan などで初回 PSO の準備中は描画プロキシがまだ存在しない。
+    // 中立姿勢の測定前だけ待つ。補正開始後は欠けたフレームを読み飛ばさない。
+    if (Frame < 0)
+    {
+        auto Ready = [](const USkeletalMeshComponent* Subject)
+        {
+            return !Subject->IsPSOPrecaching() && Subject->GetSceneProxy() != nullptr;
+        };
+        if (!Ready(Mesh) || (Follower && !Ready(Follower)))
+        {
+            const double Now = FPlatformTime::Seconds();
+            if (WaitingSince == 0)
+            {
+                WaitingSince = Now;
+                UE_LOG(LogTemp, Display, TEXT("Kakudoll startup waiting for mesh PSOs and scene proxies"));
+            }
+            if (Now - WaitingSince > 120) return Finish(false, TEXT("mesh rendering startup timeout"));
+            return;
+        }
+        if (WaitingSince != 0)
+        {
+            UE_LOG(LogTemp, Display, TEXT("Kakudoll startup ready after %.3fs"), FPlatformTime::Seconds() - WaitingSince);
+            WaitingSince = 0;
+        }
+    }
+    if (++Frame < 0) return;
     if (LocalKey != INDEX_NONE) return InspectLocal();
     struct FStep { FVector Input; float Weight; int32 LOD; float CaptureWeight; };
     static const FStep Steps[] = {
@@ -155,8 +221,10 @@ void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, flo
         // 補正を有効にしたまま切り替え、最終フレームは正面のまま本体だけ解除。
         {Front, 1, 0, 0}, {Front, 1, 1, .5f}, {Front, 1, 2, 0}, {Front, 1, 0, .5f}, {Front, 0, 0, 1}
     };
-    if (Frame >= UE_ARRAY_COUNT(Steps)) return;
-    const FStep& Step = Steps[Frame];
+    constexpr int32 Length = UE_ARRAY_COUNT(Steps);
+    if (Frame >= Cycles * Length) return;
+    const int32 Phase = Frame % Length;
+    const FStep& Step = Steps[Phase];
     if (!Driver->IsSkinCacheAllowed() || !Secondary->IsSkinCacheAllowed())
         return Finish(false, TEXT("Compute Skin Cache unavailable"));
     auto Check = [&](const TCHAR* View, USkeletalMeshComponent* Subject, USceneCaptureComponent2D* Probe,
@@ -184,9 +252,9 @@ void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, flo
         return Finish(false, TEXT("main view weight, LOD or depth"));
     if (!Check(TEXT("capture "), Follower, SecondCapture, Step.CaptureWeight, SecondBaseline[Step.LOD]))
         return Finish(false, TEXT("second view weight, LOD or depth"));
-    if (Frame == UE_ARRAY_COUNT(Steps) - 1)
+    if (Frame == Cycles * Length - 1)
         return Finish(bMatched, bMatched ? TEXT("all rendered frames") : TEXT("unexpected rendered displacement"));
-    const FStep& Next = Steps[Frame + 1];
+    const FStep& Next = Steps[(Phase + 1) % Length];
     if (Next.LOD != Step.LOD)
     {
         Mesh->SetForcedLOD(Next.LOD + 1);
@@ -196,7 +264,9 @@ void UKakudollCheckGameInstance::Inspect(UWorld* World, ELevelTick TickType, flo
     Driver->ViewCamera->SetWorldLocation(Head.TransformPosition(Next.Input));
     const FVector Other = Next.CaptureWeight == 0 ? Back : Next.CaptureWeight == 1 ? Front : Oblique;
     Secondary->ViewCapture->SetWorldLocation(Head.TransformPosition(Other));
-    if (Frame == UE_ARRAY_COUNT(Steps) - 2) Driver->Deactivate();
+    if (Phase == Length - 2) Driver->Deactivate();
+    // 同じメッシュ・描画リソースのまま次の周回で再び有効化する。
+    if (Phase == Length - 1) Driver->Activate();
 }
 
 // 操作の直後と次のフレームで、4 方向から見た深度を比較する。画像は出力しない。

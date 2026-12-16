@@ -10,6 +10,7 @@
 #include "AssetToolsModule.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkinnedAssetCommon.h"
 #include "Factories/FbxFactory.h"
 #include "Factories/FbxImportUI.h"
 #include "Factories/FbxSkeletalMeshImportData.h"
@@ -20,6 +21,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
 #include "SkeletalMeshAttributes.h"
 #include "SkeletalRenderPublic.h"
 #include "SkinnedAssetCompiler.h"
@@ -29,7 +32,7 @@
 namespace
 {
 // 自動保存では FBX が新規に作ったスケルトンが残らないため、必要なアセットを後で明示保存する。
-void ImportLocalMesh(UAssetImportTask* Task, const FString& File)
+void ImportLocalMesh(UAssetImportTask* Task, const FString& File, bool bImportNormals)
 {
     Task->Filename = File;
     Task->DestinationPath = TEXT("/Game/KakudollLocal");
@@ -53,6 +56,7 @@ void ImportLocalMesh(UAssetImportTask* Task, const FString& File)
     Settings->bImportMesh = true;
     Settings->bImportAnimations = false;
     Settings->SkeletalMeshImportData->bImportMorphTargets = true;
+    if (bImportNormals) Settings->SkeletalMeshImportData->NormalImportMethod = FBXNIM_ImportNormals;
     Settings->SkeletalMeshImportData->bConvertScene = true;
     Settings->SkeletalMeshImportData->bConvertSceneUnit = true;
     Settings->SkeletalMeshImportData->bForceFrontXAxis = false;
@@ -190,6 +194,8 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     const bool bExtra = FParse::Param(FCommandLine::Get(), TEXT("KakudollAllowExtra"));
     const bool bAxes = FParse::Param(FCommandLine::Get(), TEXT("KakudollDetectAxes"));
     const bool bMaterials = FParse::Param(FCommandLine::Get(), TEXT("KakudollTestMaterials"));
+    const bool bImportNormals = FParse::Param(FCommandLine::Get(), TEXT("KakudollImportNormals"));
+    const bool bPreciseWeights = FParse::Param(FCommandLine::Get(), TEXT("KakudollPreciseWeights"));
     if (bSave || bRead)
     {
         if (!Test.TestTrue(TEXT("Disposable package test requested"), bSave != bRead &&
@@ -229,7 +235,7 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
         if (!Test.TestTrue(TEXT("Local KDU"), Profile.IsValid() && !bCancelled)) return false;
         Profile->bAllowExtraVertices = bExtra;
         Profile->bDetectMeshAxes = bAxes;
-        ImportLocalMesh(Task.Get(), File);
+        ImportLocalMesh(Task.Get(), File, bImportNormals);
         for (UObject* Item : Task->GetObjects())
         {
             if (USkeletalMesh* Found = Cast<USkeletalMesh>(Item))
@@ -243,6 +249,15 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
     if (!Test.TestNotNull(TEXT("Imported local FBX"), Source)) return false;
     USkinnedAsset* Assets[] = {Source};
     FSkinnedAssetCompilingManager::Get().FinishCompilation(Assets);
+    if (bPreciseWeights && !bRead)
+    {
+        // 再読込時は編集しない。保存した設定と生成済みのバッファをそのまま検査する。
+        if (!Test.TestNotNull(TEXT("Imported LOD0"), Source->GetLODInfo(0))) return false;
+        Source->PreEditChange(nullptr);
+        Source->GetLODInfo(0)->BuildSettings.bUseHighPrecisionSkinWeights = true;
+        Source->PostEditChange();
+        FSkinnedAssetCompilingManager::Get().FinishCompilation(Assets);
+    }
     const int32 Before = Source->GetMorphTargets().Num();
     TArray<FMeshDescription> Scratch;
     FString Error;
@@ -279,6 +294,24 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
 
     USkinnedAsset* Duplicates[] = {Copy.Get()};
     FSkinnedAssetCompilingManager::Get().FinishCompilation(Duplicates);
+    const FSkeletalMeshLODInfo* OriginalLOD = Source->GetLODInfo(0);
+    const FSkeletalMeshLODInfo* CopyLOD = Copy->GetLODInfo(0);
+    if (!Test.TestTrue(TEXT("LOD0 normal settings retained"), OriginalLOD && CopyLOD &&
+        OriginalLOD->BuildSettings.bRecomputeNormals == CopyLOD->BuildSettings.bRecomputeNormals &&
+        (!bImportNormals || !OriginalLOD->BuildSettings.bRecomputeNormals))) return false;
+    UE_LOG(LogTemp, Display, TEXT("Kakudoll local normals LOD0 recompute=%d"), OriginalLOD->BuildSettings.bRecomputeNormals);
+    if (bPreciseWeights)
+    {
+        for (USkeletalMesh* Mesh : {Source, Copy.Get()})
+        {
+            const FSkeletalMeshRenderData* Render = Mesh->GetResourceForRendering();
+            if (!Test.TestTrue(TEXT("LOD0 uses 16-bit skin weights"),
+                Mesh->GetLODInfo(0)->BuildSettings.bUseHighPrecisionSkinWeights &&
+                Render && Render->LODRenderData.IsValidIndex(0) &&
+                Render->LODRenderData[0].GetSkinWeightVertexBuffer()->Use16BitBoneWeight())) return false;
+        }
+        UE_LOG(LogTemp, Display, TEXT("Kakudoll local skin weight bits=16"));
+    }
     if (!Test.TestTrue(TEXT("Local skeleton retained"), Source->GetSkeleton() &&
         Copy->GetSkeleton() == Source->GetSkeleton())) return false;
     if (bSave && !Test.TestTrue(TEXT("Save local packages"), SaveNewAsset(Source->GetSkeleton()) &&

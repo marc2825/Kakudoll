@@ -61,6 +61,14 @@ public:
     UFUNCTION(BlueprintPure, Category="Kakudoll")
     bool IsSkinCacheAllowed() const;
 
+    /** 現在の描画設定で GPU モーフを使えるかを調べます。個々のアセットや GPU 容量は検査しません。 */
+    UFUNCTION(BlueprintPure, Category="Kakudoll", meta=(DisplayName="Is GPU Morph Rendering Configured"))
+    bool IsGpuMorphRenderingConfigured() const;
+
+    /** ゲーム中の対象コンポーネントで、無効な LOD だけ Skin Cache を許可します。失敗時には設定を戻します。 */
+    UFUNCTION(BlueprintCallable, Category="Kakudoll")
+    bool TryEnableSkinCacheForTarget();
+
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
     virtual void Deactivate() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -79,7 +87,7 @@ private:
     FOwnedMorph Slots[FKakudollGrid::MaxKeys];
     // このコンポーネントで変えた値だけをまとめ、フレーム間で領域を再利用する。
     TMap<FName, float> PendingWeights;
-    bool bReportedSkinCache = false;
+    TWeakObjectPtr<USkeletalMeshComponent> WarnedMesh;
 
     USkeletalMeshComponent* ResolveTarget() const;
     bool ApplyTo(USkeletalMeshComponent* Mesh, double Yaw, double Pitch);

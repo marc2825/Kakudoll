@@ -33,7 +33,9 @@ class UKakudollCheckGameInstance : public UGameInstance
     FDelegateHandle AfterTick;
     FName Morph;
     int32 Index = INDEX_NONE;
+    double WaitingSince = 0;
     int32 Frame = -4;
+    int32 Cycles = 1;
     int32 LocalKey = INDEX_NONE;
     FName LocalExpression;
     int32 LocalExpressionIndex = INDEX_NONE;
