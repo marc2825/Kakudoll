@@ -107,6 +107,11 @@ PYTHON_CHECKS = [
     ("evidence policy", [sys.executable, "scripts/curate_evidence.py", "check"], "docs/product/evidence", ()),
 ]
 
+# UE 本体を起動せず、描画設定の選択やローカル検証データの後始末を確認する。
+if (ROOT / "platforms/ue5").is_dir():
+    PYTHON_CHECKS.append(("UE5 test launcher", [sys.executable, "-B", "-m", "unittest", "discover",
+                                              "-s", "platforms/ue5/Tests", "-p", "test_launcher.py"], None, ()))
+
 # 追加の Python パッケージが必要な検査。無い環境では FAIL ではなく NOT RUN と記録する（CI では入れる）。
 REQUIRES_MODULE = {"E0 skinning math unit tests": "numpy"}
 

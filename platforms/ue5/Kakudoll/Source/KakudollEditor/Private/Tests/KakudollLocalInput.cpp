@@ -307,8 +307,10 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
         if (!Test.TestNotNull(TEXT("Existing morph kept"), Match)) return false;
         const auto Current = Match->GetMorphTargetDeltas(0);
         if (!Test.TestEqual(TEXT("Same number of deltas"), Current.Num(), Count)) return false;
+        int32 Moved = 0;
         for (int32 I = 0; I < Count; ++I)
         {
+            if (!Previous[I].PositionDelta.IsNearlyZero(.001f)) ++Moved;
             if (Current[I].SourceIdx != Previous[I].SourceIdx ||
                 !Current[I].PositionDelta.Equals(Previous[I].PositionDelta, .0001f))
             {
@@ -317,14 +319,23 @@ bool KakudollLocalInput::Verify(FAutomationTestBase& Test)
             }
         }
         Compared += Count;
-        if (Count > Most)
+        if (Moved > Most)
         {
-            Most = Count;
+            Most = Moved;
             Expression = Old->GetFName();
         }
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifySkin")) &&
         !VerifyLocalSkin(Copy.Get(), Profile.Get(), Expression, Test)) return false;
+    const FString PosePath = Folder / TEXT("pose-bone.txt");
+    if (FPaths::FileExists(PosePath))
+    {
+        FString Bone;
+        if (!Test.TestTrue(TEXT("Pose needs rendering and a valid bone name"),
+            FParse::Param(FCommandLine::Get(), TEXT("KakudollVerifySkin")) &&
+            FFileHelper::LoadFileToString(Bone, *PosePath) && !Bone.IsEmpty() && Bone.Len() < NAME_SIZE) ||
+            !VerifyPose(Source, Copy.Get(), Profile.Get(), Expression, FName(*Bone), Test)) return false;
+    }
     UE_LOG(LogTemp, Display, TEXT("Kakudoll local check PASS existing=%d added=%d compared=%lld mode=%s"),
         Before, Added, Compared, bRead ? TEXT("reload") : bSave ? TEXT("save") : TEXT("memory"));
     return true;

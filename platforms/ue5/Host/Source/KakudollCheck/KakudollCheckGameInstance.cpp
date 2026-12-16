@@ -58,6 +58,7 @@ void UKakudollCheckGameInstance::OnStart()
             if (Existing && !Profile->Grid.MorphNames.Contains(Existing->GetFName()) && Existing->HasDataForLOD(0))
             {
                 LocalExpression = Existing->GetFName();
+                Asset->FindMorphTargetAndIndex(LocalExpression, LocalExpressionIndex);
                 Mesh->SetMorphTarget(LocalExpression, .35f);
                 break;
             }
@@ -205,7 +206,9 @@ void UKakudollCheckGameInstance::InspectLocal()
     const float Expected = Frame == 1 || Frame == 2 ? 1.f : 0.f;
     if (!Driver->IsSkinCacheAllowed() || !Mesh->MorphTargetWeights.IsValidIndex(Index) ||
         !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[Index], Expected) ||
-        (!LocalExpression.IsNone() && Mesh->GetMorphTarget(LocalExpression) != .35f))
+        (!LocalExpression.IsNone() && (Mesh->GetMorphTarget(LocalExpression) != .35f ||
+            !Mesh->MorphTargetWeights.IsValidIndex(LocalExpressionIndex) ||
+            !FMath::IsNearlyEqual(Mesh->MorphTargetWeights[LocalExpressionIndex], .35f))))
         return Finish(false, TEXT("local weight, expression or skin cache"));
     const FVector Center = Mesh->GetSkeletalMeshAsset()->GetBounds().Origin;
     TArray<float> Depth;

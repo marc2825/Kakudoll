@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,10 +16,17 @@ def windows(path):
     return subprocess.check_output(["wslpath", "-w", str(path)], text=True).strip()
 
 
-def run_editor(editor, project, skin, reload_assets=False, local_index=0, options=()):
+def verify_rhi(text, rhi):
+    level = "SM6" if rhi == "d3d12" else "SM5"
+    if f'verbatimrhiname="{rhi.upper()}"' not in text or f'shaderplatform="PCD3D_{level}"' not in text:
+        raise SystemExit(f"Expected {rhi.upper()} / {level}. Check the device and shader formats.")
+    print(f"PASS renderer {rhi.upper()} / {level}", flush=True)
+
+
+def run_editor(editor, project, skin, reload_assets=False, local_index=0, options=(), rhi="d3d11"):
     root = project.parent
     report = root / ("ReportReload" if reload_assets else "Report")
-    rendering = ["-d3d11", "-RenderOffscreen", "-KakudollVerifySkin"] if skin else ["-nullrhi"]
+    rendering = ["-" + rhi, "-RenderOffscreen", "-KakudollVerifySkin"] if skin else ["-nullrhi"]
     if local_index:
         report = root / (f"ReportLocal{local_index}" + ("Reload" if reload_assets else ""))
         stage, selector, flag = f"local {local_index}", "Kakudoll.Editor.Transfer", "-KakudollVerifyLocal"
@@ -47,6 +55,8 @@ def run_editor(editor, project, skin, reload_assets=False, local_index=0, option
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     if "LogAutomationTest: Error:" in text or "LoadErrors:" in text:
         raise SystemExit(f"Automation or asset load error. See {log}")
+    if skin:
+        verify_rhi(text, rhi)
     passed = {test["fullTestPath"] for test in result["tests"] if test["state"] == "Success" and not test["errors"]}
     if not required <= passed or result["failed"] or result["notRun"] or result["inProcess"]:
         raise SystemExit(f"Missing or failing tests. See {report}")
@@ -56,6 +66,7 @@ def run_editor(editor, project, skin, reload_assets=False, local_index=0, option
         mode = "reload" if reload_assets else "save" if "-KakudollLocalSave" in options else "memory"
         if (not any("Kakudoll local check PASS" in line and "mode=" + mode in line for line in text.splitlines())
                 or (skin and "Kakudoll local skin vertices=" not in text)
+                or ((root / "KakudollLocalInput/pose-bone.txt").exists() and "Kakudoll local pose samples=3" not in text)
                 or ("-KakudollTestMaterials" in options and "Kakudoll local fitted slots=" not in text)
                 or ("-KakudollDetectAxes" in options and ".kdu to UE mesh axes" not in text)):
             raise SystemExit(f"Missing local mesh checks. See {log}")
@@ -78,6 +89,13 @@ def copy_test_host(project, root):
     return result
 
 
+def copy_input(folder, fbx, kdu, bone):
+    shutil.copyfile(fbx, folder / "model.fbx")
+    shutil.copyfile(kdu, folder / "input.kdu")
+    if bone:
+        (folder / "pose-bone.txt").write_text(bone, encoding="utf-8-sig")
+
+
 def run_local_inputs(editor, project, args):
     """By default the imported data stays in memory. Staging requires a separate disposable host."""
     flags = []
@@ -95,23 +113,21 @@ def run_local_inputs(editor, project, args):
                 inputs = host.parent / "KakudollLocalInput"
                 inputs.mkdir()
                 (inputs / "disposable").touch()
-                shutil.copyfile(fbx, inputs / "model.fbx")
-                shutil.copyfile(kdu, inputs / "input.kdu")
-                run_editor(editor, host, True, local_index=index, options=[*flags, "-KakudollLocalSave"])
+                copy_input(inputs, fbx, kdu, args.pose_bone)
+                run_editor(editor, host, True, local_index=index, options=[*flags, "-KakudollLocalSave"], rhi=args.rhi)
                 run_editor(editor, host, True, reload_assets=True, local_index=index,
-                           options=[*flags, "-KakudollLocalReload"])
-                run_game(args.engine.resolve(), host, local=True)
+                           options=[*flags, "-KakudollLocalReload"], rhi=args.rhi)
+                run_game(args.engine.resolve(), host, local=True, rhi=args.rhi, compare=args.compare)
             continue
         folder.mkdir()
         try:
-            shutil.copyfile(fbx, folder / "model.fbx")
-            shutil.copyfile(kdu, folder / "input.kdu")
-            run_editor(editor, project, args.skin, local_index=index, options=flags)
+            copy_input(folder, fbx, kdu, args.pose_bone)
+            run_editor(editor, project, args.skin, local_index=index, options=flags, rhi=args.rhi)
         finally:
             shutil.rmtree(folder)
 
 
-def run_game(engine, project, local=False):
+def run_game(engine, project, local=False, rhi="d3d11", compare=False):
     """Cook the saved assets, stage Win64 Development and check a rendered frame sequence."""
     root = project.parent
     output = subprocess.DEVNULL if local else None
@@ -120,28 +136,41 @@ def run_game(engine, project, local=False):
                     "-platform=Win64", "-clientconfig=Development", "-cook", "-map=/Engine/Maps/Entry",
                     "-stage", "-pak", "-unattended", "-utf8output"],
                    cwd=engine / "Build/BatchFiles", check=True, timeout=3600, stdout=output)
+    first = run_staged(root, local, rhi)
+    if compare:
+        second = run_staged(root, local, "d3d11", secondary=True)
+        for a, b in zip(first, second):
+            if a != b:
+                raise SystemExit(f"Different rendered measurements\nD3D12 {a}\nD3D11 {b}")
+        print(f"PASS D3D12 vs D3D11 on one package ({len(first)} measurements)", flush=True)
+
+
+def run_staged(root, local, rhi, secondary=False):
     game = root / "Saved/StagedBuilds/Windows/KakudollCheck/Binaries/Win64/KakudollCheck.exe"
-    log = root / "CookedCheck.log"
+    log = root / ("CookedCheckD3D11.log" if secondary else "CookedCheck.log")
     flags = ["-KakudollCheckLocal"] if local else []
     result = subprocess.run([str(game), "-KakudollCheckRuntime", "-abslog=" + windows(log), "-language=en",
-                             "-windowed", "-ResX=480", "-ResY=360", "-d3d11", "-RenderOffscreen", "-nosound",
+                             "-windowed", "-ResX=480", "-ResY=360", "-" + rhi, "-RenderOffscreen", "-nosound",
                              "-nosplash", "-unattended", "-stdout", "-NoAnalytics", "-NoSendAnalytics", *flags],
-                            cwd=game.parent, stdout=output, timeout=180)
+                            cwd=game.parent, stdout=subprocess.DEVNULL if local or secondary else None, timeout=180)
     text = log.read_text(encoding="utf-8-sig", errors="replace")
-    if local:
+    verify_rhi(text, rhi)
+    if local and not secondary:
         for line in text.splitlines():
             if "Kakudoll local cooked frame=" in line or "Kakudoll cooked check " in line:
                 print(line, flush=True)
-        result.check_returncode()
-        if ("Kakudoll cooked check PASS (local" not in text or text.count("Kakudoll local cooked frame=") != 3):
-            raise SystemExit("Missing packaged local mesh checks")
-        print("PASS Win64 staged local game", flush=True)
-        return
     result.check_returncode()
-    if ("Kakudoll cooked check PASS" not in text or text.count("Kakudoll frame=") != 21
-            or text.count("Kakudoll capture frame=") != 21):
+    labels = ["local cooked "] if local else ["", "capture "]
+    frames = range(1, 4) if local else range(21)
+    expected = [(label, str(i)) for i in frames for label in labels]
+    records = re.findall(r"Kakudoll ((?:capture |local cooked )?)frame=(\d+) ([^\r\n]+)", text)
+    status = "local correction, hold and release" if local else "all rendered frames"
+    if (f"Kakudoll cooked check PASS ({status})" not in text or
+            [(label, frame) for label, frame, _ in records] != expected):
         raise SystemExit(f"Missing rendered checks. See {log}")
-    print("PASS Win64 staged game", flush=True)
+    if not secondary:
+        print("PASS Win64 staged local game" if local else "PASS Win64 staged game", flush=True)
+    return records
 
 
 def main():
@@ -150,8 +179,10 @@ def main():
     parser.add_argument("--engine", type=Path, default=base / "Epic Games/UE_5.8/Engine")
     parser.add_argument("--temp", type=Path, help="parent directory on a Windows drive")
     parser.add_argument("--game", action="store_true", help="also compile the non-editor target")
-    parser.add_argument("--package", action="store_true", help="also cook, stage and run the Win64 game with D3D11")
-    parser.add_argument("--skin", action="store_true", help="use D3D11 to verify CPU-skinned vertex positions")
+    parser.add_argument("--package", action="store_true", help="also cook, stage and run the Win64 game")
+    parser.add_argument("--skin", action="store_true", help="verify CPU-skinned vertex positions with rendering active")
+    parser.add_argument("--rhi", choices=["d3d11", "d3d12", "both"],
+                        help="enable --skin with D3D11 / SM5 or D3D12 / SM6, or compare both on one package")
     parser.add_argument("--local", nargs=2, type=Path, action="append", default=[], metavar=("FBX", "KDU"),
                         help="test a local FBX and .kdu pair in memory by default (repeatable)")
     parser.add_argument("--local-package", action="store_true",
@@ -160,9 +191,20 @@ def main():
     parser.add_argument("--allow-extra-vertices", action="store_true", help="allow additional FBX vertices for --local")
     parser.add_argument("--test-materials", action="store_true",
                         help="compare a known --local match against fitting its affected material slots")
+    parser.add_argument("--pose-bone", help="pose this bone in each --local mesh and compare the skinned results")
     parser.add_argument("--build-only", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep the project and report on success")
     args = parser.parse_args()
+    if args.pose_bone is not None and (not args.local or not args.pose_bone.strip() or
+                                       any(c in args.pose_bone for c in "\r\n\0")):
+        parser.error("--pose-bone requires --local FBX KDU and a bone name")
+    args.skin = args.skin or bool(args.rhi or args.pose_bone)
+    args.rhi = args.rhi or "d3d11"
+    args.compare = args.rhi == "both"
+    if args.compare:
+        if not (args.package or args.local_package):
+            parser.error("--rhi both requires --package or --local-package")
+        args.rhi = "d3d12"
     if args.local_package and not args.local:
         parser.error("--local-package requires --local FBX KDU")
     if (args.package or args.local_package) and args.build_only:
@@ -189,6 +231,16 @@ def main():
     shutil.copyfile(src / "Host" / project.name, project)
     for folder in ("Source", "Config"):
         shutil.copytree(src / "Host" / folder, root / folder)
+    if args.rhi == "d3d12":
+        # Only change the throwaway host. Cook the same shader model we test in the editor.
+        config = root / "Config/DefaultEngine.ini"
+        settings = config.read_text(encoding="utf-8")
+        dx12 = ("DefaultGraphicsRHI_DX12\n"
+                "!D3D12TargetedShaderFormats=ClearArray\n"
+                "+D3D12TargetedShaderFormats=PCD3D_SM6")
+        if args.compare:
+            dx12 += "\n!D3D11TargetedShaderFormats=ClearArray\n+D3D11TargetedShaderFormats=PCD3D_SM5"
+        config.write_text(settings.replace("DefaultGraphicsRHI_DX11", dx12), encoding="utf-8")
     plugin = root / "Plugins/Kakudoll"
     shutil.copytree(src / "Kakudoll/Source", plugin / "Source")
     shutil.copyfile(src / "Kakudoll/Kakudoll.uplugin", plugin / "Kakudoll.uplugin")
@@ -205,10 +257,10 @@ def main():
         return
     subprocess.run(["dotnet", "run", "--project", str(src / "Fixture"), "--",
                     str(root / "KakudollFixture")], cwd=src, check=True)
-    run_editor(editor, project, args.skin, False)
-    run_editor(editor, project, args.skin, True)
+    run_editor(editor, project, args.skin, False, rhi=args.rhi)
+    run_editor(editor, project, args.skin, True, rhi=args.rhi)
     if args.package:
-        run_game(args.engine.resolve(), project)
+        run_game(args.engine.resolve(), project, rhi=args.rhi, compare=args.compare)
     run_local_inputs(editor, project, args)
     if not args.keep:
         shutil.rmtree(root)

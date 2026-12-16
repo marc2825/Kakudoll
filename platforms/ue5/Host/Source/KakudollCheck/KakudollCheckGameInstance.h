@@ -36,6 +36,7 @@ class UKakudollCheckGameInstance : public UGameInstance
     int32 Frame = -4;
     int32 LocalKey = INDEX_NONE;
     FName LocalExpression;
+    int32 LocalExpressionIndex = INDEX_NONE;
     TArray<float> NeutralDepth;
     TArray<float> ActiveDepth;
     double Baseline[3] = {};
