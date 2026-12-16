@@ -7,11 +7,11 @@ internal static class Program
     private const string Help = """
         Kakudoll MMD  |  PMX 2.0 / 2.1 + VMD 0002
         dotnet run --project platforms/mmd -- --document face.vlat.json --mesh source.kdmesh
-          --model original.pmx (--poses views.csv | --camera camera.vmd) (--axes x,y,z --scale 1 | --fit) --output result
+          --model original.pmx (--poses views.csv | --camera camera.vmd) (--axes x,y,z --scale 1 | --fit) (--output result | --dry-run)
           [--head-bone 頭 | --head-position 0,10,0 | --head-poses head.csv] [--first-frame 0] [--last-frame 120]
           [--offset 0,0,0] [--tolerance 0.0001] [--map vertices.csv | --allow-extra-vertices] [--motion base.vmd]
           [--allow-model-name-mismatch] [--part 1] [--anchors pairs.csv] [--material 顔]
-          [--geometry-only] [--dry-run] [--vmd-only [--replace-corrections | --replace-range]] [--keep-pmx-format | --qdef-as-bdef4]
+          [--geometry-only] [--vmd-only [--replace-corrections | --replace-range]] [--keep-pmx-format | --qdef-as-bdef4]
         MMD 用の出力は PMX 2.0 / UTF-16 です。他のツール向けに入力形式を保つ場合は --keep-pmx-format を指定します。
         --qdef-as-bdef4 は QDEF を BDEF4 で近似します。関節やねじりの形が変わることがあります。
         --replace-corrections は撮り直し時に --motion 内の同じ補正の全キーを新しい出力で置き換えます。
@@ -20,6 +20,7 @@ internal static class Program
         --part は別の文書を同じモデルへ追加する場合の番号です。パーツごとに 1～99 の別の番号を指定します。
         --camera では標準でモデルの「頭」と親ボーンの動きを --motion から計算します。IK・物理が関わる場合は --head-poses を使います。
         --output は元の PMX と同じフォルダーに作る新規ファイル名の拡張子を除いた部分です。
+        --dry-run は書き込みを行わず、頂点の対応と出力内容を検査します。--output は省略できます。
         --axes auto は軸を一意に特定できる場合だけ利用できます。--scale と必要に応じて --offset を指定してください。
         --fit は軸、倍率、原点を推定します。必要なら --axes で向きを指定できます。
         --model original.pmx --list-materials で材質名と三角形数を表示できます。
@@ -91,10 +92,11 @@ internal static class Program
         string Required(string key) => options.TryGetValue(key, out var value) ? value :
             throw new ArgumentException(key + " が必要です。--help で指定方法を確認してください。");
         var model = Path.GetFullPath(Required("--model"));
-        var stem = Required("--output");
-        if (stem.IndexOfAny(['/', '\\', ':']) >= 0 || stem is "." or ".." || stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        var dryRun = options.ContainsKey("--dry-run");
+        var stem = dryRun ? options.GetValueOrDefault("--output") : Required("--output");
+        if (stem != null && (stem.IndexOfAny(['/', '\\', ':']) >= 0 || stem is "." or ".." ||
+            stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new ArgumentException("--output はフォルダーを含まないファイル名で指定してください。");
-        var file = Path.Combine(Path.GetDirectoryName(model)!, stem);
         var fit = options.ContainsKey("--fit");
         var anchors = options.GetValueOrDefault("--anchors");
         if (fit && (options.ContainsKey("--scale") || options.ContainsKey("--offset")))
@@ -155,14 +157,17 @@ internal static class Program
             if (range) vmd.WriteRange(output, source, samples);
             else vmd.Write(output, source, samples, replace);
         }
-        if (options.ContainsKey("--dry-run"))
+        if (dryRun)
         {
             if (!onlyMotion) Model(Stream.Null);
             Motion(Stream.Null);
+            var moved = shapes.SelectMany(s => s.Offsets).Select(d => d.Index).Distinct().Count();
+            Console.WriteLine($"基準 {source.Positions.Count} 頂点、PMX の対象 {selection?.Count ?? pmx.Positions.Length} 頂点、補正あり {moved} 頂点。");
             Console.WriteLine("検査成功。ファイルは作成していません。");
         }
         else
         {
+            var file = Path.Combine(Path.GetDirectoryName(model)!, stem);
             WriteOutput(file + ".pmx", file + ".vmd", onlyMotion ? null : Model, Motion);
             Console.WriteLine(onlyMotion ? $"作成しました。{stem}.vmd" : $"作成しました。{stem}.pmx / {stem}.vmd");
         }

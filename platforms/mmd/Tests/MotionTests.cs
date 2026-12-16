@@ -328,6 +328,27 @@ public sealed class MotionTests
         Assert.Throws<InvalidDataException>(() => new VmdMotion(name, bytes[..^1]));
     }
 
+    /// <summary>検査だけなら未指定の出力名で実行でき、無効な引数や入力は検出します。</summary>
+    [Test]
+    public void InspectWithoutOutput()
+    {
+        using var f = new ShapeFixture();
+        var csv = Path.Combine(f.DirectoryName, "poses.csv");
+        var model = Path.Combine(f.DirectoryName, "original.pmx");
+        File.WriteAllBytes(model, ExampleModel.Make(ShapeFixture.Points));
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,0");
+        var before = Directory.GetFiles(f.DirectoryName);
+        string[] args = ["--document", f.Json, "--mesh", f.Mesh, "--model", model, "--poses", csv,
+            "--fit", "--axes", "x,y,z"];
+        Program.Run([..args, "--dry-run"]);
+        Assert.Throws<ArgumentException>(() => Program.Run(args));
+        Assert.Throws<ArgumentException>(() => Program.Run([..args, "--dry-run", "--output", "../other"]));
+        Assert.Throws<InvalidDataException>(() => Program.Run([..args, "--dry-run", "--vmd-only"]));
+        File.WriteAllText(csv, "frame,yaw,pitch\n0,0,100");
+        Assert.Throws<InvalidDataException>(() => Program.Run([..args, "--dry-run"]));
+        Assert.That(Directory.GetFiles(f.DirectoryName), Is.EquivalentTo(before));
+    }
+
     /// <summary>実ファイルを使い、検査のみ、既存ファイル、2 件目の失敗を確認します。</summary>
     [Test]
     public void BakeBothAndProtectInputs()
