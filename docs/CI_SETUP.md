@@ -68,7 +68,7 @@ python3 scripts/check_coverage.py "$COVERAGE_DIR" --require-package --minimum 0.
 
 | 変数 | 用途 | 未設定のとき |
 |---|---|---|
-| `VLAT_PUBLIC_AUTHOR_EMAILS` | 履歴の監査で、公開してよいコミットの作者メール（カンマ区切り） | メールの検査だけ NOT RUN になる |
+| `VLAT_PUBLIC_AUTHOR_EMAILS` | [作者メールの許可](PUBLIC_DISTRIBUTION.md#作者メールの許可)で使う公開承認済みのアドレス（カンマ区切り） | 作成者欄のメール検査が NOT RUN になる。メッセージとファイルの検査は続ける |
 | `VLAT_REQUIRE_UNITY_TESTS` | `true` にすると、Unity の Secret がないときに CI を失敗させる | 警告だけ出す |
 
 リポジトリ変数の値はログに表示されます。メールアドレスをログにも出したくない場合は、同じ名前の Secret にして、`ci.yml` の `vars.` を `secrets.` に変えてください。

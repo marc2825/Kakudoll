@@ -32,10 +32,11 @@
 
 ## 公開してよいかの確認
 
+履歴も検査する場合は、所有者が公開を許可したアドレスを手元の変数 `VLAT_PUBLIC_AUTHOR_EMAILS` に設定して実行します。GitHub Actions のリポジトリ変数は手元のシェルには自動で入りません。登録済みの値を読み取れる場合は[チェックリストの再実行手順](PUBLIC_RELEASE_CHECKLIST.md#11-再実行の手順)も使えます。
+
 ```bash
 python3 scripts/check_public_export.py .                    # 個人のパス、認証情報、第三者のデータ、リンク切れ
-python3 scripts/check_public_export.py . --git-history \
-  --allow-email <公開してよい作者メール>                    # 全履歴も
+python3 -B scripts/check_public_export.py . --git-history --allow-email "${VLAT_PUBLIC_AUTHOR_EMAILS:?公開を許可したアドレスを指定してください}"
 gitleaks git --redact .                                     # 別の方法で秘密情報を探す（設定は .gitleaks.toml）
 ```
 
@@ -51,10 +52,17 @@ gitleaks git --redact .                                     # 別の方法で秘
 - あとで消したりリネームしたりしたファイルも、どこかのコミットにあれば見つけます。同じ内容を別のパスへコピーした場合も、パスごとに判定します。
 - Git LFS のポインタ、submodule、symlink は中身を確かめられないので FAIL にします。shallow clone や partial clone も、全部を調べられないので FAIL です。
 - branch だけでなく tag、notes、stash、replace の ref も調べます。どの ref からもたどれないオブジェクトは push されないので対象外です。
-- コミットの作者・コミッターのメールは、`--allow-email`（カンマ区切り可）で許可したものだけを通します。CI ではリポジトリ変数 `VLAT_PUBLIC_AUTHOR_EMAILS` から渡します。
-  許可はコミットの情報にだけ効き、ファイルの中のメールアドレスは許可しません。
+- 作者やコミッター、注釈付きタグの作成者のアドレスと、コミットやタグのメッセージも検査します。
 
-注意:
+### 作者メールの許可
+
+Git の履歴に残るメールアドレスのうち、所有者が公開を認めたものを検査に渡す仕組みです。メールの閲覧や送信の権限は与えません。
+
+- `--allow-email` に指定したアドレス（複数ならカンマ区切り）は、コミット・タグの作成者情報とメッセージで許可します。ファイル本文の検査には適用しません。CI はリポジトリ変数 `VLAT_PUBLIC_AUTHOR_EMAILS` を使います。
+- 最新のコミットに記録されたアドレスを自動で許可すると、未確認のアドレスを通したり、以前に許可したものを見落としたりします。確認済みの一覧を使ってください。
+- [GitHub の noreply](https://docs.github.com/ja/account-and-profile/reference/email-addresses-reference) は検査で認識するため、一覧への追加は不要です。新しいコミットを noreply にしても、以前の履歴に残るアドレスは変わりません。
+
+### 履歴を確認するときの注意
 
 - `git clone` や CI の checkout は branch と tag しか取ってこないので、notes や replace も確かめるときは先に
   `git fetch origin '+refs/notes/*:refs/notes/*' '+refs/replace/*:refs/replace/*'` を実行します。
