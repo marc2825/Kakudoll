@@ -18,11 +18,14 @@ internal sealed class ShapeFixture : IDisposable
         new(-.5f, -.5f, 0), new(.5f, -.5f, .25f), new(-.5f, .5f, 0), new(.5f, .5f, .25f)
     };
 
-    internal ShapeFixture(bool grid = true, bool linear = true, bool normals = false, bool frame = true)
+    internal ShapeFixture(bool grid = true, bool linear = true, bool normals = false, bool frame = true,
+        Vector3[] points = null)
     {
+        points ??= Points;
+        if (points.Length != 4) throw new ArgumentException("Expected four fixture vertices.", nameof(points));
         var positions = new MemoryStream();
         using var writer = new BinaryWriter(positions);
-        foreach (var point in Points) { writer.Write(point.X); writer.Write(point.Y); writer.Write(point.Z); }
+        foreach (var point in points) { writer.Write(point.X); writer.Write(point.Y); writer.Write(point.Z); }
         var body = positions.ToArray();
         positions.SetLength(0);
         foreach (var value in new[] { 4, 1, 0, 6, 0, 2, 1, 1, 2, 3 }) writer.Write(value);

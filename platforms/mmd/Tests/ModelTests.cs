@@ -296,6 +296,44 @@ public sealed class ModelTests
         Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, allowExtraVertices: true));
     }
 
+    /// <summary>顔の細かい頂点も、頂点数を厳密に照合したまま並び替えと丸めを扱います。</summary>
+    [Test]
+    public void DenseReorderedVertices()
+    {
+        var points = ShapeFixture.Points.ToArray();
+        points[1] = points[0] + Vector3.UnitX * .00006f;
+        using var f = new ShapeFixture(points: points);
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var pmx = points.Reverse().Select(p => p + Vector3.UnitY * .000001f).ToArray();
+        var result = VertexTransfer.Map(source, pmx, Identity, .0001f);
+        foreach (var shape in result)
+            Assert.That(shape.Offsets.Select(d => d.Index), Is.EqualTo(new[] { 0, 3 }));
+        Assert.That(result[0].Offsets[1].Offset, Is.EqualTo(source.Deltas(0)[0]));
+        // ほかの頂点に同じ最近点を使ったり、未使用という理由で遠い方に割り当てたりしない。
+        pmx[2] = pmx[3];
+        Assert.That(Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f))
+            .Message, Does.Contain("基準頂点 0 は割り当て済み"));
+        Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f, allowExtraVertices: true));
+    }
+
+    /// <summary>同位置、等距離、ちょうど 4 倍の異なる補正は推定しません。</summary>
+    [TestCase(0, 0)]
+    [TestCase(10, 5)]
+    [TestCase(10, 2)]
+    public void DenseConflict(int distance, int shift)
+    {
+        var points = ShapeFixture.Points.ToArray();
+        points[0] = Vector3.Zero;
+        var unit = Vector3.UnitX / 131072;
+        points[1] = distance * unit;
+        using var f = new ShapeFixture(points: points);
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var pmx = points.ToArray();
+        pmx[0] = shift * unit;
+        Assert.That(Assert.Throws<InvalidDataException>(() => VertexTransfer.Map(source, pmx, Identity, .0001f))
+            .Message, Does.Contain("PMX 頂点 0").And.Contain("基準頂点 0 と 1").And.Contain("--map"));
+    }
+
     /// <summary>近い異なる位置の候補には十分な距離差が必要です。</summary>
     [Test]
     public void SeparatedNearestPoint()

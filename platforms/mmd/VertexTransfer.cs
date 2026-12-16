@@ -171,6 +171,10 @@ internal static class VertexTransfer
         {
             if (!allowExtraVertices && expected.Length != (selection?.Count ?? pmx.Length))
                 throw new InvalidDataException("頂点数が異なります。分割や別パーツを含む場合は --allow-extra-vertices または --map を指定してください。");
+            // Fit と同じ基準で、パーツ自体の大きさに対して許容差が広すぎる場合は推定しない。
+            var bounds = new Extent();
+            foreach (var p in expected) bounds.Include(p);
+            var canSeparate = allowExtraVertices || bounds.Width > 8.0 * tolerance;
             var lookup = new VertexIndex(expected, tolerance, limitDensity: true);
             var nearby = new List<int>();
             for (var target = 0; target < pmx.Length; target++)
@@ -189,12 +193,14 @@ internal static class VertexTransfer
                 {
                     if (i != nearest && keys.Any(k => source.Deltas(k)[nearest] != source.Deltas(k)[i]))
                     {
-                        // 結合モデルでは、別の補正の候補が最近点の 4 倍より遠いときだけ区別する。
-                        if (allowExtraVertices && Distance(i, target) > min * 4) continue;
-                        throw new InvalidDataException($"PMX 頂点 {target} の候補によって差分が異なります。--map が必要です。");
+                        // 別の補正の候補は、最近点の 4 倍より遠いときだけ除外する。
+                        if (canSeparate && Distance(i, target) > min * 4) continue;
+                        throw new InvalidDataException($"PMX 頂点 {target} に近い基準頂点 {nearest} と {i} の補正が異なります。" +
+                            "対象材質を絞るか、--map で対応を指定してください。");
                     }
                     if (allowExtraVertices) used[i] = true;
-                    else if (!used[i] && available < 0) available = i;
+                    else if (!used[i] && (available < 0 || Distance(i, target) < Distance(available, target)))
+                        available = i;
                 }
                 if (allowExtraVertices)
                 {
@@ -202,7 +208,9 @@ internal static class VertexTransfer
                     continue;
                 }
                 if (available < 0)
-                    throw new InvalidDataException($"PMX 頂点 {target} を特定できません。軸・倍率・原点または --map を確認してください。");
+                    throw new InvalidDataException(nearest < 0
+                        ? $"PMX 頂点 {target} に対応する基準頂点がありません。軸・倍率・原点を確認してください。"
+                        : $"PMX 頂点 {target} に最も近い基準頂点 {nearest} は割り当て済みです。頂点の分割や --map を確認してください。");
                 yield return (available, target);
             }
         }
