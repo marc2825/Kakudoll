@@ -13,10 +13,12 @@ internal static class ExampleModel
         int? morphWidth = null, bool group = false, int? groupTarget = null, bool twoParts = false,
         string secondMaterial = null, float partOffset = 12)
     {
+        var secondStart = positions.Length;
         if (twoParts)
         {
             if (withPhysics) throw new ArgumentException("Use separate test fixtures.");
-            positions = [.. positions, .. positions.Select(p => p + new Vector3(partOffset, 0, 0))];
+            // 追加の頂点を含む入力でも、複製するのは先頭のプレートだけ。
+            positions = [.. positions, .. positions.Take(4).Select(p => p + new Vector3(partOffset, 0, 0))];
         }
         if (withPhysics)
         {
@@ -59,9 +61,10 @@ internal static class ExampleModel
         }
         var indexCount = twoParts ? 12 : withPhysics ? 9 : 6;
         w.Write(indexCount);
-        foreach (var index in new[] { 0, 2, 1, 1, 2, 3 }) Index(index);
+        int[] panel = [0, 2, 1, 1, 2, 3];
+        foreach (var index in panel) Index(index);
         if (twoParts)
-            foreach (var index in new[] { 4, 6, 5, 5, 6, 7 }) Index(index);
+            foreach (var index in panel) Index(secondStart + index);
         if (withPhysics) { Index(4); Index(6); Index(5); }
         w.Write(0); // テクスチャ
         w.Write(secondMaterial == null ? 1 : 2);

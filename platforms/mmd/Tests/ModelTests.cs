@@ -40,6 +40,35 @@ public sealed class ModelTests
         baked.RequireBaked(list);
     }
 
+    /// <summary>同じ位置の 2 面を材質で分け、符号なし頂点番号の境界を越えても末尾の面だけを補正します。</summary>
+    [TestCase(1, 256)]
+    [TestCase(2, 65536)]
+    [TestCase(4, 65537)]
+    public void MaterialAtEndOfVertexBuffer(int width, int count)
+    {
+        using var f = new ShapeFixture();
+        var source = ShapeSource.Load(f.Json, f.Mesh);
+        var vertices = new Vector3[count - 4];
+        ShapeFixture.Points.CopyTo(vertices, 0);
+        var bytes = ExampleModel.Make(vertices, width: width, twoParts: true, secondMaterial: "顔",
+            partOffset: 0, withHead: true, fourWeights: true, morphWidth: 1);
+        var model = new PmxModel(bytes);
+        var names = new HashSet<string> { "顔" };
+        var selected = model.SelectMaterials(names);
+        Assert.That(selected.Count, Is.EqualTo(4));
+        var shapes = VertexTransfer.Map(source, model.Positions, Identity, .0001f, selection: selected);
+        Assert.That(shapes[0].Offsets.Select(v => v.Index), Is.EqualTo(new[] { count - 4, count - 1 }));
+        Assert.That(shapes.SelectMany(s => s.Offsets).All(v => v.Index >= count - 4), Is.True);
+
+        using var output = new MemoryStream();
+        model.Write(output, shapes, forMmd: true);
+        var baked = new PmxModel(output.ToArray());
+        baked.RequireBaked(shapes);
+        var face = baked.SelectMaterials(names);
+        Assert.That(face.Contains(0), Is.False);
+        Assert.That(face.Contains(count - 1), Is.True);
+    }
+
     /// <summary>対象外の面も動く指定では、共有頂点を示して止めます。</summary>
     [Test]
     public void SharedMaterialVertex()
