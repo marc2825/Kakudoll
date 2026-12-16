@@ -140,6 +140,37 @@ MMD では `both.pmx` を開き、0 フレームでモデル用の `both.vmd` �
 
 `--head-poses` に `frame,headX,headY,headZ,qx,qy,qz,qw` の見出しと、MMD ワールド座標の頭部原点・ローカルからワールドへの単位クォータニオンを指定できます。指定区間の全フレームが必要です。姿勢の実測値を使う場合や `--head-position` で固定する場合も、モデルの `--motion` は出力に保持します。頭部の指定方法は 1 つだけ選んでください。カメラの外部親やモデルの配置変更がある場合は、下記の最終角度を指定する方法が確実です。
 
+### Blender で評価した頭部姿勢を使う
+
+通常の親子関係なら `--camera` と `--motion` だけで処理できます。頭部が IK などで動き、Blender 上の姿勢を基準にする場合は、[頭部 CSV の書き出し](export_head_poses.py)を使えます。MMD 本体への接続は不要です。
+
+1. Blender で MMD Tools を使い、PMX とモデル用 VMD を**同じ倍率**で取り込みます。元のボーンの初期向きとワールド座標を保ちます。頭ボーンと親の動きを確認し、物理やドライバーが必要ならあらかじめベイクして保存します。モデルとカメラで MMD のフレーム番号をそろえます。
+2. Blender のアーマチュア**オブジェクト**名と頭ボーン名を確認します。例ではリポジトリのルートに `scene.blend` を置き、オブジェクトを `Rig`、頭ボーンを `頭` としています。VMD の 0 フレームが Blender の 1 フレームなら `--frame-zero 1` にします。
+
+```sh
+blender --background --disable-autoexec scene.blend --python-exit-code 1 --python platforms/mmd/export_head_poses.py -- --armature Rig --bone 頭 --import-scale 0.08 --frame-zero 0 --first-frame 0 --last-frame 120 --output head.csv
+```
+
+3. 変換時に `--camera` と `--motion` に加えて `--head-poses head.csv` を指定します。区間を絞る場合は両方のコマンドで同じ `--first-frame` と `--last-frame` を指定します。元の表情やボーンのキーはモデル用 VMD から引き継ぎます。
+
+合成例では、Example が作る `fixed.pmx` と `motion.vmd` を手順 1 で取り込み、書き出した `head.csv` を次のように指定します。
+
+```sh
+dotnet run --project platforms/mmd -- --document artifacts/mmd-example/shape.vlat.json --mesh artifacts/mmd-example/source.kdmesh --model artifacts/mmd-example/fixed.pmx --camera artifacts/mmd-example/camera.vmd --motion artifacts/mmd-example/motion.vmd --head-poses head.csv --axes x,y,-z --scale 10 --offset 0,10,0 --output fixed-new
+```
+
+`--import-scale` は Blender 上の 1 MMD 単位の長さです。変換ツールの `--scale` は Unity のメートルから MMD への換算に使います。出力は新規 CSV 限定です。ポーズ位置が無効な場合、または頭のワールド変換に拡大縮小・反転・せん断がある場合は停止します。作成した CSV も元のモデル・モーションに合わせて管理してください。
+
+**精度の目安**　Blender 5.3.1 と MMD Tools 4.5.10 で合成例の `tracking.pmx` と `motion.vmd` を取り込み、121 フレーム、補正 605 件を VMD の直接読み込みと比較しました。回転の補間差により重みの最大絶対差は 0.000292 未満でした。取り込み前に元の回転を毎フレームのキーにした別試験では 0.00000012 未満でした。両方で既存の表情キー 3 件は一致しました。
+
+合成例の頭ボーンに Y 軸の固定を加え、同じ軸に沿って回す試験では、CSV を指定すると変換できました。固定軸の有無で出力 VMD がバイト単位で一致し、Windows x64 の変換ツールでも同じ結果でした。Blender と MMD 本体で IK や物理の結果が違う場合、この CSV には Blender 側の姿勢が入ります。
+
+Blender のみで座標変換と IK などを試験できます。ファイルを開かず、初期シーンにテスト用のアーマチュアを作成します。
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python platforms/mmd/Tests/check_blender_head_poses.py
+```
+
 ## 視点 CSV
 
 先頭に次の見出しのいずれかを置きます。UTF-8、カンマ区切り、小数点はピリオド、フレームは 0 以上の連番です。開始直前が存在すれば 0 の重みを 1 回入れ、最終フレームでは指定した重みを保ちます。必要なら最後に補正範囲外のフレームを追加してください。

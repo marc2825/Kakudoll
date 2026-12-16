@@ -11,8 +11,9 @@ internal static class ExampleModel
         string existingName = "元の表情", bool extended = false, bool? utf8 = null, byte materialFlags = 1,
         bool withHead = false, bool withPhysics = false, bool fourWeights = false,
         int? morphWidth = null, bool group = false, int? groupTarget = null, bool twoParts = false,
-        string secondMaterial = null, float partOffset = 12)
+        string secondMaterial = null, float partOffset = 12, bool fixedHeadAxis = false)
     {
+        if (fixedHeadAxis) withHead = true;
         var secondStart = positions.Length;
         if (twoParts)
         {
@@ -92,7 +93,8 @@ internal static class ExampleModel
         if (withHead)
         {
             Text("頭"); Text("Head"); Point(new Vector3(0, 10, 0)); Index(0); w.Write(0);
-            w.Write((ushort)0x1a); Point(Vector3.UnitY);
+            w.Write((ushort)(fixedHeadAxis ? 0x041a : 0x1a)); Point(Vector3.UnitY);
+            if (fixedHeadAxis) Point(Vector3.UnitY);
         }
         if (withPhysics)
         {

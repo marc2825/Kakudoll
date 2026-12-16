@@ -16,6 +16,7 @@ var points = ShapeFixture.Points.Select(p => new Vector3(p.X * 10, 10 + p.Y * 10
 File.WriteAllBytes(Path.Combine(directory, "demo.pmx"), ExampleModel.Make(points));
 File.WriteAllBytes(Path.Combine(directory, "demo21.pmx"), ExampleModel.Make(points, true, 2));
 File.WriteAllBytes(Path.Combine(directory, "tracking.pmx"), ExampleModel.Make(points, withHead: true));
+File.WriteAllBytes(Path.Combine(directory, "fixed.pmx"), ExampleModel.Make(points, fixedHeadAxis: true));
 File.WriteAllBytes(Path.Combine(directory, "parts.pmx"), ExampleModel.Make(points, withHead: true, twoParts: true));
 File.WriteAllBytes(Path.Combine(directory, "panels.pmx"), ExampleModel.Make(points, withHead: true, twoParts: true, secondMaterial: "右"));
 File.WriteAllBytes(Path.Combine(directory, "many21.pmx"), ExampleModel.Make(points, true, morphs: 128, withHead: true, fourWeights: true));

@@ -212,6 +212,38 @@ public sealed class CameraTests
             ExampleMotion.Model([q, q]))));
     }
 
+    /// <summary>固定軸を暗黙に無視せず、評価後の姿勢を使うと同じモーションと表情を保持します。</summary>
+    [Test]
+    public void FixedAxisNeedsEvaluatedHead()
+    {
+        using var f = new ShapeFixture();
+        string PathFor(string name) => Path.Combine(f.DirectoryName, name);
+        var points = ShapeFixture.Points.Select(p => p * 10).ToArray();
+        File.WriteAllBytes(PathFor("fixed.pmx"), ExampleModel.Make(points, fixedHeadAxis: true));
+        File.WriteAllBytes(PathFor("camera.vmd"), ExampleMotion.Camera(ExampleMotion.Orbit));
+        var motion = ExampleMotion.Model(ExampleMotion.Movement, true);
+        File.WriteAllBytes(PathFor("motion.vmd"), motion);
+        string[] Args(string stem) => ["--document", f.Json, "--mesh", f.Mesh, "--model", PathFor("fixed.pmx"),
+            "--camera", PathFor("camera.vmd"), "--motion", PathFor("motion.vmd"), "--scale", "10",
+            "--axes", "x,y,z", "--first-frame", "30", "--last-frame", "32", "--output", stem];
+        var result = Args("result");
+        Assert.Throws<InvalidDataException>(() => Program.Run(result));
+        var csv = PathFor("head.csv");
+        File.WriteAllText(csv, "frame,headX,headY,headZ,qx,qy,qz,qw\n30,0,10,0,0,0,0,1\n31,0,10,0,0,0,0,1\n");
+        Assert.Throws<InvalidDataException>(() => Program.Run([..result, "--head-poses", csv]));
+        Assert.That(File.Exists(PathFor("result.vmd")) || File.Exists(PathFor("result.pmx")), Is.False);
+        File.AppendAllText(csv, "32,0,10,0,0,0,0,1\n");
+        Program.Run([..result, "--head-poses", csv]);
+        Program.Run([..Args("stationary"), "--head-position", "0,10,0"]);
+        var vmd = File.ReadAllBytes(PathFor("result.vmd"));
+        Assert.That(vmd, Is.EqualTo(File.ReadAllBytes(PathFor("stationary.vmd"))));
+        const int bonesEnd = 54 + 6 * 111;
+        Assert.That(vmd[..bonesEnd], Is.EqualTo(motion[..bonesEnd]));
+        Assert.That(vmd.AsSpan(bonesEnd + 4, 3 * 23).ToArray(), Is.EqualTo(motion.AsSpan(bonesEnd + 4, 3 * 23).ToArray()));
+        var clone = new PmxModel(File.ReadAllBytes(PathFor("result.pmx")));
+        Assert.Throws<InvalidDataException>(() => new HeadMotion(clone, "頭", Motion()));
+    }
+
     /// <summary>既存モーション、カメラ、VMD だけの再出力を実ファイルで照合します。</summary>
     [Test]
     public void BakeWithCameraAndOriginalMotion()
