@@ -195,13 +195,16 @@ Pull Request のための変更は LICENSE の Additional Permission で認め�
 
 ## 11. 再実行の手順
 
-リポジトリのルートで実行します。
+リポジトリのルートで実行します。履歴の検査には所有者が公開を認めたアドレスを使います。下の例では GitHub CLI でこのリポジトリの登録値を取得します。読み取り権限のない環境での実行方法と、許可の範囲は[作者メールの許可](PUBLIC_DISTRIBUTION.md#作者メールの許可)を参照してください。
 
 ```bash
 git rev-parse HEAD                      # 監査したコミットと同じか
 git ls-remote origin                    # 公開する ref の一覧
 python3 scripts/check_public_export.py .
-python3 scripts/check_public_export.py . --git-history --allow-email "$(git log -1 --format=%ae)"
+(
+  approved=$(gh api repos/marc2825/Kakudoll/actions/variables/VLAT_PUBLIC_AUTHOR_EMAILS --jq '.value // empty') &&
+  python3 -B scripts/check_public_export.py . --git-history --allow-email "${approved:?許可リストが空です}"
+)
 python3 scripts/run_license_free_checks.py --skip-dotnet   # SHA256SUMS は配布分 PASS、非配布分 NOT RUN になること
 ```
 
